@@ -3,7 +3,7 @@ import { deletionPreview } from '../ai/deletionProposal';
 import { useChatRuns, startChatRun, chatProgress, setChatRunError, finishChatRun, type ChatRunError } from '../ai/chatRuns';
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUp, CalendarDays, Check, ChevronDown, Clock3, Dumbbell, FileText, Lightbulb, Paperclip, Pencil, Plus, RotateCcw, Settings, Sparkles, Trash2, X } from 'lucide-react';
-import { AIConfigurationError, AIQuotaError, AIUnavailableError, aiProvider, getActiveProvider, getCodexModels, getGeminiModels, getProviderStatus } from '../ai/provider';
+import { AIConfigurationError, AIQuotaError, AIUnavailableError, aiProvider, getActiveProvider, getCodexModels, getGeminiModels, getProviderStatus, isSubscriptionProvider } from '../ai/provider';
 import { ATTACHMENT_ACCEPT, MAX_ATTACHMENT_BYTES, attachmentContext, attachmentSize, prepareAttachment } from '../ai/attachments';
 import { hasProviderKey } from '../ai/keyVault';
 import { readWorkspaceBlocks, readWorkspaceFiles, readWorkspaceSection, renderWorkspaceBlockVisual, renderWorkspaceInk, workspaceFileMap } from '../ai/retrieval';
@@ -64,7 +64,7 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
   const [modelOptions, setModelOptions] = useState<GeminiModelOption[]>([]);
   const [codexModels, setCodexModels] = useState<CodexModelOption[]>([]);
   const [selectedModel, setSelectedModel] = useState('');
-  const [selectedCodexModel, setSelectedCodexModel] = useState(() => localStorage.getItem('notehub-codex-model') ?? 'gpt-6-sol');
+  const [selectedCodexModel, setSelectedCodexModel] = useState(() => { const provider = getActiveProvider(); return localStorage.getItem(`notehub-${provider}-model`) ?? (provider === 'claude' ? 'sonnet' : 'gpt-6-sol'); });
   const [selectedCodexEffort, setSelectedCodexEffort] = useState('');
   const [extendedReasoning, setExtendedReasoning] = useState(() => localStorage.getItem('notehub-gemini-extended-reasoning') === 'true');
   const [providerConnected, setProviderConnected] = useState<boolean | null>(null);
@@ -92,8 +92,9 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
   const error = run?.error;
   const setError = (value: ChatRunError | null) => setChatRunError(value?.threadId ?? threadId, value ?? undefined);
   const providerId = getActiveProvider();
-  const providerName = { openai: 'OpenAI', anthropic: 'Anthropic', gemini: 'Gemini', codex: 'Codex' }[providerId];
-  const currentModelLabel = providerId === 'codex' ? codexModels.find((item) => item.id === selectedCodexModel)?.label ?? modelName : formatModelLabel(providerName, providerId === 'gemini' ? selectedModel || modelName : modelName);
+  const subscription = isSubscriptionProvider(providerId);
+  const providerName = { openai: 'OpenAI', anthropic: 'Anthropic', gemini: 'Gemini', codex: 'Codex', claude: 'Claude' }[providerId];
+  const currentModelLabel = subscription ? codexModels.find((item) => item.id === selectedCodexModel)?.label ?? modelName : formatModelLabel(providerName, providerId === 'gemini' ? selectedModel || modelName : modelName);
   const codexModel = codexModels.find((item) => item.id === selectedCodexModel);
   const codexEfforts = codexModel?.supportedReasoningEfforts ?? [];
   const codexEffort = codexEfforts.some((item) => item.reasoningEffort === selectedCodexEffort) ? selectedCodexEffort : selectedCodexModel === 'gpt-6-sol' && (!codexModel || codexEfforts.some((item) => item.reasoningEffort === 'low')) ? 'low' : codexModel?.defaultReasoningEffort || codexEfforts[0]?.reasoningEffort || '';
@@ -133,24 +134,24 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
 
   useEffect(() => {
     let current = true;
-    void Promise.all([providerId === 'codex' ? Promise.resolve(false) : hasProviderKey(providerId), getProviderStatus(providerId === 'codex')]).then(([local, server]) => { if (current) { setProviderConnected(local || Boolean(server?.[providerId])); setModelName(server?.models?.[providerId] ?? { openai: 'gpt-5-mini', anthropic: 'Claude Sonnet', gemini: 'Gemini Flash', codex: 'Codex' }[providerId]); } });
+    void Promise.all([subscription ? Promise.resolve(false) : hasProviderKey(providerId), getProviderStatus(providerId)]).then(([local, server]) => { if (current) { setProviderConnected(local || Boolean(server?.[providerId])); setModelName(server?.models?.[providerId] ?? { openai: 'gpt-5-mini', anthropic: 'Claude Sonnet', gemini: 'Gemini Flash', codex: 'Codex', claude: 'Claude' }[providerId]); } });
     return () => { current = false; };
-  }, [providerId]);
+  }, [providerId, subscription]);
 
   useEffect(() => {
-    if (providerId !== 'codex') return;
+    if (!isSubscriptionProvider(providerId)) return;
     let current = true;
-    void getCodexModels().then((options) => {
+    void getCodexModels(providerId).then((options) => {
       if (!current) return;
       const visibleModels = options.filter((option) => {
         const tier = option.id.match(/^gpt-5\.6-(sol|luna)$/)?.[1];
         return !tier || !options.some((candidate) => candidate.id === `gpt-6-${tier}`);
       });
       setCodexModels(visibleModels);
-      const saved = localStorage.getItem('notehub-codex-model');
+      const saved = localStorage.getItem(`notehub-${providerId}-model`);
       const selected = visibleModels.find((option) => option.id === saved) ?? visibleModels.find((option) => option.id === 'gpt-6-sol') ?? visibleModels.find((option) => option.default) ?? visibleModels[0];
       setSelectedCodexModel(selected?.id ?? '');
-      setSelectedCodexEffort(selected ? localStorage.getItem(`notehub-codex-effort:${selected.id}`) ?? '' : '');
+      setSelectedCodexEffort(selected ? localStorage.getItem(`notehub-${providerId}-effort:${selected.id}`) ?? '' : '');
     }).catch(() => { if (current) setCodexModels([]); });
     return () => { current = false; };
   }, [providerId]);
@@ -265,7 +266,7 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
       let webEnabled = providerId !== 'gemini' && !greetingOnly;
       let response: AIResponse | undefined;
       for (let round = 0; round < 6; round++) {
-        response = await aiProvider.complete(history, context, { global, web: webEnabled, model: providerId === 'gemini' ? selectedModel || undefined : providerId === 'codex' ? selectedCodexModel || undefined : undefined, thinking: providerId === 'gemini' ? extendedReasoning ? 'extended' : 'standard' : undefined, effort: providerId === 'codex' ? codexEffort || undefined : undefined, onProgress: progress });
+        response = await aiProvider.complete(history, context, { global, web: webEnabled, model: providerId === 'gemini' ? selectedModel || undefined : subscription ? selectedCodexModel || undefined : undefined, thinking: providerId === 'gemini' ? extendedReasoning ? 'extended' : 'standard' : undefined, effort: subscription ? codexEffort || undefined : undefined, onProgress: progress });
         if (response.progress?.trim()) progress(response.progress);
         profileUpdates.splice(0, profileUpdates.length, ...validProfileUpdates(response.profileUpdates));
         response.sources?.forEach((source) => { if (/^https?:\/\//.test(source.url)) sourceLinks.set(source.url, source); });
@@ -332,7 +333,7 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
       if (invalidNewFile) throw new Error('The assistant could not choose a valid project or folder for the new document. Please try again.');
       if (useWorkspace.getState().chatSessions[sendingThreadId]) {
         if (profileChanged && !greetingOnly && useWorkspace.getState().personalProfile.updatedAt === profileAtSend.updatedAt) state.readProfileForChat(sendingThreadId);
-        if (response.model) state.setChatSessionModel(sendingThreadId, providerId === 'codex' ? codexModels.find((item) => item.id === response.model)?.label ?? response.model : formatModelLabel(providerName, response.model));
+        if (response.model) state.setChatSessionModel(sendingThreadId, subscription ? codexModels.find((item) => item.id === response.model)?.label ?? response.model : formatModelLabel(providerName, response.model));
         state.appendChatMessage(sendingThreadId, newChatMessage('assistant', response.text, [...sourceLinks.values()]));
         if (profileUpdates.length && useWorkspace.getState().personalProfile.updatedAt === profileAtSend.updatedAt) state.applyProfileUpdates(profileUpdates);
         if (response.proposals?.length) state.enqueueProposals(response.proposals.map((proposal) => {
@@ -390,8 +391,8 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
     }
   }
 
-  const headerModel = providerId === 'codex' ? `${currentModelLabel}${codexEffortText ? ` · ${codexEffortText}` : ''}` : formatModelLabel(providerName, providerId === 'gemini' ? selectedModel || session?.model || modelName : session?.model || modelName);
-  const canChooseModel = providerId === 'gemini' || providerId === 'codex';
+  const headerModel = subscription ? `${currentModelLabel}${codexEffortText ? ` · ${codexEffortText}` : ''}` : formatModelLabel(providerName, providerId === 'gemini' ? selectedModel || session?.model || modelName : session?.model || modelName);
+  const canChooseModel = providerId === 'gemini' || subscription;
   const titleContent = <><strong>{home ? 'AI · Quick Access' : 'AI'}</strong><span>· {headerModel || providerName}</span>{canChooseModel && !home && <ChevronDown size={12} aria-hidden="true" />}</>;
   const selectedCount = !global && note ? note.blocks.filter((block) => state.selectedIds.includes(block.id)).length : 0;
   const textSelection = !global && state.aiTextSelection?.noteId === note?.id ? state.aiTextSelection : null;
@@ -406,9 +407,9 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
         {!home && <button type="button" className="ai-chat-close" title="Close AI panel" aria-label="Close AI panel" onClick={() => state.setAiOpen(false)}><X size={20} /></button>}
       </div>
       {modelMenuOpen && <div className="ai-model-menu" ref={modelMenuRef} role="dialog" aria-label="AI models">
-        {providerId === 'codex' ? codexModels.length ? <>
-          <div className="ai-model-group"><strong>Reasoning effort</strong>{codexEfforts.length ? codexEfforts.map((option) => <button type="button" key={option.reasoningEffort} className={option.reasoningEffort === codexEffort ? 'selected' : ''} title={option.description || undefined} onClick={() => { setSelectedCodexEffort(option.reasoningEffort); localStorage.setItem(`notehub-codex-effort:${selectedCodexModel}`, option.reasoningEffort); setModelMenuOpen(false); }}><span>{effortLabel(option.reasoningEffort)}</span>{option.reasoningEffort === codexEffort && <Check size={13} />}</button>) : <p>Default for this model</p>}</div>
-          <div className="ai-model-group"><strong>Model</strong>{codexModels.map((option) => <button type="button" key={option.id} className={option.id === selectedCodexModel ? 'selected' : ''} onClick={() => { setSelectedCodexModel(option.id); setSelectedCodexEffort(localStorage.getItem(`notehub-codex-effort:${option.id}`) ?? ''); localStorage.setItem('notehub-codex-model', option.id); }}><span>{option.label}</span>{option.id === selectedCodexModel && <Check size={13} />}</button>)}</div>
+        {subscription ? codexModels.length ? <>
+          <div className="ai-model-group"><strong>Reasoning effort</strong>{codexEfforts.length ? codexEfforts.map((option) => <button type="button" key={option.reasoningEffort} className={option.reasoningEffort === codexEffort ? 'selected' : ''} title={option.description || undefined} onClick={() => { setSelectedCodexEffort(option.reasoningEffort); localStorage.setItem(`notehub-${providerId}-effort:${selectedCodexModel}`, option.reasoningEffort); setModelMenuOpen(false); }}><span>{effortLabel(option.reasoningEffort)}</span>{option.reasoningEffort === codexEffort && <Check size={13} />}</button>) : <p>Default for this model</p>}</div>
+          <div className="ai-model-group"><strong>Model</strong>{codexModels.map((option) => <button type="button" key={option.id} className={option.id === selectedCodexModel ? 'selected' : ''} onClick={() => { setSelectedCodexModel(option.id); setSelectedCodexEffort(localStorage.getItem(`notehub-${providerId}-effort:${option.id}`) ?? ''); localStorage.setItem(`notehub-${providerId}-model`, option.id); }}><span>{option.label}</span>{option.id === selectedCodexModel && <Check size={13} />}</button>)}</div>
         </> : <p>Models unavailable right now</p> : modelOptions.length === 0 ? <p>Models unavailable right now</p> : (['fast', 'reasoning'] as const).map((profile) => {
           const options = modelOptions.filter((option) => option.profile === profile);
           return options.length > 0 && <div className="ai-model-group" key={profile}><strong>{profile === 'fast' ? 'Fast' : 'Reasoning'}</strong>{options.map((option) => {
@@ -428,7 +429,7 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
     </div>}
     {global && !compact && <div className="global-ai-intro"><div className="global-ai-mark"><Sparkles size={22} /></div><div><p className="eyebrow">NOTEHUB AI</p><h1>Your workspace inbox</h1><p>Ask a question or turn a thought into reviewed, structured actions.</p></div><span className="provider-pill">{getActiveProvider()}</span></div>}
     <div className="ai-thread" ref={threadRef}><div className="ai-thread-content">
-      {compact && messages.length === 0 && providerConnected !== null && <div className="provider-empty">{providerConnected ? `Using ${currentModelLabel}${providerId === 'codex' && codexEffortText ? ` · ${codexEffortText}` : ''}` : 'No API connected'}</div>}
+      {compact && messages.length === 0 && providerConnected !== null && <div className="provider-empty">{providerConnected ? `Using ${currentModelLabel}${subscription && codexEffortText ? ` · ${codexEffortText}` : ''}` : 'No API connected'}</div>}
       {messages.length === 0 && !compact && <div className="message assistant"><div className="ai-avatar"><Sparkles size={13} /></div><div>{greeting}</div></div>}
       {messages.map((message, index) => <div key={message.id} className={`message ${message.role}${message.role === 'user' && index > lastAnswerIndex ? ' unanswered' : ''}`}>{message.role === 'user' && index > lastAnswerIndex && <div className="chat-message-actions">{unansweredCount > 1 && <button type="button" disabled={thinking} aria-label="Eliminar mensaje" title="Eliminar este mensaje" onClick={() => removeUnanswered(message.id)}><Trash2 size={14} /></button>}<button type="button" disabled={thinking} aria-label="Reintentar desde este mensaje" title="Reenviar hasta este mensaje y eliminar los posteriores" onClick={() => retryMessage(message.id)}><RotateCcw size={14} /></button></div>}{message.role === 'assistant' && !compact && <div className="ai-avatar"><Sparkles size={13} /></div>}<div className="message-body">{message.role === 'assistant' ? <Suspense fallback={null}><AIMessageContent content={message.content} /></Suspense> : <>{message.content}{message.attachments?.length ? <div className="chat-message-attachments">{message.attachments.map((attachment) => <div key={attachment.id}><Paperclip size={13} /><span>{attachment.name}</span>{attachment.images[0] && <img src={attachment.images[0]} alt={attachment.name} />}</div>)}</div> : null}</>}{message.sources && message.sources.length > 0 && <div className="message-sources">Sources: {message.sources.map((source, index) => <a key={`${source.url}:${index}`} href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a>)}</div>}</div></div>)}
       {thinking && <div className="message assistant">{!compact && <div className="ai-avatar"><Sparkles size={13} /></div>}<div className="chat-progress" role="status" aria-live="polite"><div className="typing"><i /><i /><i /></div>{run?.progress.at(-1) && <p>{run.progress.at(-1)}</p>}</div></div>}

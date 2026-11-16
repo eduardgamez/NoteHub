@@ -71,5 +71,5 @@ The worker precaches the application shell, uses cache-first behavior for same-o
 - Cloud image/blob storage, operation-log compaction, server acknowledgements, and encryption beyond the platform transport/storage controls are not implemented.
 - Pyodide and newly imported Python packages require network on first load; the runtime is not bundled into the offline shell.
 - Native web search is currently wired only for OpenAI. Provider-specific tool calling beyond the common proposal JSON contract is not implemented.
-- Calendar recurrence/time-zone tooling, full routine editing, and arbitrary custom metric/chart builders are intentionally smaller than dedicated specialist apps.
+- Calendar recurrence/time-zone tooling and arbitrary custom metric/chart builders are intentionally smaller than dedicated specialist apps.
 - AI and Supabase behavior require the user-supplied credentials described in the README; automated tests cover the contracts and unconfigured states, not live paid-provider calls.

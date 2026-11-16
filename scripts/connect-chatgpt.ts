@@ -31,7 +31,10 @@ const server = createServer(async (request, response) => {
   if (processing) { response.writeHead(409).end('Authorization already processing.'); return; }
   processing = true;
   try {
-    if (callback.searchParams.has('error')) throw new Error('ChatGPT authorization was declined.');
+    if (callback.searchParams.has('error')) {
+      const detail = [callback.searchParams.get('error'), callback.searchParams.get('error_description')].filter(Boolean).join(': ');
+      throw new Error(`ChatGPT authorization was declined (${detail.slice(0, 300)}).`);
+    }
     const issuedId = callback.searchParams.get('client_id') || (saved ? clientId : '');
     if (!issuedId.startsWith('oaiapp_') || (saved && issuedId !== clientId)) throw new Error('Unexpected ChatGPT registration.');
     const code = callback.searchParams.get('code');

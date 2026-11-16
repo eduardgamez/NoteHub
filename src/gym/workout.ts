@@ -1,14 +1,82 @@
-import type { Exercise, Routine, Workout, WorkoutExerciseLog } from '../types';
+import type { Exercise, Routine, Workout, WorkoutExerciseLog, WorkoutSet } from '../types';
+
+export const DEFAULT_REST = 90;
+const newestFirst = (workouts: Workout[]) => [...workouts].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+
 export function completedSets(workout: Workout) { return workout.exercises.flatMap((log) => log.sets).filter((set) => set.completed); }
 export function workoutVolume(workout: Workout) { return completedSets(workout).reduce((sum, set) => sum + set.weight * set.reps, 0); }
-export function exerciseLog(exerciseId: string, sets: number, repRange: string, workouts: Workout[]): WorkoutExerciseLog {
-  const previous = [...workouts].sort((a, b) => b.startedAt.localeCompare(a.startedAt)).flatMap((workout) => workout.exercises).find((log) => log.exerciseId === exerciseId && log.sets.some((set) => set.completed));
-  const last = previous?.sets.filter((set) => set.completed) ?? [];
-  return { exerciseId, sets: Array.from({ length: Math.min(20, Math.max(1, sets)) }, (_, index) => ({ id: crypto.randomUUID(), weight: last[index]?.weight ?? last.at(-1)?.weight ?? 0, reps: last[index]?.reps ?? (Number.parseInt(repRange) || 8), rir: last[index]?.rir ?? 2, completed: false })) };
+export function workoutMinutes(workout: Workout, now = Date.now()) {
+  return Math.max(0, Math.round(((workout.endedAt ? new Date(workout.endedAt).getTime() : now) - new Date(workout.startedAt).getTime()) / 60000));
+}
+// Epley estimate; a single rep is the lift itself.
+export function oneRepMax(set: Pick<WorkoutSet, 'weight' | 'reps'>) { return set.reps > 1 ? set.weight * (1 + set.reps / 30) : set.weight; }
+
+/** Completed sets of the most recent session that included the exercise. */
+export function previousSets(exerciseId: string, workouts: Workout[]): WorkoutSet[] {
+  return newestFirst(workouts).flatMap((workout) => workout.exercises).find((log) => log.exerciseId === exerciseId && log.sets.some((set) => set.completed))?.sets.filter((set) => set.completed) ?? [];
+}
+
+export function exerciseLog(exerciseId: string, sets: number, repRange: string, workouts: Workout[], restSeconds?: number): WorkoutExerciseLog {
+  const last = previousSets(exerciseId, workouts);
+  return { exerciseId, ...(restSeconds != null ? { restSeconds } : {}), sets: Array.from({ length: Math.min(20, Math.max(1, sets)) }, (_, index) => ({ id: crypto.randomUUID(), weight: last[index]?.weight ?? last.at(-1)?.weight ?? 0, reps: last[index]?.reps ?? (Number.parseInt(repRange) || 8), rir: last[index]?.rir ?? 2, completed: false, ...(last[index]?.type ? { type: last[index].type } : {}) })) };
 }
 export function newWorkout(routine: Routine | undefined, workouts: Workout[]): Workout {
-  return { id: crypto.randomUUID(), title: routine?.name ?? 'Entrenamiento libre', routineId: routine?.id, startedAt: new Date().toISOString(), exercises: routine?.exercises.map((item) => exerciseLog(item.exerciseId, item.targetSets, item.repRange, workouts)) ?? [] };
+  return { id: crypto.randomUUID(), title: routine?.name ?? 'Entrenamiento libre', routineId: routine?.id, startedAt: new Date().toISOString(), exercises: routine?.exercises.map((item) => exerciseLog(item.exerciseId, item.targetSets, item.repRange, workouts, item.restSeconds)) ?? [] };
 }
 export function personalRecords(exercises: Exercise[], workouts: Workout[]) {
-  return exercises.map((exercise) => ({ exercise, weight: Math.max(0, ...workouts.flatMap((workout) => workout.exercises.filter((log) => log.exerciseId === exercise.id).flatMap((log) => log.sets.filter((set) => set.completed).map((set) => set.weight)))) })).filter((record) => record.weight > 0).sort((a, b) => b.weight - a.weight);
+  const best = bestWeights(workouts);
+  return exercises.map((exercise) => ({ exercise, weight: best.get(exercise.id) ?? 0 })).filter((record) => record.weight > 0).sort((a, b) => b.weight - a.weight);
+}
+
+/** Heaviest completed working set per exercise. */
+export function bestWeights(workouts: Workout[]) {
+  const best = new Map<string, number>();
+  for (const workout of workouts) for (const log of workout.exercises) for (const set of log.sets) {
+    if (set.completed && set.type !== 'warmup' && set.weight > (best.get(log.exerciseId) ?? 0)) best.set(log.exerciseId, set.weight);
+  }
+  return best;
+}
+
+/** Number of weight records each session set over everything logged before it. */
+export function recordCounts(workouts: Workout[]) {
+  const best = new Map<string, number>();
+  const counts = new Map<string, number>();
+  for (const workout of newestFirst(workouts).reverse()) {
+    let count = 0;
+    for (const log of workout.exercises) {
+      const top = Math.max(0, ...log.sets.filter((set) => set.completed && set.type !== 'warmup').map((set) => set.weight));
+      const before = best.get(log.exerciseId);
+      if (before != null && top > before) count++;
+      if (top > (before ?? 0)) best.set(log.exerciseId, top);
+    }
+    counts.set(workout.id, count);
+  }
+  return counts;
+}
+
+export function exerciseHistory(exerciseId: string, workouts: Workout[]) {
+  return newestFirst(workouts).flatMap((workout) => {
+    const sets = workout.exercises.filter((log) => log.exerciseId === exerciseId).flatMap((log) => log.sets).filter((set) => set.completed);
+    return sets.length ? [{ workout, sets, weight: Math.max(...sets.map((set) => set.weight)), oneRepMax: Math.max(...sets.map(oneRepMax)), volume: sets.reduce((sum, set) => sum + set.weight * set.reps, 0) }] : [];
+  });
+}
+
+/** Sessions and volume for the last weeks, oldest first; weeks start on Monday. */
+export function weeklyTotals(workouts: Workout[], weeks = 8, now = Date.now()) {
+  const monday = new Date(now); monday.setHours(0, 0, 0, 0); monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7);
+  return Array.from({ length: weeks }, (_, index) => {
+    const start = new Date(monday); start.setDate(start.getDate() - 7 * (weeks - 1 - index));
+    const end = new Date(start); end.setDate(end.getDate() + 7);
+    const inWeek = workouts.filter((workout) => { const time = new Date(workout.startedAt).getTime(); return time >= start.getTime() && time < end.getTime(); });
+    return { start, sessions: inWeek.length, volume: inWeek.reduce((sum, workout) => sum + workoutVolume(workout), 0) };
+  });
+}
+
+/** What is saved: only completed sets, and only exercises that keep at least one. */
+export function finishedWorkout(workout: Workout, endedAt = new Date().toISOString()): Workout {
+  return { ...workout, endedAt, exercises: workout.exercises.map((log) => ({ ...log, sets: log.sets.filter((set) => set.completed) })).filter((log) => log.sets.length) };
+}
+
+export function routineFromWorkout(workout: Workout, id: string = crypto.randomUUID(), name = workout.title): Routine {
+  return { id, name, exercises: workout.exercises.filter((log) => log.sets.length).map((log) => ({ exerciseId: log.exerciseId, targetSets: log.sets.length, repRange: String(log.sets[0].reps || 8), ...(log.restSeconds != null ? { restSeconds: log.restSeconds } : {}) })) };
 }
