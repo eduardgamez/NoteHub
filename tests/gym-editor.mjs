@@ -1,51 +1,98 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { chromium } from 'playwright';
+const shots = process.env.NOTEHUB_SHOTS ?? tmpdir();
 const server = spawn('npm', ['run', 'dev:web', '--', '--host', '127.0.0.1', '--port', '5192', '--strictPort'], { stdio: 'ignore' });
 let browser;
 try {
  browser = await chromium.launch();
  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, locale: 'es-ES', timezoneId: 'Europe/Madrid' });
+ page.on('dialog', (dialog) => dialog.accept());
  await page.route('**/api/**', (route) => route.fulfill({ json: { providers: {} } }));
  for (let i = 0; ; i++) { try { await page.goto('http://127.0.0.1:5192'); break; } catch (error) { if (i >= 20) throw error; await new Promise((resolve) => setTimeout(resolve, 250)); } }
  await page.locator('.project-tile').first().waitFor();
- await page.evaluate(async () => { const { useWorkspace } = await import('/src/store/useWorkspace.ts'); const state = useWorkspace.getState(); useWorkspace.setState({ activeView: 'gym', workouts: state.workouts.map((workout, index) => ({ ...workout, startedAt: new Date(Date.now() - index * 86400000).toISOString() })) }); });
+ const store = () => page.evaluate(async () => { const { useWorkspace } = await import('/src/store/useWorkspace.ts'); const { routines, workouts, exercises } = useWorkspace.getState(); return { routines, workouts, exercises }; });
+ await page.evaluate(async () => (await import('/src/store/useWorkspace.ts')).useWorkspace.setState({ activeView: 'gym' }));
  await page.getByRole('heading', { name: 'Gimnasio', exact: true }).waitFor();
- await page.screenshot({ path: '/tmp/notehub-gym-desktop.png' });
- assert.equal(await page.locator('.gym-tabs').count(), 0);
  assert.equal(await page.getByRole('button', { name: /^Empezar rutina/ }).count(), 0);
- assert.equal(await page.getByText('Crea tu primera rutina o empieza un entrenamiento libre.').count(), 0);
- assert.equal(await page.locator('.gym-stats').count(), 0);
+
+ // Routine built from the library; the built-in exercise joins the workspace only once saved.
  await page.getByRole('button', { name: 'Nueva rutina' }).click();
- const dialog = page.getByRole('dialog', { name: 'Editar rutina' });
- await dialog.getByLabel('Nombre de rutina').fill('Mi sesión');
- await dialog.getByLabel('Ejercicio para rutina').selectOption('incline-db');
- await dialog.getByRole('button', { name: '', exact: true }).click();
- await dialog.getByRole('button', { name: 'Guardar', exact: true }).click();
- const routine = page.locator('.gym-routines .gym-routine-row').filter({ has: page.getByRole('heading', { name: 'Mi sesión' }) });
- await routine.getByRole('button', { name: 'Empezar rutina Mi sesión' }).click();
+ const editor = page.getByRole('dialog', { name: 'Editar rutina' });
+ await editor.getByLabel('Nombre de rutina').fill('Mi sesión');
+ await editor.getByRole('button', { name: 'Añadir ejercicio' }).click();
+ const picker = page.getByRole('dialog', { name: 'Añadir ejercicios' });
+ await picker.getByLabel('Buscar ejercicios').fill('press de banca');
+ await picker.getByRole('button', { name: /^Press de banca Pecho/ }).click();
+ await picker.getByRole('button', { name: 'Añadir 1', exact: true }).click();
+ assert.equal(await picker.count(), 0);
+ await editor.getByRole('button', { name: 'Guardar', exact: true }).click();
+ assert.ok((await store()).exercises.some((exercise) => exercise.id === 'x-press-de-banca'));
+ await page.screenshot({ path: join(shots, 'gym-desktop.png') });
+
+ // Logging: values, completion, rest timer, set types, extra sets.
+ await page.getByRole('button', { name: 'Empezar rutina Mi sesión' }).click();
  await page.getByLabel('Peso serie 1', { exact: true }).fill('32');
  await page.getByLabel('Repeticiones serie 1', { exact: true }).fill('10');
  await page.getByRole('checkbox', { name: 'Completar serie 1', exact: true }).click();
- assert.ok(await page.getByText(/Descanso · 1:/).count());
+ const rest = page.getByRole('timer', { name: 'Descanso' });
+ assert.match(await rest.locator('strong').innerText(), /^1:(30|29|28)$/);
+ await rest.getByRole('button', { name: 'Añadir 15 segundos' }).click();
+ assert.match(await rest.locator('strong').innerText(), /^1:4\d$/);
+ await page.getByRole('button', { name: 'Tipo de serie 2' }).click();
+ await page.getByRole('menuitem', { name: 'Calentamiento' }).click();
+ assert.equal(await page.getByRole('button', { name: 'Tipo de serie 2' }).innerText(), 'C');
  await page.getByRole('button', { name: 'Añadir serie' }).click();
  assert.equal(await page.getByRole('checkbox').count(), 4);
+ await page.getByRole('button', { name: 'Tipo de serie 4' }).click();
+ await page.getByRole('menuitem', { name: 'Eliminar serie' }).click();
+ assert.equal(await page.getByRole('checkbox').count(), 3);
+
+ // The draft survives leaving the gym.
  await page.evaluate(async () => (await import('/src/store/useWorkspace.ts')).useWorkspace.setState({ activeView: 'calendar' }));
  await page.locator('.home-layout').waitFor();
  await page.evaluate(async () => (await import('/src/store/useWorkspace.ts')).useWorkspace.setState({ activeView: 'gym' }));
  assert.equal(await page.getByLabel('Peso serie 1', { exact: true }).inputValue(), '32');
  assert.equal(await page.getByRole('checkbox', { name: 'Completar serie 1', exact: true }).getAttribute('aria-checked'), 'true');
- await page.setViewportSize({ width: 375, height: 900 });
- await page.screenshot({ path: '/tmp/notehub-gym-session-mobile.png', fullPage: true });
+ await page.setViewportSize({ width: 375, height: 800 });
+ await page.screenshot({ path: join(shots, 'gym-session-mobile.png') });
  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
- await page.getByRole('button', { name: 'Terminar y guardar' }).click();
- const saved = await page.evaluate(async () => (await import('/src/store/useWorkspace.ts')).useWorkspace.getState().workouts.at(-1));
+
+ // Finishing keeps completed sets only and leaves the routine as planned.
+ await page.getByRole('button', { name: 'Terminar', exact: true }).click();
+ let saved = (await store()).workouts.at(-1);
  assert.equal(saved.title, 'Mi sesión');
- assert.equal(saved.exercises[0].sets[0].weight, 32);
- assert.equal(saved.exercises[0].sets[0].completed, true);
+ assert.deepEqual(saved.exercises[0].sets.map((set) => [set.weight, set.reps, set.completed]), [[32, 10, true]]);
  assert.ok(saved.endedAt);
+ assert.equal((await store()).routines[0].exercises[0].targetSets, 3);
  assert.equal(await page.evaluate(() => localStorage.getItem('notehub-gym-draft-v1')), null);
- await page.getByRole('button', { name: 'Volver a entrenar', exact: false }).click();
- await page.screenshot({ path: '/tmp/notehub-gym-mobile.png', fullPage: true });
- console.log('Gym passed: routine creation, logging, draft survival, rest timer, save, summaries and mobile width.');
+ await page.getByText('1 × Press de banca').waitFor({ state: 'hidden' });
+ await page.getByText('32×10').waitFor();
+ await page.screenshot({ path: join(shots, 'gym-history-mobile.png') });
+
+ // Next session shows the previous set and marks a heavier one as a record.
+ await page.getByRole('button', { name: 'Repetir' }).click();
+ assert.equal(await page.getByRole('button', { name: 'Usar anterior en serie 1' }).innerText(), '32 kg × 10');
+ await page.getByLabel('Peso serie 1', { exact: true }).fill('35');
+ await page.getByRole('checkbox', { name: 'Completar serie 1', exact: true }).click();
+ await page.getByRole('button', { name: 'Terminar', exact: true }).click();
+ assert.equal(await page.locator('.gym-pr').count(), 1);
+
+ // Exercise detail and custom exercises.
+ await page.getByRole('button', { name: 'Ejercicios', exact: true }).click();
+ await page.getByLabel('Buscar ejercicios').fill('press de banca');
+ await page.getByRole('button', { name: /^Press de banca Pecho/ }).click();
+ await page.getByRole('heading', { name: 'Press de banca' }).waitFor();
+ assert.equal(await page.locator('.gym-chart circle').count(), 2);
+ await page.screenshot({ path: join(shots, 'gym-exercise-mobile.png') });
+ await page.getByRole('button', { name: 'Volver a ejercicios' }).click();
+ await page.getByLabel('Buscar ejercicios').fill('Remo raro');
+ await page.getByRole('button', { name: 'Crear «Remo raro»' }).click();
+ await page.getByRole('heading', { name: 'Remo raro' }).waitFor();
+ assert.ok((await store()).exercises.some((exercise) => exercise.name === 'Remo raro'));
+ await page.getByRole('button', { name: 'Entrenar', exact: true }).click();
+ await page.screenshot({ path: join(shots, 'gym-mobile.png') });
+ console.log('Gym passed: library routine, logging, set types, rest timer, draft survival, save, history, records, exercise detail and mobile width.');
 } finally { await browser?.close(); server.kill('SIGTERM'); }

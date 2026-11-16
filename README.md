@@ -10,9 +10,9 @@ NoteHub is a web-first, local-first personal workspace for spatial notes, code, 
 - Python in a dedicated Pyodide Web Worker with document-scoped shared state, stdout, return values, tracebacks, DataFrame HTML, and matplotlib images.
 - Projects, folders, notes, search, and editable contextual memory kept separate from note content.
 - Day/week/month calendar, tasks, reusable interactive reminder checklists, and project-linked records.
-- Exercise library, routines, fast workout logging, set/reps/weight/RIR, history, personal records, and progress charts.
+- Gym tracker: a built-in exercise library, routines, and fast workout logging with your previous numbers next to each set. Includes a rest timer, warm-up/failure/drop sets, history with weekly totals, personal records, and per-exercise charts.
 - Project chat and global AI inbox with local retrieval, image/selected-ink context, explicit read permissions, and a persistent sequential proposal queue for writes.
-- OpenAI, Anthropic, and Gemini behind one server-side provider boundary; user keys are entered in Settings and encrypted in a device-local vault rather than entering the Vite bundle.
+- AI through your ChatGPT or Claude subscription (via Codex or Claude Code), or through an OpenAI, Anthropic or Gemini API key.
 - IndexedDB persistence, cross-tab operations, optional authenticated Supabase snapshots/realtime operations, and an offline retry queue.
 - System/light/dark themes, responsive shell, install prompt, update prompt, manifest, and offline application shell.
 
@@ -43,7 +43,16 @@ npm run test:e2e      # Playwright browser smoke test (build first)
 
 ## AI configuration
 
-Open **Settings → AI provider**, choose OpenAI, Anthropic, or Gemini, paste the API key, and select **Save key**. The key is encrypted with a non-exportable Web Crypto key and kept in a separate IndexedDB database on that browser. It persists across sessions but is not included in workspace sync. Removing the site's browser data also removes the key.
+There are two ways to connect AI. You choose one in **Settings → AI provider**.
+
+**With a subscription (no API key):**
+
+- **Codex (ChatGPT):** install [Codex](https://learn.chatgpt.com/docs/codex/cli) and select **Conectar ChatGPT**.
+- **Claude Code:** install [Claude Code](https://code.claude.com/docs) and select **Conectar Claude**, or run `claude auth login`.
+
+NoteHub runs the program on your computer, which uses your own account. Your plan's usage limits apply. To use it on a server, see [docs/CLAUDE_CODE.md](docs/CLAUDE_CODE.md) and [docs/CHATGPT_CLOUD.md](docs/CHATGPT_CLOUD.md).
+
+**With an API key:** choose OpenAI, Anthropic, or Gemini, paste the key, and select **Save key**. The key is encrypted with a non-exportable Web Crypto key and kept in a separate IndexedDB database on that browser. It persists across sessions but is not included in workspace sync. Removing the site's browser data also removes the key.
 
 When AI is used, the selected key is sent over the same-origin `/api/ai/complete` HTTPS request and is held only for that provider call. The broker does not persist it. A managed deployment can alternatively provide server-side keys:
 

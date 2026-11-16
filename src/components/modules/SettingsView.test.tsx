@@ -6,7 +6,7 @@ vi.mock('./WorkspaceBackups', () => ({ WorkspaceBackups: () => null }));
 vi.mock('../../native/NativeSettings', () => ({ NativeSettings: () => null }));
 vi.mock('../../hooks/useTheme', () => ({ useTheme: () => ({ theme: 'light', followsSystem: true, chooseTheme: vi.fn(), useSystemTheme: vi.fn() }) }));
 vi.mock('../../ai/keyVault', () => ({ hasProviderKey: vi.fn(async () => false) }));
-vi.mock('../../ai/provider', () => ({ getActiveProvider: () => 'openai', getProviderStatus: vi.fn(async () => ({})) }));
+vi.mock('../../ai/provider', () => ({ getActiveProvider: () => 'openai', getProviderStatus: vi.fn(async () => ({})), isSubscriptionProvider: (id: string) => id === 'codex' || id === 'claude' }));
 vi.mock('../../sync/cloudSync', () => ({ cloudSync: { configured: true, status: vi.fn(async () => ({ configured: true, connected: false })), signInWithPassword: vi.fn(), sendEmailCode: vi.fn() } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 it('opens password sign-in first, prevents duplicate requests, and lets the user select email links', async () => {

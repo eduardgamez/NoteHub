@@ -4,7 +4,10 @@ import type { ProfileUpdate, ProposalKind } from '../types';
 import { cloudSync } from '../sync/cloudSync';
 import { getProviderKey } from './keyVault';
 
-export type ProviderId = 'openai' | 'anthropic' | 'gemini' | 'codex';
+export type ProviderId = 'openai' | 'anthropic' | 'gemini' | 'codex' | 'claude';
+// Codex and Claude Code run on the server with the owner's subscription instead of an API key.
+export type SubscriptionProvider = 'codex' | 'claude';
+export const isSubscriptionProvider = (provider: ProviderId): provider is SubscriptionProvider => provider === 'codex' || provider === 'claude';
 export interface AIContextItem { id: string; type: string; content: string }
 export interface AIMessage { role: 'user' | 'assistant'; content: string }
 export interface ProviderProposal {
@@ -18,7 +21,7 @@ export interface ProviderProposal {
 export interface AIResponse { text: string; progress?: string; proposals?: ProviderProposal[]; profileUpdates?: ProfileUpdate[]; readFiles?: string[]; readBlocks?: string[]; readInk?: string[]; readWorkspace?: Array<'calendar' | 'tasks' | 'gym' | 'context' | 'profile'>; searchWeb?: boolean; model?: string; sources?: Array<{ title: string; url: string }> }
 export interface GeminiModelOption { id: string; label: string; profile: 'fast' | 'reasoning' }
 export interface CodexModelOption { id: string; label: string; default: boolean; defaultReasoningEffort: string; supportedReasoningEfforts: Array<{ reasoningEffort: string; description: string }> }
-export interface ProviderStatus { openai: boolean; anthropic: boolean; gemini: boolean; codex: boolean; codexInstalled?: boolean; models?: Record<ProviderId, string> }
+export interface ProviderStatus { openai: boolean; anthropic: boolean; gemini: boolean; codex: boolean; claude: boolean; codexInstalled?: boolean; claudeInstalled?: boolean; models?: Record<ProviderId, string> }
 export interface CodexLoginState { status: 'idle' | 'pending' | 'complete' | 'failed'; verificationUrl?: string; userCode?: string; message?: string }
 
 export interface AIProvider {
@@ -38,10 +41,10 @@ export class ServerAIProvider implements AIProvider {
   async complete(messages: AIMessage[], context: AIContextItem[], options?: { global?: boolean; web?: boolean; purpose?: 'transcribe'; model?: string; thinking?: 'standard' | 'extended'; effort?: string; onProgress?: (text: string) => void }): Promise<AIResponse> {
     const accessToken = await cloudSync.accessToken();
     const provider = getActiveProvider();
-    const providerKey = provider === 'codex' ? undefined : await getProviderKey(provider);
+    const providerKey = isSubscriptionProvider(provider) ? undefined : await getProviderKey(provider);
     const response = await fetch(apiUrl('/api/ai/complete'), {
       method: 'POST', headers: { 'Content-Type': 'application/json', ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
-      body: JSON.stringify({ provider, providerKey, messages, context, global: options?.global, permissions: { web: options?.web }, purpose: options?.purpose, model: options?.model, thinking: options?.thinking, effort: options?.effort, stream: provider === 'codex' && Boolean(options?.onProgress) }),
+      body: JSON.stringify({ provider, providerKey, messages, context, global: options?.global, permissions: { web: options?.web }, purpose: options?.purpose, model: options?.model, thinking: options?.thinking, effort: options?.effort, stream: isSubscriptionProvider(provider) && Boolean(options?.onProgress) }),
     });
     if (response.ok && response.headers.get('content-type')?.includes('text/event-stream')) return readProgressStream(response, options?.onProgress);
     const result = await response.json().catch(() => ({ error: 'The AI server returned an invalid response.' }));
@@ -68,42 +71,43 @@ export async function getGeminiModels(): Promise<GeminiModelOption[]> {
   return Array.isArray(result.models) ? result.models.filter((item: GeminiModelOption) => typeof item.id === 'string' && (item.profile === 'fast' || item.profile === 'reasoning')) : [];
 }
 
-export async function getCodexModels(): Promise<CodexModelOption[]> {
+export async function getCodexModels(provider: SubscriptionProvider = 'codex'): Promise<CodexModelOption[]> {
   const accessToken = await cloudSync.accessToken();
-  const response = await fetch(apiUrl('/api/ai/codex/models'), { headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {} });
-  if (!response.ok) throw new Error('Could not load Codex models.');
+  const response = await fetch(apiUrl(`/api/ai/${provider}/models`), { headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {} });
+  if (!response.ok) throw new Error('Could not load subscription models.');
   const result = await response.json();
   return Array.isArray(result.models) ? result.models.filter((item: CodexModelOption) => typeof item.id === 'string') : [];
 }
 
-export async function getProviderStatus(checkCodex = false): Promise<ProviderStatus | null> {
+export async function getProviderStatus(check?: ProviderId): Promise<ProviderStatus | null> {
   try {
-    const accessToken = checkCodex ? await cloudSync.accessToken() : undefined;
-    const response = await fetch(apiUrl(checkCodex ? '/api/ai/status?codex=1' : '/api/ai/status'), { headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {} });
+    const subscription = check && isSubscriptionProvider(check) ? check : undefined;
+    const accessToken = subscription ? await cloudSync.accessToken() : undefined;
+    const response = await fetch(apiUrl(subscription ? `/api/ai/status?${subscription}=1` : '/api/ai/status'), { headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {} });
     if (!response.ok) return null;
     const result = await response.json();
-    return { ...result.providers, codexInstalled: result.codexInstalled, models: result.models } as ProviderStatus;
+    return { ...result.providers, codexInstalled: result.codexInstalled, claudeInstalled: result.claudeInstalled, models: result.models } as ProviderStatus;
   } catch { return null; }
 }
 
-export async function beginCodexLogin(): Promise<CodexLoginState> {
+export async function beginCodexLogin(provider: SubscriptionProvider = 'codex'): Promise<CodexLoginState> {
   const accessToken = await cloudSync.accessToken();
-  const response = await fetch(apiUrl('/api/ai/codex/login'), { method: 'POST', headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {} });
+  const response = await fetch(apiUrl(`/api/ai/${provider}/login`), { method: 'POST', headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {} });
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error || 'Could not start ChatGPT sign-in.');
+  if (!response.ok) throw new Error(result.error || 'Could not start sign-in.');
   return result as CodexLoginState;
 }
 
-export async function getCodexLoginStatus(): Promise<CodexLoginState> {
+export async function getCodexLoginStatus(provider: SubscriptionProvider = 'codex'): Promise<CodexLoginState> {
   const accessToken = await cloudSync.accessToken();
-  const response = await fetch(apiUrl('/api/ai/codex/login'), { headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {} });
-  if (!response.ok) throw new Error('Could not check ChatGPT sign-in.');
+  const response = await fetch(apiUrl(`/api/ai/${provider}/login`), { headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {} });
+  if (!response.ok) throw new Error('Could not check sign-in.');
   return response.json() as Promise<CodexLoginState>;
 }
 
 export function getActiveProvider(): ProviderId {
   const saved = localStorage.getItem('notehub-ai-provider');
-  return saved === 'openai' || saved === 'anthropic' || saved === 'gemini' || saved === 'codex' ? saved : 'codex';
+  return saved === 'openai' || saved === 'anthropic' || saved === 'gemini' || saved === 'codex' || saved === 'claude' ? saved : 'codex';
 }
 
 export function setActiveProvider(provider: ProviderId) { localStorage.setItem('notehub-ai-provider', provider); }

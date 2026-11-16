@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { completedSets, exerciseLog, newWorkout, personalRecords, workoutVolume } from './workout';
+import { bestWeights, completedSets, exerciseLog, finishedWorkout, newWorkout, personalRecords, recordCounts, routineFromWorkout, weeklyTotals, workoutVolume } from './workout';
 import type { Workout } from '../types';
 const past: Workout = { id: 'past', title: 'Sesión', startedAt: '2026-09-01T10:00:00Z', exercises: [{ exerciseId: 'press', sets: [{ id: 'valid', reps: 8, weight: 20, rir: 2, completed: true }, { id: 'draft', reps: 10, weight: 100, completed: false }] }] };
 describe('workout summaries and session creation', () => {
@@ -16,5 +16,22 @@ describe('workout summaries and session creation', () => {
   it('starts a free workout without any routines', () => {
     expect(newWorkout(undefined, []).exercises).toEqual([]);
     expect(newWorkout(undefined, []).title).toBe('Entrenamiento libre');
+  });
+  it('saves only completed sets and counts weight records against earlier sessions, ignoring warm-ups', () => {
+    const next: Workout = { id: 'next', title: 'Sesión', startedAt: '2026-11-09T10:00:00Z', exercises: [
+      { exerciseId: 'press', restSeconds: 120, sets: [{ id: 'w', reps: 5, weight: 60, completed: true, type: 'warmup' }, { id: 'a', reps: 8, weight: 22.5, completed: true }, { id: 'b', reps: 6, weight: 22.5, completed: false }] },
+      { exerciseId: 'row', sets: [{ id: 'c', reps: 10, weight: 10, completed: false }] },
+    ] };
+    expect([...recordCounts([next, past])]).toEqual([['past', 0], ['next', 1]]);
+    expect(bestWeights([past, next]).get('press')).toBe(22.5);
+    const saved = finishedWorkout(next, '2026-11-09T11:00:00Z');
+    expect(saved.exercises.map((log) => [log.exerciseId, log.sets.length])).toEqual([['press', 2]]);
+    expect(routineFromWorkout(next, 'routine').exercises.map((item) => [item.exerciseId, item.targetSets, item.restSeconds])).toEqual([['press', 3, 120], ['row', 1, undefined]]);
+  });
+  it('groups sessions into Monday-based weeks ending with the current one', () => {
+    const recent: Workout = { ...past, id: 'recent', startedAt: '2026-11-09T10:00:00' };
+    const earlier: Workout = { ...past, id: 'earlier', startedAt: '2026-11-08T23:00:00' };
+    const weeks = weeklyTotals([recent, earlier], 8, new Date('2026-11-15T12:00:00').getTime());
+    expect(weeks.slice(-3).map((week) => [week.sessions, week.volume])).toEqual([[0, 0], [1, 160], [1, 160]]);
   });
 });

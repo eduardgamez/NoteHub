@@ -115,10 +115,11 @@ export interface Exercise {
   notes?: string;
 }
 
-export interface RoutineExercise { exerciseId: string; targetSets: number; repRange: string }
+export interface RoutineExercise { exerciseId: string; targetSets: number; repRange: string; restSeconds?: number }
 export interface Routine { id: string; name: string; exercises: RoutineExercise[] }
-export interface WorkoutSet { id: string; reps: number; weight: number; rir?: number; completed: boolean; metrics?: Record<string, number> }
-export interface WorkoutExerciseLog { exerciseId: string; sets: WorkoutSet[]; notes?: string }
+export type WorkoutSetType = 'warmup' | 'failure' | 'drop';
+export interface WorkoutSet { id: string; reps: number; weight: number; rir?: number; completed: boolean; type?: WorkoutSetType; metrics?: Record<string, number> }
+export interface WorkoutExerciseLog { exerciseId: string; sets: WorkoutSet[]; notes?: string; restSeconds?: number }
 export interface Workout {
   id: string;
   routineId?: string;
