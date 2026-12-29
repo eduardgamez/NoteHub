@@ -324,7 +324,6 @@ function Checklist({ block, onChange }: { block: CanvasBlock; onChange: (value: 
     upsertBlock(activeNoteId, { ...current, content: JSON.stringify(next), checklistRichText: true });
   };
   return <div className="checklist-block">
-    <p className="eyebrow">STUDY PLAN</p><h3>Before Thursday</h3>
     <div className="checklist-items">{items.map((item) => <div key={item.id} className={`checklist-item ${item.done ? 'done' : ''}`}>
       <button type="button" role="checkbox" aria-checked={item.done} aria-label={item.text.replace(/<[^>]*>/g, '')} onClick={() => toggle(item.id)} className="check-button">{item.done && <Check size={12} />}</button><span contentEditable suppressContentEditableWarning onBlur={(event) => updateItem(item.id, event.currentTarget.innerHTML)} dangerouslySetInnerHTML={{ __html: block.checklistRichText ? item.text : escapeHtml(item.text) }} />
     </div>)}</div>
