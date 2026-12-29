@@ -32,7 +32,7 @@
     "express": "^5.2.1",
     "idb-keyval": "latest",
     "jose": "^6.2.12",
-    "katex": "^0.18.9",
+    "katex": "^0.16.47",
     "lucide-react": "latest",
     "mammoth": "^1.13.0",
     "openai": "^7.20.0",
