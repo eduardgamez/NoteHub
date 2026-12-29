@@ -230,3 +230,25 @@ it('saves a tick at once and keeps ticks made on the widget while the editor is 
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
   expect(useWorkspace.getState().calendarEvents[0].checklist?.map((item) => item.done)).toEqual([true, true]);
 });
+
+describe('dates', () => {
+  it('steps month by month from the 31st without skipping February', () => {
+    vi.useFakeTimers({ now: new Date(2027, 0, 31, 12), toFake: ['Date'] });
+    try {
+      const { container } = render(<CalendarView />);
+      fireEvent.click(screen.getByRole('button', { name: 'month' }));
+      fireEvent.click(container.querySelectorAll('.module-actions > .icon-button')[1]);
+      expect(container.querySelectorAll('.month-day:not(.outside)')).toHaveLength(28);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('keeps the duration when the start moves to another day', () => {
+    render(<CalendarView />);
+    fireEvent.click(screen.getByRole('button', { name: /^Create$/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Create calendar item' });
+    fireEvent.change(within(dialog).getByLabelText('Hora de inicio'), { target: { value: '10:00' } });
+    fireEvent.change(within(dialog).getByLabelText('Día de inicio'), { target: { value: '2030-05-10' } });
+    expect(within(dialog).getByLabelText('Día de fin')).toHaveValue('2030-05-10');
+    expect(within(dialog).getByLabelText('Hora de fin')).toHaveValue('11:00');
+  });
+});
