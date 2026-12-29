@@ -48,7 +48,7 @@ There are two ways to connect AI. You choose one in **Settings → AI provider**
 **With a subscription (no API key):**
 
 - **Codex (ChatGPT):** install [Codex](https://learn.chatgpt.com/docs/codex/cli) and select **Conectar ChatGPT**.
-- **Claude Code:** install [Claude Code](https://code.claude.com/docs) and select **Conectar Claude**, or run `claude auth login`.
+- **Claude Code:** install [Claude Code](https://code.claude.com/docs) and sign in there with `claude auth login`.
 
 NoteHub runs the program on your computer, which uses your own account. Your plan's usage limits apply. To use it on a server, see [docs/CLAUDE_CODE.md](docs/CLAUDE_CODE.md) and [docs/CHATGPT_CLOUD.md](docs/CHATGPT_CLOUD.md).
 

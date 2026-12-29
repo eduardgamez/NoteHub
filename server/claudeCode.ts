@@ -17,9 +17,10 @@ function claudeBin() {
 
 // The subscription must pay for these requests: an inherited API key or gateway would
 // silently switch Claude Code to API billing, and a parent Claude Code session must not leak in.
+// Only the login kept by Claude Code itself is used; NoteHub never handles its tokens.
 export function claudeEnvironment(source: NodeJS.ProcessEnv = process.env) {
   const env = { ...source };
-  for (const name of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT']) delete env[name];
+  for (const name of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT']) delete env[name];
   return env;
 }
 
@@ -28,8 +29,6 @@ export function claudeInstalled() {
 }
 
 export function claudeAvailable() {
-  // A token from `claude setup-token` is how a server without a browser uses the subscription.
-  if (process.env.CLAUDE_CODE_OAUTH_TOKEN) return claudeInstalled();
   const result = spawnSync(claudeBin(), ['auth', 'status'], { encoding: 'utf8', timeout: 5000, env: claudeEnvironment() });
   try {
     const status = JSON.parse(result.stdout);
@@ -105,32 +104,4 @@ export async function completeWithClaude(input: { system: string; prompt: string
     child.kill();
     await rm(directory, { recursive: true, force: true });
   }
-}
-
-type LoginState = { status: 'idle' | 'pending' | 'complete' | 'failed'; verificationUrl?: string; userCode?: string; message?: string };
-let loginState: LoginState = { status: 'idle' };
-let loginProcess: ReturnType<typeof spawn> | undefined;
-
-export function claudeLoginStatus(): LoginState { return loginState; }
-
-// `claude auth login` opens the browser on this computer and finishes by itself once approved.
-export function beginClaudeLogin(): LoginState {
-  if (loginState.status === 'pending') return loginState;
-  const child = spawn(claudeBin(), ['auth', 'login', '--claudeai'], { stdio: ['ignore', 'pipe', 'pipe'], env: claudeEnvironment() });
-  loginProcess = child;
-  loginState = { status: 'pending' };
-  const timeout = setTimeout(() => child.kill(), 10 * 60_000);
-  const read = (chunk: Buffer) => {
-    const url = String(chunk).match(/https:\/\/\S+/)?.[0];
-    if (url && loginProcess === child && loginState.status === 'pending') loginState = { status: 'pending', verificationUrl: url };
-  };
-  child.stdout?.on('data', read);
-  child.stderr?.on('data', read);
-  child.on('error', () => { clearTimeout(timeout); if (loginProcess === child) loginState = { status: 'failed', message: 'Could not start Claude sign-in.' }; });
-  child.on('exit', (code) => {
-    clearTimeout(timeout);
-    if (loginProcess !== child) return;
-    loginState = code === 0 && claudeAvailable() ? { status: 'complete' } : { status: 'failed', message: 'Claude sign-in did not finish. Run "claude auth login" in a terminal.' };
-  });
-  return loginState;
 }

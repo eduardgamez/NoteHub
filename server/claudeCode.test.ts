@@ -4,7 +4,7 @@ import { claudeArguments, claudeEnvironment } from './claudeCode';
 describe('Claude Code subscription provider', () => {
   it('never inherits API billing or a parent Claude Code session', () => {
     const env = claudeEnvironment({ ANTHROPIC_API_KEY: 'sk', ANTHROPIC_AUTH_TOKEN: 't', CLAUDECODE: '1', CLAUDE_CODE_OAUTH_TOKEN: 'subscription', PATH: '/bin' });
-    expect(env).toEqual({ CLAUDE_CODE_OAUTH_TOKEN: 'subscription', PATH: '/bin' });
+    expect(env).toEqual({ PATH: '/bin' });
   });
   it('runs without tools unless web search is permitted', () => {
     const { args, model } = claudeArguments({ system: 'S', model: 'unknown', effort: 'ultra' });
