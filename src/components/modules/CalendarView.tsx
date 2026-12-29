@@ -187,7 +187,7 @@ export function CalendarView() {
   }
 
   function move(direction: number) {
-    setCursor((current) => { const next = new Date(current); 
+    setCursor((current) => { const next = new Date(current);
       if (mode === 'month') { const day = next.getDate(); next.setDate(1); next.setMonth(next.getMonth() + direction); next.setDate(Math.min(day, new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate())); }
       else next.setDate(next.getDate() + direction * (mode === 'day' ? 1 : 7));
       return next; });
