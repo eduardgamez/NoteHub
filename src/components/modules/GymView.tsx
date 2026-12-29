@@ -22,6 +22,9 @@ const setText = (set: WorkoutSet) => `${num(set.weight)} kg × ${set.reps}`;
 const typeMark: Record<WorkoutSetType, string> = { warmup: 'C', failure: 'F', drop: 'D' };
 const typeNames: Array<[WorkoutSetType | undefined, string]> = [[undefined, 'Normal'], ['warmup', 'Calentamiento'], ['failure', 'Al fallo'], ['drop', 'Drop set']];
 const restOptions = [0, 30, 45, 60, 90, 120, 150, 180, 240, 300];
+const setCount = (count: number) => `${count} ${count === 1 ? 'serie' : 'series'}`;
+// A cleared number falls back to 0; without this, typing after it reads "097.5".
+const numberFrom = (input: HTMLInputElement) => { if (/^0+\d/.test(input.value)) input.value = input.value.replace(/^0+(?=\d)/, ''); return Number(input.value); };
 const exerciseName = (names: ExerciseMap, id: string) => names.get(id)?.name ?? 'Ejercicio';
 
 export function GymView() {
@@ -141,7 +144,7 @@ function ActiveWorkout({ names, exercises, workouts, best, onFinish, onExercise,
   return <>
     <div className="gym-session-bar">
       <strong aria-label="Duración">{clock(Math.max(0, Math.floor((now - new Date(active.startedAt).getTime()) / 1000)))}</strong>
-      <span>{num(workoutVolume(active))} kg · {done} series</span>
+      <span>{num(workoutVolume(active))} kg · {setCount(done)}</span>
       <button className="gym-pill" disabled={!done} onClick={onFinish}>Terminar</button>
     </div>
     <div className="gym-session-head"><input aria-label="Nombre del entrenamiento" value={active.title} onChange={(event) => setWorkout({ ...active, title: event.target.value })} /></div>
@@ -174,11 +177,11 @@ function ActiveWorkout({ names, exercises, workouts, best, onFinish, onExercise,
               ? <button className="gym-previous" aria-label={`Usar anterior en serie ${index + 1}`} onClick={() => changeSet(exerciseIndex, index, { weight: before.weight, reps: before.reps })}>{setText(before)}</button>
               : <span className="gym-previous">—</span>}
             <input aria-label={`Peso serie ${index + 1}`} type="number" inputMode="decimal" min="0" step=".5" value={set.weight} onFocus={(event) => event.target.select()}
-              onChange={(event) => { const value = Number(event.target.value); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { weight: value }); }} />
+              onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { weight: value }); }} />
             <input id={`reps-${set.id}`} aria-label={`Repeticiones serie ${index + 1}`} type="number" inputMode="numeric" min="0" step="1" value={set.reps} onFocus={(event) => event.target.select()}
-              onChange={(event) => { const value = Number(event.target.value); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { reps: Math.min(999, Math.floor(value)) }); }} />
+              onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { reps: Math.min(999, Math.floor(value)) }); }} />
             <input aria-label={`RIR serie ${index + 1}`} type="number" inputMode="numeric" min="0" max="10" step="1" value={set.rir ?? ''} onFocus={(event) => event.target.select()}
-              onChange={(event) => { const value = Number(event.target.value); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { rir: event.target.value === '' ? undefined : Math.min(10, Math.floor(value)) }); }} />
+              onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { rir: event.target.value === '' ? undefined : Math.min(10, Math.floor(value)) }); }} />
             <button className="gym-check" role="checkbox" aria-checked={set.completed} aria-label={`Completar serie ${index + 1}`} onClick={() => toggle(exerciseIndex, index)}>{isRecord ? <Trophy size={13} /> : <Check size={14} />}</button>
             {setMenu === set.id && <>
               <div className="gym-menu-shade" onClick={() => setSetMenu(null)} />
@@ -231,7 +234,7 @@ function History({ workouts, names, opened, onToggle, onRepeat, onRoutine, onDel
       return <article className="gym-entry" key={workout.id}>
         <button className="gym-entry-head" aria-expanded={open} onClick={() => onToggle(workout.id)}>
           <strong>{workout.title}</strong>
-          <small>{day(workout.startedAt)} · {workoutMinutes(workout)} min · {num(workoutVolume(workout))} kg · {completedSets(workout).length} series{prs > 0 && <span className="gym-pr"><Trophy size={11} />{prs}</span>}</small>
+          <small>{day(workout.startedAt)} · {workoutMinutes(workout)} min · {num(workoutVolume(workout))} kg · {setCount(completedSets(workout).length)}{prs > 0 && <span className="gym-pr"><Trophy size={11} />{prs}</span>}</small>
         </button>
         {workout.exercises.map((log) => {
           const done = log.sets.filter((set) => set.completed);
@@ -337,7 +340,7 @@ function RoutineEditor({ routine, existing, exercises, names, onClose, onSave, o
         {draft.exercises.length > 0 && <div className="gym-routine-line gym-set-head"><span>Ejercicio</span><span>Series</span><span>Reps</span><span /><span /></div>}
         {draft.exercises.map((entry, index) => <div className="gym-routine-line" key={entry.exerciseId}>
           <span>{exerciseName(names, entry.exerciseId)}</span>
-          <input aria-label="Series objetivo" type="number" inputMode="numeric" min="1" max="20" required value={entry.targetSets} onFocus={(event) => event.target.select()} onChange={(event) => change(index, { targetSets: Math.min(20, Math.max(1, Number(event.target.value))) })} />
+          <input aria-label="Series objetivo" type="number" inputMode="numeric" min="1" max="20" required value={entry.targetSets} onFocus={(event) => event.target.select()} onChange={(event) => change(index, { targetSets: Math.min(20, Math.max(1, numberFrom(event.target))) })} />
           <input aria-label="Rango de repeticiones" required value={entry.repRange} onFocus={(event) => event.target.select()} onChange={(event) => change(index, { repRange: event.target.value })} />
           <button type="button" className="gym-icon" disabled={!index} aria-label="Subir ejercicio de rutina" onClick={() => { const next = [...draft.exercises]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; setDraft({ ...draft, exercises: next }); }}><ArrowUp size={14} /></button>
           <button type="button" className="gym-icon" aria-label="Quitar ejercicio de rutina" onClick={() => setDraft({ ...draft, exercises: draft.exercises.filter((_, i) => i !== index) })}><X size={14} /></button>
