@@ -16,7 +16,8 @@
     "ios:sync": "npm run build && cap sync ios && node scripts/prepare-ios.mjs",
     "ios:open": "cap open ios",
     "ios:build": "npm run ios:sync && xcodebuild -project ios/App/App.xcodeproj -scheme App -sdk iphonesimulator -destination \"generic/platform=iOS Simulator\" -derivedDataPath /tmp/notehub-ios-build CODE_SIGNING_ALLOWED=NO build",
-    "chatgpt:connect": "tsx scripts/connect-chatgpt.ts"
+    "chatgpt:connect": "tsx scripts/connect-chatgpt.ts",
+    "claude:bridge": "tsx scripts/install-claude-bridge.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.127.0",

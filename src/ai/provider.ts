@@ -21,7 +21,7 @@ export interface ProviderProposal {
 export interface AIResponse { text: string; progress?: string; proposals?: ProviderProposal[]; profileUpdates?: ProfileUpdate[]; readFiles?: string[]; readBlocks?: string[]; readInk?: string[]; readWorkspace?: Array<'calendar' | 'tasks' | 'gym' | 'context' | 'profile'>; searchWeb?: boolean; model?: string; sources?: Array<{ title: string; url: string }> }
 export interface GeminiModelOption { id: string; label: string; profile: 'fast' | 'reasoning' }
 export interface CodexModelOption { id: string; label: string; default: boolean; defaultReasoningEffort: string; supportedReasoningEfforts: Array<{ reasoningEffort: string; description: string }> }
-export interface ProviderStatus { openai: boolean; anthropic: boolean; gemini: boolean; codex: boolean; claude: boolean; codexInstalled?: boolean; claudeInstalled?: boolean; models?: Record<ProviderId, string> }
+export interface ProviderStatus { openai: boolean; anthropic: boolean; gemini: boolean; codex: boolean; claude: boolean; codexInstalled?: boolean; claudeInstalled?: boolean; claudeProblem?: string | null; models?: Record<ProviderId, string> }
 export interface CodexLoginState { status: 'idle' | 'pending' | 'complete' | 'failed'; verificationUrl?: string; userCode?: string; message?: string }
 
 export interface AIProvider {
@@ -52,6 +52,7 @@ export class ServerAIProvider implements AIProvider {
       const message = typeof result.error === 'string' ? result.error : 'AI request failed.';
       if (provider === 'gemini' && (response.status === 429 || /"code"\s*:\s*429|current quota|RESOURCE_EXHAUSTED/i.test(message))) throw new AIQuotaError(message);
       if (response.status === 503 && result.code === 'MODEL_BUSY') throw new AIUnavailableError(message);
+      if (result.code === 'CLAUDE_UNAVAILABLE') throw new Error(message);
       if (response.status === 503) throw new AIConfigurationError(message);
       throw new Error(message);
     }
@@ -86,21 +87,21 @@ export async function getProviderStatus(check?: ProviderId): Promise<ProviderSta
     const response = await fetch(apiUrl(subscription ? `/api/ai/status?${subscription}=1` : '/api/ai/status'), { headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {} });
     if (!response.ok) return null;
     const result = await response.json();
-    return { ...result.providers, codexInstalled: result.codexInstalled, claudeInstalled: result.claudeInstalled, models: result.models } as ProviderStatus;
+    return { ...result.providers, codexInstalled: result.codexInstalled, claudeInstalled: result.claudeInstalled, claudeProblem: result.claudeProblem, models: result.models } as ProviderStatus;
   } catch { return null; }
 }
 
-export async function beginCodexLogin(provider: SubscriptionProvider = 'codex'): Promise<CodexLoginState> {
+export async function beginCodexLogin(): Promise<CodexLoginState> {
   const accessToken = await cloudSync.accessToken();
-  const response = await fetch(apiUrl(`/api/ai/${provider}/login`), { method: 'POST', headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {} });
+  const response = await fetch(apiUrl('/api/ai/codex/login'), { method: 'POST', headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {} });
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || 'Could not start sign-in.');
   return result as CodexLoginState;
 }
 
-export async function getCodexLoginStatus(provider: SubscriptionProvider = 'codex'): Promise<CodexLoginState> {
+export async function getCodexLoginStatus(): Promise<CodexLoginState> {
   const accessToken = await cloudSync.accessToken();
-  const response = await fetch(apiUrl(`/api/ai/${provider}/login`), { headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {} });
+  const response = await fetch(apiUrl('/api/ai/codex/login'), { headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {} });
   if (!response.ok) throw new Error('Could not check sign-in.');
   return response.json() as Promise<CodexLoginState>;
 }

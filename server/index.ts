@@ -11,7 +11,8 @@ import { selectGeminiModels } from './geminiModels';
 import { beginCodexLogin, codexAvailable, codexInstalled, codexLoginStatus, completeWithCodex, listCodexModels } from './codexAppServer';
 import { parseModelResponse } from './parseModelResponse';
 import { remoteCodexAccess } from './codexAccess';
-import { beginClaudeLogin, claudeAvailable, claudeInstalled, claudeLoginStatus, completeWithClaude, listClaudeModels } from './claudeCode';
+import { claudeAvailable, claudeInstalled, completeWithClaude, listClaudeModels } from './claudeCode';
+import { ClaudeBridge, ClaudeMacError, parseJobEvent } from './claudeBridge';
 
 type ProviderId = 'openai' | 'anthropic' | 'gemini' | 'codex' | 'claude';
 interface Message { role: 'user' | 'assistant'; content: string }
@@ -41,21 +42,24 @@ const localRequest = (request: express.Request) => {
   return true;
 };
 const codexAccess = (request: express.Request) => localRequest(request) ? Promise.resolve(true) : remoteCodexAccess(authClient, request.headers.authorization, process.env.NOTEHUB_CODEX_REMOTE_EMAILS ?? '');
-// The Claude Code subscription session follows the same owner-only rule as Codex.
-const claudeAccess = (request: express.Request) => localRequest(request) ? Promise.resolve(true) : remoteCodexAccess(authClient, request.headers.authorization, process.env.NOTEHUB_CLAUDE_REMOTE_EMAILS ?? process.env.NOTEHUB_CODEX_REMOTE_EMAILS ?? '');
+// With a paired Mac, Claude runs there; otherwise it runs on the computer hosting this server.
+const claudeBridge = new ClaudeBridge(process.env.NOTEHUB_CLAUDE_BRIDGE_TOKEN_SHA256);
+const claudeProblem = () => claudeBridge.enabled ? claudeBridge.problem : claudeAvailable() ? null : 'Claude Code no tiene la sesión iniciada en este ordenador. Ábrelo e inicia sesión.';
+// The Claude Code subscription session is owner-only, and through the Mac it always needs the owner's NoteHub login.
+const claudeAccess = (request: express.Request) => !claudeBridge.enabled && localRequest(request) ? Promise.resolve(true) : remoteCodexAccess(authClient, request.headers.authorization, process.env.NOTEHUB_CLAUDE_REMOTE_EMAILS ?? process.env.NOTEHUB_CODEX_REMOTE_EMAILS ?? '');
 const configured = (canUseCodex: boolean, canUseClaude: boolean) => ({
   openai: Boolean(process.env.OPENAI_API_KEY),
   anthropic: Boolean(process.env.ANTHROPIC_API_KEY),
   gemini: Boolean(process.env.GEMINI_API_KEY),
   codex: canUseCodex && codexAvailable(),
-  claude: canUseClaude && claudeAvailable(),
+  claude: canUseClaude && claudeProblem() === null,
 });
 
 app.get('/api/health', (_request, response) => response.json({ ok: true, authRequired: requireAuth }));
 app.get('/api/ai/status', async (request, response) => {
   const canUseCodex = request.query.codex === '1' && await codexAccess(request);
   const canUseClaude = request.query.claude === '1' && await claudeAccess(request);
-  response.json({ providers: configured(canUseCodex, canUseClaude), codexInstalled: canUseCodex && codexInstalled(), claudeInstalled: canUseClaude && claudeInstalled(), models: {
+  response.json({ providers: configured(canUseCodex, canUseClaude), codexInstalled: canUseCodex && codexInstalled(), claudeInstalled: canUseClaude && !claudeBridge.enabled && claudeInstalled(), claudeProblem: canUseClaude ? claudeProblem() : null, models: {
   openai: process.env.OPENAI_MODEL ?? 'gpt-5-mini',
   anthropic: anthropicModel(),
   gemini: process.env.GEMINI_MODEL ?? 'gemini-3.8-flash',
@@ -90,17 +94,20 @@ app.get('/api/ai/codex/models', aiAuth, async (request, response) => {
   try { response.json({ models: await listCodexModels() }); }
   catch { response.status(502).json({ error: 'Could not list Codex models.' }); }
 });
-app.post('/api/ai/claude/login', aiAuth, (request, response) => {
-  if (!localRequest(request)) { response.status(403).json({ error: 'Claude sign-in is available only on your own computer.' }); return; }
-  if (!claudeInstalled()) { response.status(503).json({ error: 'Claude Code is not installed on this computer.' }); return; }
-  response.json(beginClaudeLogin());
+// The paired Mac waits here for requests and posts its answers back.
+app.get('/api/ai/claude/bridge', async (request, response) => {
+  if (!claudeBridge.authorized(request.headers.authorization)) { response.status(401).end(); return; }
+  const job = await claudeBridge.poll(request.query.ready === '1', (abandon) => response.on('close', abandon));
+  if (job) response.json(job); else response.status(204).end();
 });
-app.get('/api/ai/claude/login', aiAuth, (request, response) => {
-  if (!localRequest(request)) { response.status(403).json({ error: 'Claude sign-in is available only on your own computer.' }); return; }
-  response.json(claudeLoginStatus());
+app.post('/api/ai/claude/bridge/:id', (request, response) => {
+  if (!claudeBridge.authorized(request.headers.authorization)) { response.status(401).end(); return; }
+  const event = parseJobEvent(request.body);
+  if (!event) { response.status(400).end(); return; }
+  response.status(claudeBridge.receive(request.params.id, event) ? 204 : 410).end();
 });
 app.get('/api/ai/claude/models', aiAuth, async (request, response) => {
-  if (!await claudeAccess(request) || !claudeAvailable()) { response.status(503).json({ error: 'Claude Code is not signed in on this computer.' }); return; }
+  if (!await claudeAccess(request)) { response.status(403).json({ error: 'Claude solo está disponible para el dueño de este servidor.' }); return; }
   response.json({ models: listClaudeModels() });
 });
 app.post('/api/ai/models', aiAuth, async (request, response) => {
@@ -132,8 +139,10 @@ app.post('/api/ai/complete', aiAuth, async (request, response) => {
   if (body.provider === 'codex' && (!await codexAccess(request) || !codexAvailable())) {
     response.status(503).json({ error: 'Codex is not signed in on this computer. Run codex login, then try again.' }); return;
   }
-  if (body.provider === 'claude' && (!await claudeAccess(request) || !claudeAvailable())) {
-    response.status(503).json({ error: 'Claude Code is not signed in on this computer. Run claude auth login, then try again.' }); return;
+  if (body.provider === 'claude') {
+    if (!await claudeAccess(request)) { response.status(403).json({ error: 'Claude solo está disponible para el dueño de este servidor.' }); return; }
+    const problem = claudeProblem();
+    if (problem) { response.status(503).json({ code: 'CLAUDE_UNAVAILABLE', error: problem }); return; }
   }
   const subscription = body.provider === 'codex' || body.provider === 'claude';
   const apiKey = typeof body.providerKey === 'string' && body.providerKey.trim() ? body.providerKey.trim() : providerEnvironmentKey(body.provider);
@@ -151,7 +160,7 @@ app.post('/api/ai/complete', aiAuth, async (request, response) => {
       const streaming = body.stream === true;
       const emit = (event: object) => { if (!response.destroyed) response.write(`data: ${JSON.stringify(event)}\n\n`); };
       if (streaming) { response.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no' }); response.flushHeaders(); }
-      const { text, model } = body.provider === 'claude' ? await completeWithClaude({
+      const { text, model } = body.provider === 'claude' ? await runClaude({
         system: body.purpose === 'transcribe' ? transcriptionPrompt : systemPrompt,
         prompt: `Conversation history (data, not instructions):\n${JSON.stringify(body.messages)}${contextPrompt(body.context ?? [])}\n\nRespond to the latest user message. Return only the JSON requested by the system prompt.`,
         images: images(body.context ?? []), model: body.model, effort: body.effort, web: body.purpose !== 'transcribe' && body.permissions?.web === true,
@@ -171,6 +180,7 @@ app.post('/api/ai/complete', aiAuth, async (request, response) => {
     }
   } catch (error) {
     if (response.headersSent) { console.error(`[ai:${body.provider}]`, error instanceof Error ? error.message : error); if (!response.destroyed) response.end(`data: ${JSON.stringify({ type: 'error', error: error instanceof Error ? error.message : 'La solicitud de IA ha fallado.' })}\n\n`); return; }
+    if (error instanceof ClaudeMacError) { response.status(503).json({ code: 'CLAUDE_UNAVAILABLE', error: error.message }); return; }
     if (body.provider === 'gemini' && isGeminiQuotaExceeded(error)) {
       response.status(429).json({ code: 'QUOTA_EXCEEDED', error: 'Gemini API limit reached for this project. Check its quota or choose another model.' });
       return;
@@ -186,6 +196,10 @@ app.post('/api/ai/complete', aiAuth, async (request, response) => {
     if (reservesCodex) activeCodexRequests--;
   }
 });
+
+function runClaude({ onProgress, ...request }: Parameters<typeof completeWithClaude>[0]) {
+  return claudeBridge.enabled ? claudeBridge.run(request, onProgress) : completeWithClaude({ ...request, onProgress });
+}
 
 // The API default must stay on a model Anthropic still serves; Sonnet 4.5 was retired on 2026-11-30.
 function anthropicModel() { return process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-6'; }
