@@ -57,7 +57,7 @@ app.get('/api/ai/status', async (request, response) => {
   const canUseClaude = request.query.claude === '1' && await claudeAccess(request);
   response.json({ providers: configured(canUseCodex, canUseClaude), codexInstalled: canUseCodex && codexInstalled(), claudeInstalled: canUseClaude && claudeInstalled(), models: {
   openai: process.env.OPENAI_MODEL ?? 'gpt-5-mini',
-  anthropic: process.env.ANTHROPIC_MODEL ?? 'claude-sonnet-4-5-20250929',
+  anthropic: anthropicModel(),
   gemini: process.env.GEMINI_MODEL ?? 'gemini-3.8-flash',
   codex: 'Codex',
   claude: 'Claude',
@@ -187,6 +187,9 @@ app.post('/api/ai/complete', aiAuth, async (request, response) => {
   }
 });
 
+// The API default must stay on a model Anthropic still serves; Sonnet 4.5 was retired on 2026-11-30.
+function anthropicModel() { return process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-6'; }
+
 function providerEnvironmentKey(provider: ProviderId) {
   if (provider === 'openai') return process.env.OPENAI_API_KEY;
   if (provider === 'anthropic') return process.env.ANTHROPIC_API_KEY;
@@ -245,9 +248,11 @@ async function completeAnthropic(body: CompleteBody, apiKey: string) {
   const latest = body.messages.at(-1)?.content ?? '';
   const content: any[] = [{ type: 'text', text: latest + contextPrompt(body.context) }, ...images(body.context).map((image) => ({ type: 'image', source: { type: 'base64', media_type: image.mime, data: image.data } }))];
   const result = await client.messages.create({
-    model: process.env.ANTHROPIC_MODEL ?? 'claude-sonnet-4-5-20250929', max_tokens: 3000, system: body.purpose === 'transcribe' ? transcriptionPrompt : systemPrompt,
+    model: anthropicModel(), max_tokens: 16000, system: body.purpose === 'transcribe' ? transcriptionPrompt : systemPrompt,
     messages: [...history, { role: 'user', content }] as any,
   });
+  if (result.stop_reason === 'refusal') throw new Error('Claude no ha podido responder a esta petición por sus normas de seguridad.');
+  if (result.stop_reason === 'max_tokens') throw new Error('La respuesta de Claude era demasiado larga y se ha cortado. Pide algo más concreto.');
   return result.content.filter((part) => part.type === 'text').map((part) => part.text).join('\n');
 }
 
