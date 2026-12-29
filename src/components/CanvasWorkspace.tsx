@@ -339,7 +339,7 @@ export function CanvasWorkspace() {
 
   return <main className={`canvas-shell document-mode tool-${tool} ${documentFitted ? 'document-fitted' : 'document-zoomed'}`} data-document-scale={documentZoom}>
     <CanvasToolbar addBlock={addBlock} onImage={() => imageRef.current?.click()} />
-    <input ref={imageRef} hidden type="file" accept="image/*" capture="environment" onChange={(event) => addImage(event.target.files?.[0])} />
+    <input ref={imageRef} hidden type="file" accept="image/*" onChange={(event) => { addImage(event.target.files?.[0]); event.target.value = ''; }} />
     <div ref={viewportRef} className="document-viewport" onPointerDownCapture={(event) => {
       if (!(event.target instanceof Element) || event.target.closest('.ink-selection-box')) return;
       if (event.shiftKey && event.button === 0 && event.target.closest('.document-page') && !event.target.closest('button, input, textarea, select, .resize-handle')) {
