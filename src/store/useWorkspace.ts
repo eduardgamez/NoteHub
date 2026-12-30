@@ -12,7 +12,7 @@ import { loadWorkspace, preserveInBackground, scheduleSave } from '../lib/storag
 import { syncEngine, type SyncOperation } from '../sync/syncEngine';
 import { cloudSync } from '../sync/cloudSync';
 import { makeBlock } from '../lib/blockFactory';
-import { applyLayout, insertInLayout, layoutOf, moveInLayout } from '../lib/blockLayout';
+import { applyLayout, insertInLayout, layoutOf, moveBlocks, sameArrangement, type BlockDrop } from '../lib/blockLayout';
 import { ensureTitleBlock, titleFromBlock } from '../lib/noteTitle';
 import { isStarterWorkspace } from '../lib/starterWorkspace';
 import { oldItems } from '../ai/assistantSettings';
@@ -67,7 +67,7 @@ interface WorkspaceStore extends WorkspaceStateData {
   upsertBlock: (noteId: string, block: CanvasBlock, broadcast?: boolean, recordHistory?: boolean) => void;
   insertBlockAfter: (noteId: string, block: CanvasBlock, afterBlockId?: string | null, broadcast?: boolean, recordHistory?: boolean) => void;
   reorderBlock: (noteId: string, blockId: string, targetId: string, before: boolean, side?: boolean, broadcast?: boolean, recordHistory?: boolean, row?: boolean) => void;
-  moveSelectedBlocks: (targetId: string, before: boolean, side: boolean, row: boolean) => void;
+  moveBlocks: (noteId: string, blockIds: string[], drop: BlockDrop, broadcast?: boolean, recordHistory?: boolean) => void;
   duplicateSelectedBlocks: () => void;
   removeSelectedBlocks: () => void;
   copySelectedBlocks: () => void;
@@ -403,13 +403,17 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
       notes: { ...state.notes, [noteId]: { ...state.notes[noteId], blocks, updatedAt: Date.now() } },
     }));
     persist(get());
-    if (broadcast) syncEngine.publish({ kind: 'block.upsert', noteId, block, ...(afterBlockId ? { afterBlockId } : {}) });
+    // Sent with its row and column, so every device puts it in the same place.
+    if (broadcast) syncEngine.publish({ kind: 'block.upsert', noteId, block: blocks.find((item) => item.id === block.id)!, ...(afterBlockId ? { afterBlockId } : {}) });
   },
   reorderBlock(noteId, blockId, targetId, before, side = false, broadcast = true, recordHistory = true, row = false) {
+    get().moveBlocks(noteId, [blockId], { kind: row ? 'row' : side ? 'side' : 'stack', targetId, before }, broadcast, recordHistory);
+  },
+  moveBlocks(noteId, blockIds, drop, broadcast = true, recordHistory = true) {
     const note = get().notes[noteId];
     if (!note) return;
-    const next = moveInLayout(note.blocks, blockId, targetId, before, side, row);
-    if (next === note.blocks || next.every((item, index) => item.id === note.blocks[index].id && (item.layoutGroupId ?? item.id) === (note.blocks[index].layoutGroupId ?? note.blocks[index].id) && (item.layoutColumnId ?? item.id) === (note.blocks[index].layoutColumnId ?? note.blocks[index].id))) return;
+    const next = moveBlocks(note.blocks, blockIds, drop);
+    if (sameArrangement(note.blocks, next)) return;
     set((state) => ({
       ...(recordHistory ? withCheckpoint(state, noteId) : {}),
       notes: { ...state.notes, [noteId]: { ...state.notes[noteId], blocks: next, updatedAt: Date.now() } },
@@ -417,13 +421,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     persist(get());
     // The resulting layout travels with the move, so every device ends up with
     // exactly these rows and columns even if its copy had drifted.
-    if (broadcast) syncEngine.publish({ kind: 'block.reorder', noteId, blockId, targetId, before, side, row, layout: layoutOf(next) });
-  },
-  moveSelectedBlocks(targetId, before, side, row) {
-    const { activeNoteId, selectedIds, notes } = get();
-    const ids = notes[activeNoteId]?.blocks.filter((block) => selectedIds.includes(block.id) && !block.isTitle && block.id !== targetId).map((block) => block.id) ?? [];
-    // One undo step for the whole group; the rest follow the first one, in document order.
-    ids.forEach((id, index) => get().reorderBlock(activeNoteId, id, index ? ids[index - 1] : targetId, index ? false : before, index ? false : side, true, !index, index ? false : row));
+    if (broadcast) syncEngine.publish({ kind: 'block.reorder', noteId, blockId: blockIds[0], targetId: drop.targetId, before: drop.before, side: drop.kind === 'side', row: drop.kind === 'row', layout: layoutOf(next) });
   },
   duplicateSelectedBlocks() {
     const kept = blockClipboard;

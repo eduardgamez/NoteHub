@@ -228,7 +228,7 @@ export const BlockCard = memo(function BlockCard({ block, zoom, selected, active
   }
 
   function duplicate() {
-    const copy = { ...block, id: crypto.randomUUID(), isTitle: false, x: block.x + 28, y: block.y + 28 };
+    const copy = { ...block, id: crypto.randomUUID(), layoutGroupId: block.layoutGroupId ?? block.id, layoutColumnId: block.layoutColumnId ?? block.id, isTitle: false, x: block.x + 28, y: block.y + 28 };
     insertBlockAfter(activeNoteId, copy, block.id);
     setActiveBlockId(copy.id);
   }
