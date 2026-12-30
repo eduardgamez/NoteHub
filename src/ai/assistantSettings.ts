@@ -29,12 +29,23 @@ export function withSuggestion(assistant: AssistantState | undefined, topic: unk
   return text ? { suggested: [...(assistant?.suggested ?? []).filter((item) => item !== text), text].slice(-20) } : {};
 }
 
+/** Dates grouped by weekday: models miscount weekdays now and then, and a class would land on the wrong day. */
+function weekdayDates(now: Date, until: Date): string {
+  const dates = new Map<string, string[]>();
+  for (let day = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12); day <= until; day = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1, 12)) {
+    const name = day.toLocaleDateString('en-US', { weekday: 'long' });
+    dates.set(name, [...(dates.get(name) ?? []), localDay(day)]);
+  }
+  return [...dates].map(([name, days]) => `${name}: ${days.join(', ')}`).join('\n');
+}
+
 export function assistantContext(assistant: AssistantState | undefined, now: Date): { id: string; type: string; content: string } {
   const cleanup = cleanupEveryDays(assistant);
   return { id: 'assistant-settings', type: 'assistant-settings', content: [
     `weeksAhead: ${weeksAhead(assistant)}${assistant?.weeksAhead === undefined ? ' (default)' : ''}`,
     `create-until: ${localISO(preparedUntil(now, weeksAhead(assistant)))}`,
     `cleanupEveryDays: ${cleanup}${assistant?.cleanupEveryDays === undefined ? ' (default)' : ''}${cleanup ? '' : ' (off)'}`,
+    `Dates of each weekday:\n${weekdayDates(now, preparedUntil(now, weeksAhead(assistant) + 2))}`,
     `already offered: ${assistant?.suggested?.join('; ') || '(none)'}`,
   ].join('\n') };
 }
