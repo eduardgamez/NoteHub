@@ -5,8 +5,9 @@ import { useNotificationNavigation } from '../../native/navigation';
 import { EditableTaskList } from './EditableTaskList';
 import { eventDone, isAllDayReminder, reminderDate, reminderDone } from '../../lib/reminderTime';
 import { addDays, capital, format, monday, monthDays, progressText, sameDay, time, weekdays } from '../../lib/dates';
-import { useNarrow } from '../../lib/responsive';
+import { isTouchDevice, useNarrow } from '../../lib/responsive';
 import { atHour, useDoubleTap } from '../../lib/doubleTap';
+import { keepAboveKeyboard } from '../../native/keyboard';
 import { HOME_EVENT, navigate } from '../../lib/navigate';
 import { DayAgenda, WeekStrip } from './CalendarAgenda';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -79,6 +80,7 @@ export function CalendarView() {
   const [creationTasks, setCreationTasks] = useState<ChecklistEntry[]>([]);
   const [creationAllDay, setCreationAllDay] = useState(false);
   const taskPopoverRef = useRef<HTMLFormElement>(null);
+  const creationRef = useRef<HTMLFormElement>(null);
   const [reminderDraft, setReminderDraft] = useState({ title: '', date: '', time: '09:00', allDay: false, checklist: [] as ChecklistEntry[] });
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -152,25 +154,37 @@ export function CalendarView() {
     return () => window.removeEventListener('keydown', close);
   }, [creating]);
 
+  // Whichever of the three windows is open, its fields and its button stay above the on-screen keyboard.
+  const openWindow = creating ? 'creation' : selectedTask?.id ?? selectedEvent?.id;
+  useEffect(() => {
+    const form = creationRef.current ?? taskPopoverRef.current;
+    if (openWindow && form) return keepAboveKeyboard(form, form.closest<HTMLElement>('.modal-backdrop') ?? form);
+  }, [openWindow]);
+
   useLayoutEffect(() => {
     const position = selectedTask ?? selectedEvent;
     const form = taskPopoverRef.current;
     if (!position || !form) return;
     const place = () => {
-      const heightLimit = window.innerHeight * .82;
+      const bottom = window.innerHeight - (parseFloat(form.style.getPropertyValue('--keyboard-room')) || 0);
+      const heightLimit = bottom * .82;
       form.style.maxHeight = `${heightLimit}px`;
       const height = form.offsetHeight;
-      const belowFits = position.y + height <= window.innerHeight - 12;
+      const belowFits = position.y + height <= bottom - 12;
       const aboveFits = position.anchorTop - height - 8 >= 12;
       const preferred = belowFits ? position.y : aboveFits ? position.anchorTop - height - 8 : position.y;
-      form.style.top = `${Math.max(12, Math.min(preferred, window.innerHeight - height - 12))}px`;
+      form.style.top = `${Math.max(12, Math.min(preferred, bottom - height - 12))}px`;
       form.style.left = `${Math.max(12, Math.min(position.x, window.innerWidth - form.offsetWidth - 12))}px`;
     };
     place();
     const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(place) : undefined;
     observer?.observe(form);
     window.addEventListener('resize', place);
-    return () => { observer?.disconnect(); window.removeEventListener('resize', place); };
+    // After --keyboard-room changes, which on closing takes a moment.
+    let timer = 0;
+    const keyboard = (event: Event) => { window.clearTimeout(timer); timer = window.setTimeout(place, (event as CustomEvent<{ height: number }>).detail.height ? 0 : 420); };
+    window.addEventListener('notehub-keyboard', keyboard);
+    return () => { observer?.disconnect(); window.clearTimeout(timer); window.removeEventListener('resize', place); window.removeEventListener('notehub-keyboard', keyboard); };
   }, [selectedTask, selectedEvent, reminderDraft.title, reminderDraft.checklist.length, eventDraft.title, eventDraft.checklist.length]);
 
   function openTask(task: Task, element: HTMLElement) {
@@ -250,14 +264,20 @@ export function CalendarView() {
       return next; });
   }
 
-  function startCreating() {
+  function openCreation() {
     setSelectedTask(null); setSelectedEvent(null); setCreating(true);
+    // An empty task left from before would take the focus, and with it raise the keyboard.
+    setCreationTasks((current) => current.filter((item) => item.text.trim()));
+  }
+
+  function startCreating() {
+    openCreation();
     // The app stays open for days: an untouched form must not offer the time it was first opened.
     if (!draft.title.trim() && !creationTasks.length && !(new Date(draft.start) > new Date())) setDraft({ ...draft, start: localInputValue(new Date()), end: localInputValue(new Date(Date.now() + 3600000)) });
   }
 
   function startCreatingAt(start: Date) {
-    setSelectedTask(null); setSelectedEvent(null); setCreationAllDay(false); setCreating(true);
+    openCreation(); setCreationAllDay(false);
     setDraft((current) => ({ ...current, start: localInputValue(start), end: localInputValue(new Date(start.getTime() + 3600000)) }));
   }
   const tap = useDoubleTap(startCreatingAt);
@@ -337,9 +357,9 @@ export function CalendarView() {
       <div className="reminder-editor-footer"><span className="reminder-auto-status">{reminderDone(activeTask, now) ? t('Terminado') : ''}</span><button type="button" className="reminder-delete" aria-label={t('Eliminar recordatorio')} onClick={() => { removeTask(activeTask.id); setSelectedTask(null); }}><Trash2 size={16} /></button><button type="submit" className="reminder-save">{t('Guardar')}</button></div>
     </form>}
 
-    {creating && <div className="modal-backdrop" onMouseDown={() => setCreating(false)}><form className={`reminder-popover reminder-editor calendar-creation ${creationKind === 'event' ? 'event-editor' : ''}`} role="dialog" aria-label={t('Crear en el calendario')} onSubmit={createItem} onMouseDown={(event) => event.stopPropagation()}>
+    {creating && <div className="modal-backdrop" onMouseDown={() => setCreating(false)}><form ref={creationRef} className={`reminder-popover reminder-editor calendar-creation ${creationKind === 'event' ? 'event-editor' : ''}`} role="dialog" aria-label={t('Crear en el calendario')} onSubmit={createItem} onMouseDown={(event) => event.stopPropagation()}>
       <div className="creation-head"><SlidingSet className="segmented create-kind"><button type="button" className={creationKind === 'event' ? 'active' : ''} onClick={() => setCreationKind('event')}>{t('Evento')}</button><button type="button" className={creationKind === 'reminder' ? 'active' : ''} onClick={() => setCreationKind('reminder')}>{t('Recordatorio')}</button></SlidingSet><button type="button" className="reminder-close" aria-label={t('Cerrar creación')} onClick={() => setCreating(false)}><X size={14} /></button></div>
-      <div className="reminder-title-line"><textarea aria-label={t('Título')} autoFocus value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} placeholder={t('Título')} rows={1} ref={fitTextarea} onInput={(event) => fitTextarea(event.currentTarget)} required /></div>
+      <div className="reminder-title-line"><textarea aria-label={t('Título')} autoFocus={!isTouchDevice()} value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} placeholder={t('Título')} rows={1} ref={fitTextarea} onInput={(event) => fitTextarea(event.currentTarget)} required /></div>
       {(creationKind === 'event' ? ['start', 'end'] as const : ['start'] as const).map((field) => {
         const label = creationKind === 'reminder' ? t('momento') : field === 'start' ? t('inicio') : t('fin');
         const withoutTime = creationKind === 'reminder' && creationAllDay;
