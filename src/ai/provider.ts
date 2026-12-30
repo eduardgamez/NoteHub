@@ -31,6 +31,9 @@ export interface AIProvider {
   complete(messages: AIMessage[], context: AIContextItem[], options?: { global?: boolean; web?: boolean; purpose?: 'transcribe' | 'memory-review'; model?: string; thinking?: 'standard' | 'extended'; effort?: string; onProgress?: (text: string) => void; signal?: AbortSignal }): Promise<AIResponse>;
 }
 
+/** What this version of the app can carry out; the server only offers the model what the app understands. */
+const AI_FEATURES = ['calendar-update'];
+
 export class AIConfigurationError extends Error {}
 export class AIUnavailableError extends Error {}
 export class AIQuotaError extends Error {}
@@ -45,7 +48,7 @@ export class ServerAIProvider implements AIProvider {
     const providerKey = isSubscriptionProvider(provider) ? undefined : await getProviderKey(provider);
     const response = await fetch(apiUrl('/api/ai/complete'), {
       signal: options?.signal, method: 'POST', headers: { 'Content-Type': 'application/json', ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
-      body: JSON.stringify({ provider, providerKey, messages, context, global: options?.global, permissions: { web: options?.web }, purpose: options?.purpose, model: options?.model, thinking: options?.thinking, effort: options?.effort, stream: isSubscriptionProvider(provider) && Boolean(options?.onProgress) }),
+      body: JSON.stringify({ provider, providerKey, messages, context, global: options?.global, permissions: { web: options?.web }, features: AI_FEATURES, purpose: options?.purpose, model: options?.model, thinking: options?.thinking, effort: options?.effort, stream: isSubscriptionProvider(provider) && Boolean(options?.onProgress) }),
     });
     if (response.ok && response.headers.get('content-type')?.includes('text/event-stream')) return readProgressStream(response, options?.onProgress);
     const result = await response.json().catch(() => ({ error: 'The AI server returned an invalid response.' }));
