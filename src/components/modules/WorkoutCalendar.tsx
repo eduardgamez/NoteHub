@@ -5,7 +5,7 @@ import { capital, format, monthDays, sameDay, weekdays } from '../../lib/dates';
 import type { Workout } from '../../types';
 
 /** Training days of a month, each with the name of what was trained. */
-export function WorkoutCalendar({ workouts, opened, onOpen }: { workouts: Workout[]; opened: string | null; onOpen: (id: string) => void }) {
+export function WorkoutCalendar({ workouts, onOpen }: { workouts: Workout[]; onOpen: (done: Workout[]) => void }) {
   const [cursor, setCursor] = useState(() => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), 1); });
   const byDay = useMemo(() => {
     const days = new Map<string, Workout[]>();
@@ -29,7 +29,7 @@ export function WorkoutCalendar({ workouts, opened, onOpen }: { workouts: Workou
         const done = byDay.get(day.toDateString());
         const className = `gym-calendar-day ${sameDay(day, today) ? 'today' : ''}`;
         return done
-          ? <button type="button" key={day.toDateString()} className={`${className} trained ${done.some((workout) => workout.id === opened) ? 'opened' : ''}`} aria-label={`${capital(format(day, { weekday: 'long', day: 'numeric' }))}: ${done.map((workout) => workout.title).join(', ')}`} onClick={() => onOpen(done.at(-1)!.id)}><strong>{day.getDate()}</strong><small>{done.map((workout) => workout.title).join(', ')}</small></button>
+          ? <button type="button" key={day.toDateString()} className={`${className} trained`} aria-label={`${capital(format(day, { weekday: 'long', day: 'numeric' }))}: ${done.map((workout) => workout.title).join(', ')}`} onClick={() => onOpen(done)}><strong>{day.getDate()}</strong><small>{done.map((workout) => workout.title).join(', ')}</small></button>
           : <span key={day.toDateString()} className={className}><strong>{day.getDate()}</strong></span>;
       })}
     </div>

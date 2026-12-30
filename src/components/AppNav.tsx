@@ -46,12 +46,12 @@ export function AppRail() {
 export function AppDock() {
   const view = useWorkspace((state) => state.activeView);
   const setAiOpen = useWorkspace((state) => state.setAiOpen);
-  const { workout: draft, expanded, setExpanded } = useGymDraft();
+  const { workout: draft, expanded, reviewing, setExpanded } = useGymDraft();
   const shownTabs = useTabs();
   const workout = useGymOn() ? draft : null;
   // Settings and search belong to no tab: the highlight stays on the one they were opened from.
   const section = current(view), active = shownTabs.some(([id]) => id === section) ? section : tabBehind();
-  if (view === 'note' || view === 'context' || view === 'search' || view === 'gym' && workout && expanded) return null;
+  if (view === 'note' || view === 'context' || view === 'search' || view === 'gym' && (workout && expanded || reviewing)) return null;
   return <div className="app-dock">
     {workout && <button className="app-dock-workout" onClick={() => { setExpanded(true); navigate('gym'); }}><Dumbbell size={18} /><span>{workout.title}</span><strong><WorkoutClock /></strong></button>}
     <div>

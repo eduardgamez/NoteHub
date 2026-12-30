@@ -4,19 +4,20 @@ import { TabHeader } from '../PageHeader';
 import { monday } from '../../lib/dates';
 import { keepAboveKeyboard } from '../../native/keyboard';
 import { locale, t } from '../../i18n';
-import { Fragment, useEffect, useMemo, useState, useRef, type ReactNode } from 'react';
-import { ArrowUp, Check, ChevronDown, ChevronLeft, MoreHorizontal, Plus, Search, Timer, Trophy, X } from 'lucide-react';
+import { useEffect, useMemo, useState, useRef } from 'react';
+import { ArrowUp, Check, ChevronDown, ChevronLeft, MoreHorizontal, Plus, Timer, Trophy, X } from 'lucide-react';
 import { useWorkspace } from '../../store/useWorkspace';
 import { useGymDraft } from '../../gym/draft';
 import { clock, num } from '../../gym/format';
 import { WorkoutCalendar } from './WorkoutCalendar';
 import { bodyShare } from '../../gym/bodyweight';
-import { allExercises, exerciseCatalog, gymLabel, matchesExercise } from '../../gym/catalog';
+import { allExercises, exerciseCatalog, gymLabel } from '../../gym/catalog';
 import {
   DEFAULT_REST, bestWeights, canTick, completedSets, exerciseHistory, exerciseLog, finishedWorkout, lastSetAt, newWorkout, previousSets,
   recordCounts, recordList, restsBefore, routineFromWorkout, savedSet, tickSet, weeklyTotals, workoutMinutes, workoutVolume,
 } from '../../gym/workout';
-import { WorkoutTransfer } from './WorkoutTransfer';
+import { useSheetKeyboard } from '../../gym/sheetKeyboard';
+import { ExerciseList, ExercisePicker } from './ExercisePicker';
 import { ExerciseDemo, ExerciseFigure } from './ExerciseFigure';
 import type { Exercise, Routine, Workout, WorkoutExerciseLog, WorkoutSet, WorkoutSetType } from '../../types';
 
@@ -54,7 +55,6 @@ export function GymView() {
   const [tab, setTab] = useState<Tab>('entrenar');
   const [editing, setEditing] = useState<Routine | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
-  const [opened, setOpened] = useState<string | null>(null);
   const [correcting, setCorrecting] = useState<Workout | null>(null);
   const shown = session || correcting;
   const exercises = useMemo(() => allExercises(state.exercises), [state.exercises]);
@@ -88,7 +88,7 @@ export function GymView() {
       next.exercises = next.exercises.map((item) => ({ ...item, repRange: routine.exercises.find((old) => old.exerciseId === item.exerciseId)?.repRange ?? item.repRange }));
       if (shape(next.exercises) !== shape(routine.exercises) && window.confirm(t`¿Actualizar la rutina «${routine.name}» con los cambios?`)) state.upsertRoutine(next);
     }
-    setWorkout(null); rest(0); setTab('historial'); setOpened(saved.id);
+    setWorkout(null); rest(0); setTab('historial');
   }
   const weekStart = monday(new Date()).getTime(), weekWorkouts = workouts.filter((workout) => new Date(workout.startedAt).getTime() >= weekStart).length;
   function closeCorrection(id: string) { setCorrecting(null); requestAnimationFrame(() => document.getElementById(`workout-${id}`)?.scrollIntoView({ block: 'center' })); }
@@ -97,7 +97,9 @@ export function GymView() {
 
   return <main className={`page gym-app ${session || correcting ? 'gym-session' : ''}`}>
     <div className="gym-column">
-      {!session && correcting && <WorkoutCorrection key={correcting.id} saved={correcting} names={names} exercises={exercises} workouts={workouts} onCreate={createExercise} onClose={() => closeCorrection(correcting.id)} onSave={saveCorrection} />}
+      {!session && correcting && <WorkoutCorrection key={correcting.id} saved={correcting} names={names} exercises={exercises} workouts={workouts} onCreate={createExercise} onClose={() => closeCorrection(correcting.id)} onSave={saveCorrection}
+        onRoutine={(workout) => setEditing(routineFromWorkout(workout))}
+        onDelete={() => { if (window.confirm(t('¿Eliminar este entrenamiento?'))) { state.removeWorkout(correcting.id); setCorrecting(null); } }} />}
 
       {!shown && <div className="gym-top">
         <TabHeader title={t('Gimnasio')} subtitle={weekWorkouts === 1 ? t('1 entreno esta semana') : weekWorkouts ? t`${weekWorkouts} entrenos esta semana` : t('Sin entrenos esta semana')} addLabel={t('Nueva rutina')} onAdd={() => setEditing({ id: crypto.randomUUID(), name: '', exercises: [] })} />
@@ -122,11 +124,7 @@ export function GymView() {
         {!active && <button className="gym-start" onClick={() => start(newWorkout(undefined, workouts))}><Plus size={18} />{t('Entrenamiento vacío')}</button>}
       </>}
 
-      {!shown && tab === 'historial' && <History workouts={workouts} transfer={<WorkoutTransfer exercises={exercises} names={names} workouts={workouts} pick={(onPick, onClose) => <ExercisePicker single exercises={exercises} exclude={[]} onCreate={createExercise} onClose={onClose} onAdd={([id]) => onPick(id)} />} />} names={names} opened={opened} onOpen={setOpened} onExercise={(id) => { setTab('ejercicios'); setDetail(id); }} onToggle={(id) => setOpened(opened === id ? null : id)}
-        onEdit={setCorrecting}
-        onRepeat={(workout) => start({ ...newWorkout(routineFromWorkout(workout), workouts), title: workout.title, routineId: workout.routineId })}
-        onRoutine={(workout) => setEditing(routineFromWorkout(workout))}
-        onDelete={(workout) => { if (window.confirm(t('¿Eliminar este entrenamiento?'))) state.removeWorkout(workout.id); }} />}
+      {!shown && tab === 'historial' && <History workouts={workouts} names={names} onOpen={setCorrecting} onExercise={(id) => { setTab('ejercicios'); setDetail(id); }} />}
 
       {!shown && tab === 'ejercicios' && (detail && names.get(detail)
         ? <ExerciseDetail exercise={names.get(detail)!} workouts={workouts} onBack={() => setDetail(null)} />
@@ -251,7 +249,7 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
           if (!set.type) position++;
           const before = last[index];
           const isRecord = set.completed && set.type !== 'warmup' && record != null && set.weight > record;
-          return <div className={`gym-set ${finished && set.completed ? '' : set.completed ? 'completed' : set.edited ? '' : 'untouched'}`} key={set.id} {...swipe}>
+          return <div className={`gym-set ${set.completed ? 'completed' : set.edited ? '' : 'untouched'}`} key={set.id} {...swipe}>
             <button className={`gym-set-number ${set.type ?? ''}`} aria-label={t`Tipo de serie ${index + 1}`} aria-expanded={setMenu === set.id} onClick={() => setSetMenu(setMenu === set.id ? null : set.id)}>{set.type ? typeMark[set.type] : position}</button>
             {index > 0 && rests.has(set.id) && <RestMark seconds={rests.get(set.id)!} />}
             <span className="gym-cell" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setWeighing(null); }}>{weighing === set.id && exercise && canHaveBase(exercise) && <BaseWeight exercise={exercise} />}<input aria-label={t`Peso serie ${index + 1}`} type="number" inputMode="decimal" min="0" step=".5" value={set.weight} onFocus={(event) => { setWeighing(set.id); event.target.select(); }}
@@ -260,9 +258,7 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
               onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { reps: Math.min(999, Math.floor(value)), edited: true }); }} />{before && before.reps !== set.reps && <small title={t('La vez anterior')}>{before.reps}</small>}</span>
             <span className="gym-cell"><input aria-label={t`RIR serie ${index + 1}`} type="number" inputMode="decimal" min="0" max="10" step=".5" value={set.rir ?? ''} onFocus={(event) => event.target.select()}
               onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { rir: event.target.value === '' ? undefined : Math.min(10, Math.round(value * 2) / 2), edited: true }); }} />{before?.rir != null && before.rir !== set.rir && <small title={t('La vez anterior')}>{before.rir}</small>}</span>
-            {finished && set.completed
-              ? <button className="gym-icon gym-set-remove" aria-label={t`Eliminar serie ${index + 1}`} onClick={() => removeSet(exerciseIndex, index)}><X size={17} /></button>
-              : <button className="gym-check" role="checkbox" aria-checked={set.completed} aria-disabled={!finished && !set.completed && !canTick(log.sets, index) || undefined} aria-label={t`Completar serie ${index + 1}`} onClick={() => toggle(exerciseIndex, index)}>{isRecord ? <Trophy size={17} /> : <Check size={18} />}</button>}
+            <button className="gym-check" role="checkbox" aria-checked={set.completed} aria-disabled={!finished && !set.completed && !canTick(log.sets, index) || undefined} aria-label={t`Completar serie ${index + 1}`} onClick={() => toggle(exerciseIndex, index)}>{isRecord ? <Trophy size={17} /> : <Check size={18} />}</button>
             {isRecord && <p className="gym-record-note">{t('Récord:')} {num(set.weight - record!)} {t('kg más que tu mejor marca')}</p>}
             <button type="button" className="swipe-action" aria-label={t`Borrar serie ${index + 1}`} onClick={() => removeSet(exerciseIndex, index)}>{t('Borrar')}</button>
             {setMenu === set.id && <>
@@ -288,10 +284,10 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
 // The value of a date and time field is the user's own clock, without a zone.
 const localMinute = (iso: string) => { const date = new Date(iso); return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
 
-/** Changes a finished workout. Volume and records come from the sets, so they follow by themselves. */
-function WorkoutCorrection({ saved, names, exercises, workouts, onClose, onSave, onCreate }: {
+/** A finished workout, opened as in a session but with the clock stopped. Volume and records come from the sets, so they follow by themselves. */
+function WorkoutCorrection({ saved, names, exercises, workouts, onClose, onSave, onRoutine, onDelete, onCreate }: {
   saved: Workout; names: ExerciseMap; exercises: Exercise[]; workouts: Workout[];
-  onClose: () => void; onSave: (workout: Workout) => void; onCreate: (name: string, category: string) => Exercise;
+  onClose: () => void; onSave: (workout: Workout) => void; onRoutine: (workout: Workout) => void; onDelete: () => void; onCreate: (name: string, category: string) => Exercise;
 }) {
   const [draft, setDraft] = useState(saved);
   const [start, setStart] = useState(() => localMinute(saved.startedAt));
@@ -301,9 +297,12 @@ function WorkoutCorrection({ saved, names, exercises, workouts, onClose, onSave,
   const best = useMemo(() => bestWeights(before), [before]);
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => { const page = bar.current!.closest<HTMLElement>('.page')!; page.scrollTop = 0; return keepAboveKeyboard(page); }, []);
+  useEffect(() => { useGymDraft.setState({ reviewing: true }); return () => useGymDraft.setState({ reviewing: false }); }, []);
   const [latest] = useState(() => localMinute(new Date().toISOString()));
   const future = start > latest;
   const changed = draft !== saved || start !== initial.start || minutes !== initial.minutes;
+
+  const seconds = minutes !== initial.minutes ? minutes === '' ? null : Number(minutes) * 60 : saved.endedAt ? Math.max(0, Math.round((new Date(saved.endedAt).getTime() - new Date(saved.startedAt).getTime()) / 1000)) : null;
 
   function save() {
     const empty = draft.exercises.flatMap((log) => log.sets).find((set) => set.completed && !set.reps && !set.metrics);
@@ -318,9 +317,10 @@ function WorkoutCorrection({ saved, names, exercises, workouts, onClose, onSave,
 
   return <>
     <div className="gym-session-bar" ref={bar}>
-      <button type="button" className="round-button" aria-label={t('Cancelar')} onClick={() => { if (!changed || window.confirm(t('¿Descartar los cambios?'))) onClose(); }}><X size={21} /></button>
-      <span>{num(workoutVolume(draft))} kg · {setCount(completedSets(draft).length)}</span>
-      <button className="gym-pill" disabled={!start || future || !completedSets(draft).length} onClick={save}>{t('Guardar')}</button>
+      <button type="button" className="round-button" aria-label={t('Cerrar entrenamiento')} onClick={() => { if (!changed || window.confirm(t('¿Descartar los cambios?'))) onClose(); }}><ChevronDown size={23} /></button>
+      <div className="gym-session-time">{seconds != null && <strong aria-label={t('Duración')}>{clock(seconds)}</strong>}
+        <span>{num(workoutVolume(draft))} kg · {setCount(completedSets(draft).length)}</span></div>
+      <button className="gym-pill" disabled={!changed || !start || future || !completedSets(draft).length} onClick={save}>{t('Guardar')}</button>
     </div>
     <div className="gym-session-head"><input aria-label={t('Nombre del entrenamiento')} value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></div>
     <div className="gym-when">
@@ -329,19 +329,19 @@ function WorkoutCorrection({ saved, names, exercises, workouts, onClose, onSave,
       {future && <p>{t('La fecha no puede ser futura.')}</p>}
     </div>
     <WorkoutExercises finished workout={draft} names={names} exercises={exercises} workouts={before} best={best} onChange={setDraft} onCreate={onCreate} />
+    <div className="gym-actions gym-finished-actions"><button onClick={() => onRoutine(draft)}>{t('Guardar como rutina')}</button><button className="danger" onClick={onDelete}>{t('Eliminar')}</button></div>
   </>;
 }
 
-function History({ workouts, transfer, names, opened, onToggle, onOpen, onExercise, onEdit, onRepeat, onRoutine, onDelete }: {
-  workouts: Workout[]; transfer: ReactNode; names: ExerciseMap; opened: string | null; onToggle: (id: string) => void; onOpen: (id: string) => void; onExercise: (id: string) => void;
-  onEdit: (workout: Workout) => void; onRepeat: (workout: Workout) => void; onRoutine: (workout: Workout) => void; onDelete: (workout: Workout) => void;
+function History({ workouts, names, onOpen, onExercise }: {
+  workouts: Workout[]; names: ExerciseMap; onOpen: (workout: Workout) => void; onExercise: (id: string) => void;
 }) {
   const sorted = useMemo(() => [...workouts].sort((a, b) => b.startedAt.localeCompare(a.startedAt)), [workouts]);
   const records = useMemo(() => recordCounts(workouts), [workouts]);
   const weeks = useMemo(() => weeklyTotals(workouts), [workouts]);
   const bests = useMemo(() => recordList(workouts), [workouts]);
   const [allRecords, setAllRecords] = useState(false);
-  if (!sorted.length) return <><p className="gym-empty">{t('Sin entrenamientos')}</p>{transfer}</>;
+  if (!sorted.length) return <p className="gym-empty">{t('Sin entrenamientos')}</p>;
   const top = Math.max(1, ...weeks.map((week) => week.volume || week.sessions));
   const week = weeks.at(-1)!;
   return <>
@@ -349,87 +349,30 @@ function History({ workouts, transfer, names, opened, onToggle, onOpen, onExerci
       <div><strong>{week.sessions}</strong><span>{t('esta semana ·')} {num(week.volume)} kg</span></div>
       <div className="gym-bars" role="img" aria-label={t('Volumen de las últimas 8 semanas')}>{weeks.map((item) => <i key={item.start.getTime()} title={`${item.start.toLocaleDateString(locale, { day: 'numeric', month: 'short' })} · ${item.sessions} · ${num(item.volume)} kg`} style={{ height: `${Math.max(4, 100 * (item.volume || item.sessions) / top)}%` }} />)}</div>
     </div>
-    <WorkoutCalendar workouts={workouts} opened={opened} onOpen={(id) => { onOpen(id); requestAnimationFrame(() => document.getElementById(`workout-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })); }} />
+    <WorkoutCalendar workouts={workouts} onOpen={(done) => {
+      // With several that day, the list is where to choose.
+      if (done.length === 1) onOpen(done[0]);
+      else document.getElementById(`workout-${done.at(-1)!.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }} />
     {bests.length > 0 && <section className="gym-records" aria-label={t('Récords personales')}><h2><Trophy size={18} />{t('Récords personales')}</h2>
       {bests.slice(0, allRecords ? undefined : 3).map((record) => <button type="button" key={record.exerciseId} onClick={() => onExercise(record.exerciseId)}><ExerciseFigure exercise={names.get(record.exerciseId)} /><span><strong>{exerciseName(names, record.exerciseId)}</strong><small>{day(record.date)}</small></span><b>{setText(record.exerciseId, record.set)}</b></button>)}
       {bests.length > 3 && <button type="button" className="gym-text" onClick={() => setAllRecords(!allRecords)}>{allRecords ? t('Ver menos') : t`Ver los ${bests.length}`}</button>}
     </section>}
-    <div className="gym-history-head"><h2 className="gym-heading">{t('Entrenamientos')}</h2>{transfer}</div>
+    <h2 className="gym-heading">{t('Entrenamientos')}</h2>
     {sorted.map((workout) => {
-      const open = opened === workout.id;
       const prs = records.get(workout.id) ?? 0;
-      const rests = open ? restsBefore(workout) : null;
-      return <article className="gym-entry" id={`workout-${workout.id}`} key={workout.id}>
-        <button className="gym-entry-head" aria-expanded={open} onClick={() => onToggle(workout.id)}>
+      return <button type="button" className="gym-entry" id={`workout-${workout.id}`} key={workout.id} onClick={() => onOpen(workout)}>
+        <span className="gym-entry-head">
           <strong>{workout.title}</strong>
           <small>{day(workout.startedAt)}, {hour(workout.startedAt)}{workout.endedAt ? ` · ${workoutMinutes(workout)} min` : ''} · {num(workoutVolume(workout))} kg · {setCount(completedSets(workout).length)}{prs > 0 && <span className="gym-pr"><Trophy size={11} />{prs}</span>}</small>
-        </button>
+        </span>
         {workout.exercises.map((log) => {
-          const done = log.sets.filter((set) => set.completed);
-          if (!done.length) return null;
-          const bestSet = done.reduce((a, b) => b.weight > a.weight || b.weight === a.weight && b.reps > a.reps ? b : a);
-          return <div className="gym-entry-line" key={log.exerciseId}>
-            <ExerciseFigure exercise={names.get(log.exerciseId)} />
-            <span>{open ? exerciseName(names, log.exerciseId) : `${done.length} × ${exerciseName(names, log.exerciseId)}`}{open && supersetLetter(workout, log) && <small className="gym-superset">{t`Superserie ${supersetLetter(workout, log)}`}</small>}</span>
-            <small>{open ? done.map((set, index) => <Fragment key={set.id}>{rests?.has(set.id) ? <> <RestMark seconds={rests.get(set.id)!} /> </> : index > 0 && ' · '}<span className="gym-entry-set">{set.type ? `${typeMark[set.type]} ` : ''}{setShort(log.exerciseId, set)}</span></Fragment>) : setText(log.exerciseId, bestSet)}</small>
-          </div>;
+          const done = log.sets.filter((set) => set.completed).length;
+          return done > 0 && <span className="gym-entry-line" key={log.exerciseId}><ExerciseFigure exercise={names.get(log.exerciseId)} /><span>{exerciseName(names, log.exerciseId)}</span><small>{setCount(done)}</small></span>;
         })}
-        {open && <>
-          {workout.notes && <p className="gym-entry-notes">{workout.notes}</p>}
-          {workout.bodyweight && workout.exercises.some((log) => bodyShare(log.exerciseId)) ? <p className="gym-entry-notes">{t('Peso corporal')}: {num(workout.bodyweight)} kg</p> : null}
-          <div className="gym-actions"><button onClick={() => onEdit(workout)}>{t('Editar')}</button><button onClick={() => onRepeat(workout)}>{t('Repetir')}</button><button onClick={() => onRoutine(workout)}>{t('Guardar como rutina')}</button><button className="danger" onClick={() => onDelete(workout)}>{t('Eliminar')}</button></div>
-        </>}
-      </article>;
+      </button>;
     })}
   </>;
-}
-
-function ExerciseList({ exercises, best, selected, exclude, onPick, onCreate }: {
-  exercises: Exercise[]; best?: Map<string, number>; selected?: string[]; exclude?: string[];
-  onPick: (exercise: Exercise) => void; onCreate: (name: string, category: string) => Exercise;
-}) {
-  const [query, setQuery] = useState('');
-  const [group, setGroup] = useState('');
-  const groups = useMemo(() => [...new Set(exercises.map((exercise) => gymLabel(exercise.category)))], [exercises]);
-  const text = query.trim().toLowerCase();
-  const visible = exercises.filter((exercise) => !exclude?.includes(exercise.id) && (!group || gymLabel(exercise.category) === group) && matchesExercise(exercise, text));
-  return <>
-    <label className="gym-search"><Search size={16} /><input aria-label={t('Buscar ejercicios')} placeholder={t('Buscar')} value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-    <div className="gym-chips">{groups.map((name) => <button type="button" key={name} className={group === name ? 'active' : ''} aria-pressed={group === name} onClick={() => setGroup(group === name ? '' : name)}>{name}</button>)}</div>
-    <div className="gym-list">
-      {visible.map((exercise) => {
-        const chosen = selected?.includes(exercise.id);
-        return <button type="button" className={`gym-row-main gym-list-row ${chosen ? 'chosen' : ''}`} aria-pressed={selected ? chosen : undefined} key={exercise.id} onClick={() => onPick(exercise)}>
-          <ExerciseFigure exercise={exercise} />
-          <span><strong>{exercise.name}</strong><small>{gymLabel(exercise.category)} · {gymLabel(exercise.equipment)}</small></span>
-          {chosen ? <Check size={16} /> : best?.get(exercise.id) ? <em>{bodyShare(exercise.id) == null ? '' : '+'}{num(best.get(exercise.id)!)} kg</em> : null}
-        </button>;
-      })}
-      {text && !exercises.some((exercise) => exercise.name.toLowerCase() === text) && <button type="button" className="gym-text" onClick={() => { onPick(onCreate(query.trim(), group)); setQuery(''); }}><Plus size={14} />{t`Crear «${query.trim()}»`}</button>}
-    </div>
-  </>;
-}
-
-/** Keeps a sheet and its fields above the on-screen keyboard. */
-function useSheetKeyboard() {
-  const body = useRef<HTMLDivElement>(null);
-  useEffect(() => keepAboveKeyboard(body.current!, body.current!.closest<HTMLElement>('.modal-backdrop')!), []);
-  return body;
-}
-
-function ExercisePicker({ single, exercises, exclude, onAdd, onClose, onCreate }: { /** Picking one is enough and closes the sheet. */ single?: boolean; exercises: Exercise[]; exclude: string[]; onAdd: (ids: string[]) => void; onClose: () => void; onCreate: (name: string, category: string) => Exercise }) {
-  const [selected, setSelected] = useState<string[]>([]);
-  const body = useSheetKeyboard();
-  // Captured first so Escape closes only this sheet when it sits above the routine editor.
-  useEffect(() => { const close = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopImmediatePropagation(); onClose(); } }; window.addEventListener('keydown', close, true); return () => window.removeEventListener('keydown', close, true); }, [onClose]);
-  return <div className="modal-backdrop gym-backdrop" onMouseDown={(event) => { event.stopPropagation(); onClose(); }}>
-    <div className="gym-sheet" role="dialog" aria-label={single ? t('Elegir ejercicio') : t('Añadir ejercicios')} onMouseDown={(event) => event.stopPropagation()}>
-      <div className="gym-sheet-body" ref={body}>
-        <ExerciseList exercises={exercises} exclude={exclude} selected={selected} onCreate={onCreate} onPick={(exercise) => single ? onAdd([exercise.id]) : setSelected(selected.includes(exercise.id) ? selected.filter((id) => id !== exercise.id) : [...selected, exercise.id])} />
-      </div>
-      <div className="gym-sheet-foot"><button type="button" className="gym-text" onClick={onClose}>{t('Cancelar')}</button>{!single && <button type="button" className="gym-pill" disabled={!selected.length} onClick={() => onAdd(selected)}>{t('Añadir')}{selected.length ? ` ${selected.length}` : ''}</button>}</div>
-    </div>
-  </div>;
 }
 
 type Metric = 'weight' | 'oneRepMax' | 'volume';
