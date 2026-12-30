@@ -34,7 +34,7 @@ try {
     assert.ok(metrics.scroll <= metrics.width + 1, `two columns overflow at ${width}`);
     assert.deepEqual(await geometry(), wide);
     const toolbar = await page.locator('.canvas-toolbar').boundingBox();
-    for (const label of ['Abrir documentos', 'Abrir la IA']) {
+    for (const label of ['Volver al proyecto', 'Abrir la IA']) {
       const button = await page.getByRole('button', { name: label, exact: true }).boundingBox();
       assert.ok(button.y + button.height < 200, `${label} should be at the top at ${width}`);
     }
@@ -47,11 +47,12 @@ try {
       return bottom;
     });
     assert.ok(lastBlock <= toolbar.y, `toolbar covers the end of the document at ${width}`);
-    await page.getByRole('button', { name: 'Abrir documentos', exact: true }).click();
-    await page.getByRole('button', { name: 'Cerrar documentos', exact: true }).waitFor({ state: 'visible' });
-    // Tapping outside closes whichever panel is open.
-    await page.mouse.click(width - 12, 500);
-    await page.locator('.project-sidebar').waitFor({ state: 'detached' });
+    // The arrow goes back to the project's own page, and its documents open over it again.
+    await page.getByRole('button', { name: 'Volver al proyecto', exact: true }).click();
+    await page.locator('.project-layer').waitFor({ state: 'detached' });
+    await page.locator('.project-page .tree-document').filter({ hasText: await page.evaluate(async () => (await import('/src/store/useWorkspace.ts')).useWorkspace.getState().notes.sensitivity.title) }).first().click();
+    await page.waitForTimeout(300);
+    // Tapping outside closes the AI.
     await page.getByRole('button', { name: 'Abrir la IA', exact: true }).click();
     await page.waitForTimeout(300);
     await page.mouse.click(width / 2, 20);
@@ -113,7 +114,7 @@ try {
   await page.mouse.up();
   const tableWidth = await page.evaluate(async () => (await import('/src/store/useWorkspace.ts')).useWorkspace.getState().notes.sensitivity.blocks.find((block) => block.id === 'scaled-table').tableColumnWidths[0]);
   assert.equal(tableWidth, 120);
-  console.log('Mobile project checks passed: bottom toolbar, top buttons, exclusive panels, closing explorer, fitted ink coordinates, stable layouts, fitted 2→3→2 column layouts and table resizing.');
+  console.log('Mobile project checks passed: bottom toolbar, top buttons, back to the project, fitted ink coordinates, stable layouts, fitted 2→3→2 column layouts and table resizing.');
 } finally {
   await browser?.close(); server.kill('SIGTERM');
 }

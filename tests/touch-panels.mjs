@@ -32,13 +32,31 @@ try {
 
  await page.locator('.app-tabs').getByRole('button', { name: 'Proyectos', exact: true }).tap();
  await page.locator('.project-list .project-item').first().tap();
- await page.locator('.project-page .tree-document').first().tap();
- await page.getByRole('button', { name: 'Abrir documentos', exact: true }).tap();
+ await page.locator('.project-page .tree-folder-row').first().tap();
+ const folded = await page.locator('.project-page .tree-document').count();
+ await page.locator('.project-page .tree-document').last().tap();
+ await page.waitForTimeout(350);
+ // What is being written is kept, and the project comes back as it was left.
+ const writing = page.locator('.document-page .rich-block[contenteditable]').last();
+ await writing.evaluate((element) => { element.focus(); element.append(' escrito al salir'); });
+ await page.getByRole('button', { name: 'Volver al proyecto', exact: true }).tap();
+ await page.locator('.project-layer').waitFor({ state: 'detached', timeout: 1500 });
+ assert.equal(await page.locator('.project-page .tree-document').count(), folded);
+ assert.ok(await page.evaluate(async () => { const { notes, activeNoteId } = (await import('/src/store/useWorkspace.ts')).useWorkspace.getState(); return JSON.stringify(notes[activeNoteId]).includes('escrito al salir'); }), 'the text is saved on the way out');
+ assert.equal(await page.evaluate(() => document.activeElement?.isContentEditable), false);
+ await page.locator('.project-page .tree-document').last().tap();
+ await page.waitForTimeout(350);
+ // From the left edge the document follows the finger; short drags let it come back.
+ await drag([6, 600], [120, 600], false);
+ assert.ok((await offset('.project-layer'))[0] > 80, 'the document follows the finger');
+ await touch('touchMove', 20, 600); await page.waitForTimeout(300); await touch('touchEnd');
  await page.waitForTimeout(300);
- await drag([250, 600], [150, 600], false);
- assert.ok((await offset('.project-sidebar'))[0] < -60, 'the document list follows the finger');
- await touch('touchMove', 60, 600); await touch('touchEnd');
- await page.locator('.project-sidebar').waitFor({ state: 'detached', timeout: 1500 });
+ assert.equal((await page.locator('.project-layer').boundingBox()).x, 0);
+ await drag([6, 600], [300, 600]);
+ await page.locator('.project-layer').waitFor({ state: 'detached', timeout: 1500 });
+ await page.locator('.project-page .tree-folder-row').first().tap();
+ await page.locator('.project-page .tree-document').first().tap();
+ await page.waitForTimeout(350);
 
  // By touch: choose the first block from its own menu, then tap others to add or remove them.
  const blocks = page.locator('.document-page .canvas-block:not(.title-block)');
@@ -51,5 +69,5 @@ try {
  await bar.getByText('1 bloque', { exact: true }).waitFor();
  await bar.getByRole('button', { name: 'Quitar la selección' }).tap();
  assert.equal(await bar.count(), 0);
- console.log('Touch passed: AI sheet and document list follow the finger, and blocks are selected by tapping.');
+ console.log('Touch passed: the AI sheet and the way back to the project follow the finger, and blocks are selected by tapping.');
 } finally { await browser?.close(); server.kill('SIGTERM'); }

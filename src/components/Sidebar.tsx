@@ -9,8 +9,8 @@ import type { Folder as FolderRecord, Note } from '../types';
 type MenuState = { kind: 'blank' | 'folder' | 'note'; id?: string; x: number; y: number };
 type EditState = { kind: 'folder' | 'note'; id?: string; parentId?: string; value: string };
 
-/** `page` shows the same tree as a full screen, which is how a project opens on phones. */
-export function Sidebar({ page = false, closing = false }: { page?: boolean; closing?: boolean }) {
+/** `page` shows the same tree as a full screen, which is how a project opens on phones; `behind`, that a document covers it. */
+export function Sidebar({ page = false, behind = false, closing = false }: { page?: boolean; behind?: boolean; closing?: boolean }) {
   const projectId = useWorkspace((state) => state.activeProjectId);
   const project = useWorkspace((state) => state.projects.find((item) => item.id === state.activeProjectId));
   const allFolders = useWorkspace((state) => state.folders);
@@ -105,7 +105,7 @@ export function Sidebar({ page = false, closing = false }: { page?: boolean; clo
   const targetFolder = menu?.kind === 'folder' ? folders.find((folder) => folder.id === menu.id) : undefined;
   const targetNote = menu?.kind === 'note' ? notes.find((note) => note.id === menu.id) : undefined;
 
-  return <aside className={page ? 'project-page page' : 'project-sidebar'} data-closing={closing || undefined} inert={closing} onContextMenu={(event) => {
+  return <aside className={page ? 'project-page page' : 'project-sidebar'} data-closing={closing || undefined} data-behind={behind || undefined} inert={closing || behind} onContextMenu={(event) => {
     if (event.target instanceof Element && event.target.closest('button, .project-sidebar-heading, .tree-item-entry, .tree-draft-row')) { event.preventDefault(); return; }
     event.preventDefault();
     showMenu('blank', undefined, event.clientX + 6, event.clientY);
