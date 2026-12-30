@@ -69,8 +69,15 @@ try {
   for (const tab of ['Calendario', 'Proyectos', 'Gimnasio']) {
     await option('.app-tabs', tab).tap(); await page.locator('.tab-title h1', { hasText: tab }).waitFor();
     // Something to scroll, so that iOS lets the page be pulled down, but no more than a pixel when the content fits.
-    const spare = await page.locator('.page').evaluate((element) => element.scrollHeight - element.clientHeight);
-    assert.ok(tab === 'Calendario' ? spare >= 1 : spare === 1, `${tab}: ${spare}`);
+    const spare = (selector) => page.locator(selector).evaluate((element) => element.scrollHeight - element.clientHeight);
+    if (tab === 'Calendario') {
+      // The day and the week scroll only their hours, under a header that stays still; the month scrolls whole.
+      for (const [mode, scroller] of [['Semana', '.week-calendar'], ['Mes', '.page'], ['Día', '.agenda-hours']]) {
+        await option('.segmented', mode).tap(); await page.locator(`.mode-${{ Semana: 'week', Mes: 'month', Día: 'day' }[mode]}`).waitFor();
+        assert.ok(await spare(scroller) >= 1, `${mode}: ${await spare(scroller)}`);
+        if (mode !== 'Mes') assert.equal(await spare('.page'), 0, `${mode}: the header scrolls too`);
+      }
+    } else assert.equal(await spare('.page'), 1, tab);
     places.push(await page.evaluate(() => ['.brand-button', '.tab-title h1', '.tab-title p', '.tab-header .primary'].map((selector) => { const box = document.querySelector(selector).getBoundingClientRect(); return [selector.endsWith('primary') ? box.right : box.left, box.top].map(Math.round); })));
   }
   assert.deepEqual(places[1], places[0]); assert.deepEqual(places[2], places[0]);
