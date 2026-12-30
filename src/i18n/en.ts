@@ -35,6 +35,8 @@ export const en: Record<string, string> = {
   "drop set": "drop set",
   "(sin hacer)": "(not done)",
   "Ejercicios nuevos: {0}": "New exercises: {0}",
+  "Al importar «{0}»: {1}": "When importing “{0}”: {1}",
+  "{0}: {1} entrenos, {2} series": "{0}: {1} workouts, {2} sets",
   "Eliminar rutina": "Delete routine",
   "Eliminar entrenamiento": "Delete workout",
   "Terminar y guardar las series completadas": "Finish and save the completed sets",

@@ -1,7 +1,8 @@
 import { t } from '../../i18n';
-import type { Exercise, Workout, WorkoutExerciseLog } from '../../types';
+import type { Exercise, Workout } from '../../types';
 import { exerciseId, exerciseKey } from '../catalog';
-import { equipmentOf, recognize } from './exerciseNames';
+import { joinLogs } from '../workout';
+import { chooseName, equipmentOf, recognize } from './exerciseNames';
 import type { ImportedFile, ImportedWorkout } from './formats';
 
 /** Where each name of the file goes: an exercise, or undefined to create it. */
@@ -41,31 +42,18 @@ export function applyPlan(plan: ImportPlan, pairing: Pairing, exercises: Exercis
       // The same name with other capitals is the same new exercise; one already in use is not.
       const created = changed.get(wanted) ?? { id: byId.has(wanted) ? crypto.randomUUID() : wanted, name, category: 'Otro', equipment: equipmentOf(name) };
       save(created); target.set(name, created.id);
-      if (known) forget(name, created.id);
+      if (known) chooseName(name, created.id, [...byId.values()]).forEach(save);
       continue;
     }
     target.set(name, id);
     if (id === known) continue;
-    forget(name, id);
     // Remembered for the next file.
-    const exercise = byId.get(id)!;
-    save({ ...exercise, importNames: [...exercise.importNames ?? [], name] });
-  }
-  function forget(name: string, except: string) {
-    for (const exercise of [...byId.values()]) if (exercise.id !== except && exercise.importNames?.some((item) => exerciseKey(item) === exerciseKey(name))) save({ ...exercise, importNames: exercise.importNames.filter((item) => exerciseKey(item) !== exerciseKey(name)) });
+    chooseName(name, id, [...byId.values()]).forEach(save);
   }
   const workouts = plan.workouts.map(({ id, title, start, end, notes, exercises: logs }): Workout => {
-    // A workout holds each exercise once, so repeated ones join their sets.
-    const merged = new Map<string, WorkoutExerciseLog>();
     let count = 0;
-    for (const log of logs) {
-      const exercise = target.get(log.name)!, before = merged.get(exercise);
-      const sets = log.sets.map((set) => ({ ...set, id: `${id}-${++count}`, completed: true }));
-      if (!before) { merged.set(exercise, { exerciseId: exercise, ...(log.superset != null ? { superset: log.superset } : {}), ...(log.notes ? { notes: log.notes } : {}), sets }); continue; }
-      before.sets.push(...sets);
-      if (log.notes && !before.notes?.includes(log.notes)) before.notes = before.notes ? `${before.notes} · ${log.notes}` : log.notes;
-    }
-    return { id, title: title || t('Entrenamiento libre'), startedAt: start.toISOString(), ...(end ? { endedAt: end.toISOString() } : {}), ...(notes ? { notes } : {}), exercises: [...merged.values()] };
+    const joined = joinLogs(logs.map((log) => ({ exerciseId: target.get(log.name)!, ...(log.superset != null ? { superset: log.superset } : {}), ...(log.notes ? { notes: log.notes } : {}), sets: log.sets.map((set) => ({ ...set, id: `${id}-${++count}`, completed: true })) })));
+    return { id, title: title || t('Entrenamiento libre'), startedAt: start.toISOString(), ...(end ? { endedAt: end.toISOString() } : {}), ...(notes ? { notes } : {}), exercises: joined };
   });
   return { workouts, exercises: [...changed.values()] };
 }

@@ -1,8 +1,10 @@
 import { keptPlace } from '../lib/keptPlace';
 import { t } from '../i18n';
 import { useGymDraft } from '../gym/draft';
-import { completedSets, finishedWorkout } from '../gym/workout';
+import { completedSets, finishedWorkout, moveExercise } from '../gym/workout';
 import { isGymKind, type GymPayload } from '../ai/gymAccess';
+import { allExercises } from '../gym/catalog';
+import { chooseName, recognize } from '../gym/transfer/exerciseNames';
 import { isDemoRoutine, isDemoWorkout } from '../gym/demoData';
 import { richBlockContent } from '../ai/blockContent';
 import { updatedEvent, updatedTask } from '../ai/calendarUpdate';
@@ -231,7 +233,7 @@ function withCheckpoint(state: WorkspaceStore, noteId: string) {
 
 /** Saves the exact records shown in an approved gym proposal. False when the target has changed since, so it stays pending. */
 function applyGymProposal(store: WorkspaceStore, proposal: PendingProposal): boolean {
-  const { expected, routine, workout, exercises, targetId } = proposal.payload as GymPayload;
+  const { expected, routine, workout, exercises, targetId, move, match } = proposal.payload as GymPayload;
   const draft = useGymDraft.getState();
   if (proposal.kind === 'gym.session.finish' || proposal.kind === 'gym.session.delete') {
     const active = draft.workout;
@@ -244,9 +246,14 @@ function applyGymProposal(store: WorkspaceStore, proposal: PendingProposal): boo
   const current = session ? draft.workout : [...store.routines, ...store.workouts].find((item) => item.id === targetId);
   const deletion = proposal.kind.endsWith('.delete');
   if (current ? !expected || !deletionSnapshotMatches(expected, current) : targetId !== undefined && !deletion || session && expected !== 'null') return false;
+  // Only the workouts shown, and only while each still has the exercise.
+  const moved = proposal.kind === 'gym.exercise.move' && move ? move.workoutIds.map((id) => store.workouts.find((item) => item.id === id && item.exercises.some((log) => log.exerciseId === move.from || move.swap && log.exerciseId === move.to))) : [];
+  if (moved.includes(undefined) || match && recognize(match.name, allExercises(store.exercises)) !== match.was) return false;
   // Library exercises join the synced workspace once they are part of something saved.
   exercises?.forEach((exercise) => { if (!store.exercises.some((item) => item.id === exercise.id)) store.addExercise(exercise); });
-  if (session && workout) draft.setWorkout(workout);
+  if (match) store.importWorkouts([], chooseName(match.name, match.exerciseId, allExercises(useWorkspace.getState().exercises)));
+  else if (move) store.importWorkouts(moved.map((item) => moveExercise(item!, move.from, move.to, move.swap)), []);
+  else if (session && workout) draft.setWorkout(workout);
   else if (proposal.kind === 'gym.routine.save' && routine) store.upsertRoutine(routine);
   else if (proposal.kind === 'gym.workout.save' && workout) { if (current) store.updateWorkout(workout); else store.addWorkout(workout); }
   else if (proposal.kind === 'gym.routine.delete' && current) store.removeRoutine(current.id);

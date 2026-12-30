@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { seedWorkspace } from '../data/seed';
 import { useGymDraft } from '../gym/draft';
+import { allExercises } from '../gym/catalog';
+import { recognize } from '../gym/transfer/exerciseNames';
 import { useWorkspace } from '../store/useWorkspace';
 import type { PendingProposal, ProposalKind, Routine, Workout } from '../types';
 import { GymProposalError, gymOverview, prepareGymProposal, queryGym } from './gymAccess';
@@ -84,6 +86,45 @@ describe('gym proposals', () => {
     expect(workouts.map((item) => item.id)).not.toContain('w2');
     expect(workouts.at(-1)).toMatchObject({ title: 'Ayer', startedAt: '2026-11-10T17:00:00.000Z', exercises: [{ exerciseId: squat, sets: [{ weight: 100, reps: 5, completed: true }] }] });
   });
+  it('moves the history of an exercise to another, or swaps both, only in the workouts shown', () => {
+    const both = { ...session('both', '2026-10-08T10:00:00.000Z', bench, 40), exercises: [...session('x', '2026-10-08T10:00:00.000Z', bench, 40).exercises, ...session('y', '2026-10-08T10:00:00.000Z', incline, 30).exercises] };
+    useWorkspace.setState({ workouts: [...data().workouts, both] });
+    const proposal = prepare('gym.exercise.move', { exercise: 'Press de banca', to: 'Press de banca inclinado', until: '2026-10-31' });
+    expect(proposal.before).toBe('Press de banca: 3 entrenos, 9 series\nPress de banca inclinado: 1 entrenos, 3 series');
+    expect(proposal.after).toBe('Press de banca: 0 entrenos, 0 series\nPress de banca inclinado: 3 entrenos, 12 series\n5 oct 2026 – 8 oct 2026');
+    enqueue('move', proposal);
+    expect(approve('move')).toBe('approved');
+    const saved = (id: string) => useWorkspace.getState().workouts.find((item) => item.id === id)!.exercises;
+    expect(saved('w1')).toEqual([{ ...data().workouts[0].exercises[0], exerciseId: incline }]);
+    expect(saved('both').map((log) => [log.exerciseId, log.notes, log.sets.map((set) => set.id)])).toEqual([[incline, 'nota', ['x-w', 'x-a', 'x-b', 'y-w', 'y-a', 'y-b']]]);
+    expect(saved('w3')[0].exerciseId).toBe(bench);
+    expect(useWorkspace.getState().workouts).toHaveLength(6);
+
+    enqueue('swap', prepare('gym.exercise.move', { exercise: 'Press de banca', to: 'Press de banca inclinado', swap: true }));
+    expect(approve('swap')).toBe('approved');
+    expect([saved('w1')[0].exerciseId, saved('w3')[0].exerciseId, saved('i1')[0].exerciseId, saved('s1')[0].exerciseId]).toEqual([bench, incline, bench, squat]);
+
+    enqueue('late', prepare('gym.exercise.move', { exercise: 'Sentadilla', to: 'Press de banca' }));
+    useWorkspace.getState().removeWorkout('s1');
+    expect(approve('late')).toBe('pending');
+  });
+  it('changes what a name from another app becomes, only in this workspace', () => {
+    const [back, biceps] = ['x-dominadas', 'x-dominadas-supinas'];
+    const taken = () => recognize('Dominada Supina', allExercises(useWorkspace.getState().exercises));
+    expect(taken()).toBe(biceps);
+    const proposal = prepare('gym.import.match', { name: 'Dominada Supina', exercise: 'Dominadas de espalda' });
+    expect([proposal.before, proposal.after]).toEqual(['Al importar «Dominada Supina»: Dominadas de bíceps', 'Al importar «Dominada Supina»: Dominadas de espalda']);
+    expect(taken()).toBe(biceps);
+    enqueue('match', proposal); enqueue('late', proposal);
+    expect(approve('match')).toBe('approved');
+    expect(taken()).toBe(back);
+    expect(approve('late')).toBe('pending');
+    expect(recognize('Dominada Supina', allExercises([]))).toBe(biceps);
+    enqueue('undo', prepare('gym.import.match', { name: 'Dominada Supina', exercise: 'Dominadas de bíceps' }));
+    expect(approve('undo')).toBe('approved');
+    expect(taken()).toBe(biceps);
+    expect(gymOverview(useWorkspace.getState()).content).toContain('Imports from other apps take "Dominada Supina" as Dominadas de bíceps');
+  });
   it('starts, fills in, finishes and discards the live session', () => {
     enqueue('start', prepare('gym.session.save', { routineId: 'torso' }));
     expect(approve('start')).toBe('approved');
@@ -118,6 +159,7 @@ describe('gym proposals', () => {
       ['gym.workout.save', { title: 'X', startedAt: '2099-01-01T10:00:00Z', exercises: [{ exercise: 'Sentadilla', sets }] }],
       ['gym.workout.save', { title: 'X', startedAt: '2026-11-01', exercises: [{ exercise: 'Sentadilla', sets: [{ weight: -5, reps: 5 }] }] }],
       ['gym.workout.save', { title: 'X', startedAt: '2026-11-01', exercises: [{ exercise: 'Sentadilla', sets }, { exercise: 'sentadilla', sets }] }],
+      ['gym.exercise.move', { exercise: 'Press de banca', to: 'press de banca' }], ['gym.exercise.move', { exercise: 'Curl martillo', to: 'Press de banca' }], ['gym.exercise.move', { exercise: 'Press de banca', to: 'Curl marciano' }], ['gym.exercise.move', { exercise: 'Press de banca', to: 'Sentadilla', since: 'ayer' }],
     ];
     for (const [kind, payload] of wrong) expect(() => prepare(kind, payload), JSON.stringify(payload)).toThrow(GymProposalError);
   });
