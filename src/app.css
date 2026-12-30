@@ -278,7 +278,7 @@ h1, h2, h3 { text-wrap: balance; }
 .month-agenda h2 { margin: 18px 0 2px; }
 
 /* ---- Event and reminder windows ---- */
-.modal-backdrop { position: fixed; z-index: 200; inset: 0; display: grid; place-items: center; padding: var(--safe-t) 0 0; background: var(--overlay); color: var(--text); font-size: 15px; animation: fade .16s ease-out; }
+.modal-backdrop { position: fixed; z-index: 200; inset: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: var(--safe-t) 0 0; background: var(--overlay); color: var(--text); font-size: 15px; animation: fade .16s ease-out; }
 .reminder-popover { position: fixed; z-index: 191; width: 390px; max-width: calc(100vw - 24px); padding: 18px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; border-radius: 24px; background: var(--panel-raised); box-shadow: var(--shadow); color: var(--text); font-size: 15px; animation: pop .16s var(--ease); scrollbar-width: thin; }
 .modal-backdrop .reminder-popover { position: relative; width: 400px; max-height: 88%; }
 .reminder-title-line, .creation-head { flex: none; display: flex; align-items: flex-start; gap: 8px; }
@@ -665,7 +665,7 @@ h1, h2, h3 { text-wrap: balance; }
 .narrow .gym-app.page { padding-bottom: 0; }
 .narrow .gym-column::after { height: calc(130px + var(--safe-b)); }
 .narrow .gym-session.page { padding-top: 0; }
-.narrow .gym-session .gym-column::after { height: calc(30px + var(--safe-b)); }
+.narrow .gym-session .gym-column::after { height: calc(30px + var(--safe-b) + var(--keyboard-room, 0px)); }
 .narrow .page-header { margin-bottom: 16px; }
 .narrow .page-header h1 { font-size: 30px; }
 .narrow .gym-top { margin-bottom: 14px; }.narrow .gym-top h1 { font-size: 30px; }.narrow .gym-nav { width: 100%; }.narrow .gym-nav button { flex: 1; padding: 0; }
@@ -678,3 +678,4 @@ h1, h2, h3 { text-wrap: balance; }
 @media (max-width: 370px) { .calendar-controls .segmented button { padding: 0 11px; } .narrow .calendar-view h1 { font-size: 22px; } }
 @container (max-width: 760px) { .project-workspace .document-viewport { padding-right: 8px; padding-left: 8px; } }
 @container (max-width: 520px) { .project-workspace .document-viewport { padding-right: 4px; padding-left: 4px; } }
+.settings-switch { display: grid; gap: 2px; }.settings-switch strong { font-size: 20px; font-weight: 600; letter-spacing: -.015em; }.settings-switch small { color: var(--muted); font-size: 14.5px; }

@@ -606,7 +606,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     set((state) => {
       const changed = profile.notes !== state.personalProfile.notes || JSON.stringify(profile.answers) !== JSON.stringify(state.personalProfile.answers);
       // Without changes updatedAt stays the same, so open chats need not read the memory again.
-      return { personalProfile: { ...profile, lastReviewAt: Date.now(), updatedAt: changed ? Math.max(Date.now(), state.personalProfile.updatedAt + 1) : state.personalProfile.updatedAt } };
+      return { personalProfile: { ...profile, assistant: state.personalProfile.assistant, lastReviewAt: Date.now(), updatedAt: changed ? Math.max(Date.now(), state.personalProfile.updatedAt + 1) : state.personalProfile.updatedAt } };
     });
     persist(get()); syncEngine.publish({ kind: 'profile.upsert', profile: get().personalProfile });
   },

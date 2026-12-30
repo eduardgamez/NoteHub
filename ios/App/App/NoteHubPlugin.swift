@@ -3,6 +3,7 @@ import UserNotifications
 import ActivityKit
 import UIKit
 import Security
+import WebKit
 
 @objc(NoteHubPlugin)
 public class NoteHubPlugin: CAPPlugin, CAPBridgedPlugin {
@@ -214,10 +215,15 @@ class NoteHubViewController: CAPBridgeViewController {
     // iOS scrolls the whole page up to reveal a focused field, dragging the toolbars and buttons with it.
     static var keepsPagePinned = false
     private var offsetObservation: NSKeyValueObservation?
+    private var dialogs: DialogDelegate?
 
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(NoteHubPlugin())
         hideFormAccessoryBar()
+        if let webView, let original = webView.uiDelegate as? NSObject & WKUIDelegate {
+            dialogs = DialogDelegate(original: original, presenter: self)
+            webView.uiDelegate = dialogs
+        }
         offsetObservation = webView?.scrollView.observe(\.contentOffset) { scrollView, _ in
             if NoteHubViewController.keepsPagePinned && scrollView.contentOffset != .zero { scrollView.contentOffset = .zero }
         }
@@ -245,5 +251,40 @@ class NoteHubViewController: CAPBridgeViewController {
         let keyboard = webView.convert(frame, from: nil)
         let height = max(0, webView.bounds.maxY - keyboard.minY)
         webView.evaluateJavaScript("window.dispatchEvent(new CustomEvent('notehub-keyboard', { detail: { height: \(Int(height.rounded())) } }))")
+    }
+}
+
+/// Capacitor always labels its dialogs "Cancel" and "Ok". This shows them in the interface language and leaves the rest to Capacitor.
+final class DialogDelegate: NSObject, WKUIDelegate {
+    private let original: NSObject & WKUIDelegate
+    private weak var presenter: UIViewController?
+    init(original: NSObject & WKUIDelegate, presenter: UIViewController) { self.original = original; self.presenter = presenter }
+
+    override func responds(to selector: Selector!) -> Bool { super.responds(to: selector) || original.responds(to: selector) }
+    override func forwardingTarget(for selector: Selector!) -> Any? { original }
+
+    private var cancel: String { Interface.text("Cancelar", "Cancel") }
+    private var accept: String { Interface.text("Aceptar", "OK") }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        guard let presenter else { completionHandler(false); return }
+        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: cancel, style: .cancel) { _ in completionHandler(false) })
+        alert.addAction(UIAlertAction(title: accept, style: .default) { _ in completionHandler(true) })
+        presenter.present(alert, animated: true)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
+        // Capacitor sends some of its own calls as a prompt that holds JSON.
+        let isCall = (try? JSONSerialization.jsonObject(with: Data(prompt.utf8))) is [String: Any]
+        guard !isCall, let presenter else {
+            original.webView?(webView, runJavaScriptTextInputPanelWithPrompt: prompt, defaultText: defaultText, initiatedByFrame: frame, completionHandler: completionHandler)
+            return
+        }
+        let alert = UIAlertController(title: nil, message: prompt, preferredStyle: .alert)
+        alert.addTextField { $0.text = defaultText }
+        alert.addAction(UIAlertAction(title: cancel, style: .cancel) { _ in completionHandler(nil) })
+        alert.addAction(UIAlertAction(title: accept, style: .default) { _ in completionHandler(alert.textFields?.first?.text ?? "") })
+        presenter.present(alert, animated: true)
     }
 }

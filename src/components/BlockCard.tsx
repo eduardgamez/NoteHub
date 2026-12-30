@@ -204,7 +204,7 @@ export const BlockCard = memo(function BlockCard({ block, zoom, selected, active
     if (!savedRange) return;
     const selectedText = savedRange.toString();
     linkPromptOpenRef.current = true;
-    const url = window.prompt('Link URL')?.trim();
+    const url = window.prompt(t('Enlace'))?.trim();
     const selection = window.getSelection();
     selection?.removeAllRanges();
     selection?.addRange(savedRange);

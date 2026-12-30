@@ -593,6 +593,9 @@ export const en: Record<string, string> = {
   "Respuesta detenida.": "Answer stopped.",
   "Claude está preparando la respuesta…": "Claude is preparing the answer…",
   "Claude sigue preparando la respuesta…": "Claude is still preparing the answer…",
+  "Objetivos": "Goals",
+  "Si lo desactivas, desaparece de la app, pero tus datos se conservan.": "If you turn it off, it disappears from the app, but your data is kept.",
+  "Mostrar el gimnasio": "Show the gym",
 };
 
 /** Names in the built-in exercise library. */

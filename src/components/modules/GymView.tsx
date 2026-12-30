@@ -1,5 +1,6 @@
+import { keepAboveKeyboard } from '../../native/keyboard';
 import { locale, t } from '../../i18n';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import { ArrowUp, Check, ChevronDown, ChevronLeft, MoreHorizontal, Plus, Search, Trophy, X } from 'lucide-react';
 import { useWorkspace } from '../../store/useWorkspace';
 import { useGymDraft } from '../../gym/draft';
@@ -122,6 +123,8 @@ function ActiveWorkout({ names, exercises, workouts, best, onFinish, onMinimize,
   const [setMenu, setSetMenu] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => keepAboveKeyboard(bar.current!.closest<HTMLElement>('.page')!), []);
   const ids = active.exercises.map((log) => log.exerciseId).join();
   const previous = useMemo(() => new Map(ids.split(',').filter(Boolean).map((id) => [id, previousSets(id, workouts)])), [ids, workouts]);
   const remaining = Math.max(0, Math.round((restUntil - now) / 1000));
@@ -144,7 +147,7 @@ function ActiveWorkout({ names, exercises, workouts, best, onFinish, onMinimize,
   function adjustRest(delta: number) { const next = remaining + delta; setNow(Date.now()); rest(next, Math.max(next, (restTotal || remaining) + delta)); }
 
   return <>
-    <div className="gym-session-bar">
+    <div className="gym-session-bar" ref={bar}>
       <button type="button" className="round-button" aria-label={t('Minimizar entrenamiento')} onClick={onMinimize}><ChevronDown size={23} /></button>
       <strong aria-label={t('Duración')}>{clock(Math.max(0, Math.floor((now - new Date(active.startedAt).getTime()) / 1000)))}</strong>
       <span>{num(workoutVolume(active))} kg · {setCount(done)}</span>

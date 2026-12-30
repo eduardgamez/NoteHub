@@ -24,6 +24,7 @@ import { askPending } from '../ai/askPending';
 import { assistantContext, validSettings, withSuggestion } from '../ai/assistantSettings';
 import { GymProposalError, isGymKind, prepareGymProposal, queryGym } from '../ai/gymAccess';
 import { useGymDraft } from '../gym/draft';
+import { gymIsOn, useGymOn } from '../gym/section';
 import { eventTime } from '../ai/standingRequests';
 import { REMOVED_LINE, mayRetryReview, runMemoryReview } from '../ai/runMemoryReview';
 import { profileDetails, profileSummary, validProfileUpdates } from '../ai/personalProfile';
@@ -65,6 +66,8 @@ function cachedTranscripts(data: WorkspaceStateData, visuals: AIContextItem[]): 
 const CALENDAR_TARGET_KINDS = ['calendar.update', 'calendar.delete', 'task.update', 'task.delete'];
 const CHANGED_TARGET_MESSAGE = t('Este elemento cambió desde que la IA lo consultó. Revisa sus datos actuales antes de aprobar.');
 
+const withoutGym = <T extends Pick<WorkspaceStateData, 'projects' | 'folders' | 'notes'>>(data: T): T => ({ ...data, projects: data.projects.filter((project) => project.id !== 'gym'), folders: data.folders.filter((folder) => folder.projectId !== 'gym'), notes: Object.fromEntries(Object.entries(data.notes).filter(([, note]) => note.projectId !== 'gym')) });
+
 export function AIChat({ global = false, compact = false }: AIChatProps) {
   const attachmentInputRef = useRef<HTMLInputElement>(null);
   const [attachments, setAttachments] = useState<Record<string, ChatAttachment[]>>({});
@@ -104,7 +107,8 @@ export function AIChat({ global = false, compact = false }: AIChatProps) {
   const messages = state.chatThreads[threadId] ?? [];
   const lastAnswerIndex = messages.reduce((last, message, index) => message.role === 'assistant' ? index : last, -1);
   const unansweredCount = messages.length - lastAnswerIndex - 1;
-  const pending = state.pendingProposals.filter((proposal) => proposal.threadId === threadId && proposal.status === 'pending');
+  const gymOn = useGymOn();
+  const pending = state.pendingProposals.filter((proposal) => proposal.threadId === threadId && proposal.status === 'pending' && (gymOn || !isGymKind(proposal.kind)));
   const run = runs[threadId];
   const thinking = run?.running ?? false;
   const error = run?.error;
@@ -223,11 +227,12 @@ export function AIChat({ global = false, compact = false }: AIChatProps) {
     if (thread) return watchChatScroll(thread);
   }, [scope, threadId]);
 
-  const data = useMemo<WorkspaceStateData>(() => ({
+  const allData = useMemo<WorkspaceStateData>(() => ({
     version: state.version, projects: state.projects, folders: state.folders, notes: state.notes, activeNoteId: state.activeNoteId,
     calendarEvents: state.calendarEvents, tasks: state.tasks, reminderTemplates: state.reminderTemplates, exercises: state.exercises,
     routines: state.routines, workouts: state.workouts, chatThreads: state.chatThreads, chatSessions: state.chatSessions, activeChatIds: state.activeChatIds, pendingProposals: state.pendingProposals, personalProfile: state.personalProfile,
   }), [state.version, state.projects, state.folders, state.notes, state.activeNoteId, state.calendarEvents, state.tasks, state.reminderTemplates, state.exercises, state.routines, state.workouts, state.chatThreads, state.chatSessions, state.activeChatIds, state.pendingProposals, state.personalProfile]);
+  const data = useMemo(() => gymOn ? allData : withoutGym(allData), [gymOn, allData]);
 
   async function send(prefill?: string, retry = false) {
     const sendingMessages = useWorkspace.getState().chatThreads[threadId] ?? [];
@@ -253,7 +258,8 @@ export function AIChat({ global = false, compact = false }: AIChatProps) {
     try {
       const allMessages = reuseLastMessage ? sendingMessages : [...sendingMessages, userMessage];
       const { messages: conversation, context: olderConversation } = chatWindow(allMessages, useWorkspace.getState().chatSessions[sendingThreadId]);
-      const permissions = getAIPermissions();
+      const gymOff = !gymIsOn();
+      const permissions = { ...getAIPermissions(), ...(gymOff ? { inspectGym: false } : {}) };
       const access = global ? { permissions } : { projectId: project?.id, currentNoteId: note?.id, selectedBlockIds: state.selectedIds, permissions };
       const context: AIContextItem[] = [
         currentTimeContext(new Date()),
@@ -262,6 +268,7 @@ export function AIChat({ global = false, compact = false }: AIChatProps) {
         // The complete profile already contains the summary, so only one of them is sent.
         ...(greetingOnly ? [{ id: 'personal-profile-summary', type: 'personal-profile-summary', content: personalSummary || '(empty profile)' }] : [{ id: 'personal-profile', type: 'personal-profile', content: profileDetails(profileAtSend) }]),
         ...(!greetingOnly && permissions.inspectCalendar ? [assistantContext(profileAtSend.assistant, new Date())] : []),
+        ...(gymOff ? [{ id: 'gym-off', type: 'tool-status', content: 'The user has turned off the gym section of the app. Do not offer it, mention it, request it or propose gym changes. Answer questions about training like any other topic, without workspace gym data. Only if the user asks for that data or section, say that it is kept and can be turned on again in Settings.' }] : []),
         ...(!greetingOnly ? [workspaceFileMap(data, access), ...(!global && note ? [{ id: note.id, type: 'current-file', content: `Open file: ${note.title}; project: ${project?.title ?? note.projectId}` }] : [])] : []),
       ];
       const page = document.querySelector<HTMLElement>('.document-page');
@@ -556,7 +563,7 @@ export function AIChat({ global = false, compact = false }: AIChatProps) {
       </div>}
     </div>}
     <div className="ai-thread" ref={threadRef}><div className="ai-thread-content">
-      {compact && messages.length === 0 && providerConnected !== null && <div className="provider-empty">{providerConnected ? <><strong>{global ? t('¿En qué te ayudo?') : state.activeView === 'note' ? t('Pregunta sobre esta nota') : t('Pregunta sobre el proyecto')}</strong>{(global ? [t('¿Qué me queda hoy?'), t('¿Qué entrené la última vez?')] : state.activeView === 'note' ? [t('Resume esta nota'), t('Hazme tres preguntas')] : [t('Resume el proyecto')]).map((prompt) => <button type="button" key={prompt} onClick={() => void send(prompt)}>{prompt}</button>)}</> : <strong>{providerId === 'claude' ? t('Tu Mac no está disponible') : t('La IA no está conectada')}</strong>}</div>}
+      {compact && messages.length === 0 && providerConnected !== null && <div className="provider-empty">{providerConnected ? <><strong>{global ? t('¿En qué te ayudo?') : state.activeView === 'note' ? t('Pregunta sobre esta nota') : t('Pregunta sobre el proyecto')}</strong>{(global ? [t('¿Qué me queda hoy?'), ...(gymOn ? [t('¿Qué entrené la última vez?')] : [])] : state.activeView === 'note' ? [t('Resume esta nota'), t('Hazme tres preguntas')] : [t('Resume el proyecto')]).map((prompt) => <button type="button" key={prompt} onClick={() => void send(prompt)}>{prompt}</button>)}</> : <strong>{providerId === 'claude' ? t('Tu Mac no está disponible') : t('La IA no está conectada')}</strong>}</div>}
       {messages.map((message, index) => <div key={message.id} className={`message ${message.role}${message.role === 'user' && index > lastAnswerIndex ? ' unanswered' : ''}`}>{message.role === 'user' && index > lastAnswerIndex && <div className="chat-message-actions">{unansweredCount > 1 && <button type="button" disabled={thinking} aria-label={t('Eliminar mensaje')} title={t('Eliminar este mensaje')} onClick={() => removeUnanswered(message.id)}><Trash2 size={14} /></button>}<button type="button" disabled={thinking} aria-label={t('Reintentar desde este mensaje')} title={t('Reenviar hasta este mensaje y eliminar los posteriores')} onClick={() => retryMessage(message.id)}><RotateCcw size={14} /></button></div>}{message.role === 'assistant' && !compact && <div className="ai-avatar"><Sparkles size={13} /></div>}<div className="message-body">{message.role === 'assistant' ? <Suspense fallback={null}><AIMessageContent content={message.content} /></Suspense> : <>{message.content}{message.attachments?.length ? <div className="chat-message-attachments">{message.attachments.map((attachment) => <div key={attachment.id}><Paperclip size={13} /><span>{attachment.name}</span>{attachment.images[0] && <img src={attachment.images[0]} alt={attachment.name} />}</div>)}</div> : null}</>}{message.sources && message.sources.length > 0 && <div className="message-sources">{t('Fuentes:')} {message.sources.map((source, index) => <a key={`${source.url}:${index}`} href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a>)}</div>}</div></div>)}
       {thinking && <div className="message assistant">{!compact && <div className="ai-avatar"><Sparkles size={13} /></div>}<div className="chat-progress" role="status" aria-live="polite"><p>{run?.progress.at(-1) && `${t(run.progress.at(-1)!).replace(/[\s.…]+$/, '')}\u00a0`}<span className="typing"><i /><i /><i /></span></p></div></div>}
       {error?.threadId === threadId && <div className="ai-error"><Settings size={16} /><span>{error.message}</span>{CALENDAR_TARGET_KINDS.includes(state.pendingProposals.find((item) => item.id === error.proposalId)?.kind ?? '') && <button onClick={() => reviewChangedDeletion(error.proposalId!)}>{t('Revisar datos actuales')}</button>}{error.retryContent && !error.settings && <button onClick={() => void send(error.retryContent, true)}>{t('Reintentar')}</button>}{error.settings && <button onClick={() => state.setActiveView('settings')}>{t('Abrir Ajustes')}</button>}{error.quota && <>{compact && <button onClick={() => setModelMenuOpen(true)}>{t('Cambiar modelo')}</button>}<a href="https://ai.dev/rate-limit" target="_blank" rel="noopener noreferrer">{t('Ver cuota')}</a></>}</div>}

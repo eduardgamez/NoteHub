@@ -317,7 +317,7 @@ struct WorkoutLiveActivity: Widget {
                         Text(Interface.text("Serie \(step.number) de \(step.total)", "Set \(step.number) of \(step.total)", inEnglish: context.state.english ?? false))
                         if let end = restEnd(context) {
                             Text("·")
-                            Text(Interface.text("descanso", "rest", inEnglish: context.state.english ?? false))
+                            Image(systemName: "timer").foregroundStyle(accent).accessibilityLabel(Interface.text("Descanso", "Rest", inEnglish: context.state.english ?? false))
                             Text(timerInterval: Date()...end, countsDown: true).monospacedDigit().fontWeight(.semibold).foregroundStyle(accent).frame(width: 46, alignment: .leading)
                         }
                     }

@@ -3,6 +3,7 @@ import { openNotification } from './navigation';
 import { applyNativeAction } from './actions';
 import { useEffect } from 'react';
 import { useGymDraft } from '../gym/draft';
+import { gymIsOn } from '../gym/section';
 import { forgetWorkoutSync, syncWorkout } from './workout';
 import { useWorkspace, workspaceDataFrom } from '../store/useWorkspace';
 import { saveWorkspace } from '../lib/storage';
@@ -45,14 +46,14 @@ export function NativeRuntime() {
             lastSynced = state; syncedAt = Date.now();
           } else { await nativeBridge.refreshActivity(); }
           // Last, so a failure here never holds back the reminders.
-          await syncWorkout(state.exercises);
+          await syncWorkout(state.exercises, gymIsOn());
         } while (again && !stopped);
       } catch (error) { console.warn('NoteHub native reminders:', error); }
       finally { running = false; }
     };
     const visible = () => { if (!document.hidden) void refresh(); };
     const foreground = () => { syncedAt = 0; forgetWorkoutSync(); visible(); };
-    const unsubscribe = useWorkspace.subscribe((state, previous) => { if (state.tasks !== previous.tasks || state.calendarEvents !== previous.calendarEvents) void refresh(); });
+    const unsubscribe = useWorkspace.subscribe((state, previous) => { if (state.tasks !== previous.tasks || state.calendarEvents !== previous.calendarEvents || state.personalProfile.assistant?.gymOffAt !== previous.personalProfile.assistant?.gymOffAt) void refresh(); });
     const unsubscribeWorkout = useGymDraft.subscribe((state, previous) => { if (state.workout !== previous.workout || state.restUntil !== previous.restUntil) void refresh(); });
     document.addEventListener('visibilitychange', foreground);
     window.addEventListener('focus', foreground);

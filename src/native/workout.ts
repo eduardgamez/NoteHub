@@ -29,10 +29,10 @@ export function applyWorkoutAction(action: NativeAction, now = Date.now()) {
 }
 
 let sent = '';
-export async function syncWorkout(exercises: Exercise[]) {
+export async function syncWorkout(exercises: Exercise[], shown = true) {
   const { workout, restUntil } = useGymDraft.getState();
   let next: NativeWorkout | undefined;
-  if (workout) {
+  if (workout && shown) {
     next = { id: workout.id, title: workout.title, startedAt: new Date(workout.startedAt).getTime() / 1000, ...(restUntil > Date.now() ? { restUntil: restUntil / 1000 } : {}), sets: pendingSets(workout, exercises) };
   }
   const key = JSON.stringify(next ?? null);

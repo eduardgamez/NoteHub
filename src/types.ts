@@ -136,7 +136,7 @@ export interface ChatMessageRecord { id: string; role: 'user' | 'assistant'; con
 export interface AITextSelection { noteId: string; text: string; blockIds: string[] }
 export type ProfileField = 'classes' | 'routines' | 'events' | 'style' | 'background' | 'topics';
 /** What the user chose about the AI's own initiatives, and what it has already asked. */
-export interface AssistantState { weeksAhead?: number; cleanupEveryDays?: number; askedWeeksAhead?: boolean; askedCleanup?: boolean; lastCleanupAt?: number; lastQuestionAt?: number; suggested?: string[] }
+export interface AssistantState { weeksAhead?: number; cleanupEveryDays?: number; askedWeeksAhead?: boolean; askedCleanup?: boolean; lastCleanupAt?: number; lastQuestionAt?: number; suggested?: string[]; /** When the gym section was turned off; 0 or absent while it is on. Its data stays. */ gymOffAt?: number }
 export interface PersonalProfile { answers: Partial<Record<ProfileField, string>>; notes: string; updatedAt: number; /** When the AI last reviewed the whole memory. */ lastReviewAt?: number; assistant?: AssistantState }
 export interface ProfileUpdate { field: ProfileField | 'notes'; value: string; replace?: Array<{ field: ProfileField | 'notes'; value: string }> }
 export interface ChatSession { id: string; scope: string; title: string; createdAt: number; updatedAt: number; model?: string; profileSummary?: string; profileReadAt?: number; /** Condensed older part of a very long chat, up to and including the message summaryUntil. */ summary?: string; summaryUntil?: string }

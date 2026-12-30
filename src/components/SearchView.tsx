@@ -1,3 +1,4 @@
+import { useGymOn } from '../gym/section';
 import { t } from '../i18n';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { FileText, Search, X } from 'lucide-react';
@@ -12,9 +13,10 @@ export function SearchView() {
   const projects = useWorkspace((state) => state.projects);
   const setActiveNote = useWorkspace((state) => state.setActiveNote);
   const narrow = useNarrow();
+  const gymOn = useGymOn();
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
-  const results = useMemo(() => searchNotes(Object.values(notes), deferredQuery).slice(0, 20), [notes, deferredQuery]);
+  const results = useMemo(() => searchNotes(Object.values(notes).filter((note) => gymOn || note.projectId !== 'gym'), deferredQuery).slice(0, 20), [notes, deferredQuery, gymOn]);
 
   function openResult({ note, titleMatch, blocks }: NoteMatch) {
     setActiveNote(note.id);

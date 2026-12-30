@@ -15,6 +15,7 @@ import { GymView } from './components/modules/GymView';
 import { ProfileView } from './components/modules/ProfileView';
 import { SettingsView } from './components/modules/SettingsView';
 import { useGymDraft } from './gym/draft';
+import { useGymOn, useGymSwitch } from './gym/section';
 import { watchChatLifecycle } from './lib/chatLifecycle';
 import { isProjectView } from './lib/navigate';
 import { watchOutsideTapBlur } from './lib/outsideTapBlur';
@@ -37,7 +38,9 @@ export function App() {
   const activeProjectId = useWorkspace((state) => state.activeProjectId);
   const notes = useWorkspace((state) => state.notes);
   const activeNoteId = useWorkspace((state) => state.activeNoteId);
-  const training = useGymDraft((state) => Boolean(state.workout && state.expanded));
+  const gymOn = useGymOn();
+  const training = useGymDraft((state) => Boolean(state.workout && state.expanded)) && gymOn;
+  useGymSwitch();
   const narrow = useNarrow();
 
   useEffect(() => { void hydrate(); }, [hydrate]);
@@ -76,7 +79,7 @@ export function App() {
       <section className="project-workspace" key={projectView ? 'project' : activeView}>
         {activeView === 'calendar' ? <CalendarView />
           : activeView === 'projects' ? <ProjectsView />
-          : activeView === 'gym' ? <GymView />
+          : activeView === 'gym' ? gymOn && <GymView />
           : activeView === 'profile' ? <ProfileView />
           : activeView === 'settings' ? <SettingsView />
           : activeView === 'search' ? <SearchView />
