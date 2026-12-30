@@ -155,9 +155,13 @@ export interface PendingProposal {
 
 export type AppView = 'note' | 'project' | 'calendar' | 'gym' | 'settings' | 'context' | 'profile';
 
+export interface SyncCursor { userId: string; at: string }
+
 export interface WorkspaceStateData {
   syncReceipts?: string[];
   syncHistoryReady?: boolean;
+  /** Every operation of this account up to `at` (server time) is already reflected in this data and its receipts. */
+  syncCursor?: SyncCursor;
   syncUserId?: string;
   version: number;
   projects: Project[];
