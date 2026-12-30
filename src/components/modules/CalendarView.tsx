@@ -231,7 +231,7 @@ export function CalendarView() {
     : mode === 'month' ? capital(format(cursor, { month: 'long', ...(narrow && cursor.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) }))
     : (() => { const first = monday(cursor), last = addDays(first, 6); return `${first.getDate()}${first.getMonth() === last.getMonth() ? '' : ` ${format(first, { month: 'short' })}`} – ${last.getDate()} ${narrow || first.getMonth() !== last.getMonth() ? '' : language === 'es' ? 'de ' : ''}${format(last, { month: !narrow && first.getMonth() === last.getMonth() ? 'long' : 'short' })}`; })();
   const nowTop = ((now.getHours() + now.getMinutes() / 60) - hours[0]) / hours.length * 100;
-  const agenda = <DayAgenda day={cursor} now={now} events={events} tasks={datedTasks} onOpenEvent={openEvent} onOpenTask={openTask} onUpdateEvent={updateEvent} onUpdateTask={updateTask} />;
+  const agenda = <DayAgenda hours={mode === 'day'} day={cursor} now={now} events={events} tasks={datedTasks} onOpenEvent={openEvent} onOpenTask={openTask} onUpdateEvent={updateEvent} onUpdateTask={updateTask} />;
 
   return <main className={`page calendar-view mode-${mode}`} aria-label={t('Calendario')}>
     <header className="page-header calendar-header">
