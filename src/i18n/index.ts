@@ -13,8 +13,10 @@ export const language: Language = saved();
 export const locale = language === 'en' ? 'en-GB' : 'es-ES';
 if (typeof document !== 'undefined') document.documentElement.lang = language;
 
-export function chooseLanguage(next: Language) {
+/** `save` stores what is still pending; without it, a change made just before would be lost in the reload. */
+export async function chooseLanguage(next: Language, save: () => Promise<void>) {
   if (next === language) return;
+  await save();
   localStorage.setItem(STORAGE_KEY, next);
   window.location.reload();
 }
