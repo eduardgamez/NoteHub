@@ -4,7 +4,7 @@ import { updatedEvent, updatedTask } from '../ai/calendarUpdate';
 import { deletionSnapshotMatches, deletionSnapshotHasId } from '../ai/deletionProposal';
 import { create } from 'zustand';
 import { seedWorkspace } from '../data/seed';
-import { loadWorkspace, preserveWorkspace, scheduleSave } from '../lib/storage';
+import { loadWorkspace, preserveInBackground, scheduleSave } from '../lib/storage';
 import { syncEngine, type SyncOperation } from '../sync/syncEngine';
 import { cloudSync } from '../sync/cloudSync';
 import { makeBlock } from '../lib/blockFactory';
@@ -15,7 +15,7 @@ import { replaceUserLine } from '../ai/memoryReview';
 import { updateAIProfile, migrateAIProfileText, profileSummary, validProfileUpdates } from '../ai/personalProfile';
 import type {
   AITextSelection, AppView, CalendarEvent, CanvasBlock, ChatMessageRecord, ChatSession, Exercise, Folder, FolderContext, InkStroke,
-  Note, PendingProposal, ProfileField, ProfileUpdate, Project, Routine, Task, ToolMode, Workout, WorkspaceStateData, PersonalProfile } from '../types';
+  Note, PendingProposal, ProfileField, ProfileUpdate, Project, Routine, SyncCursor, Task, ToolMode, Workout, WorkspaceStateData, PersonalProfile } from '../types';
 
 interface WorkspaceStore extends WorkspaceStateData {
   hydrated: boolean;
@@ -101,7 +101,7 @@ interface WorkspaceStore extends WorkspaceStateData {
   updateProposal: (id: string, changes: Partial<Pick<PendingProposal, 'title' | 'description' | 'before' | 'after' | 'payload'>>) => void;
   resolveProposal: (id: string, resolution: 'approved' | 'rejected') => void;
   hydrate: () => Promise<void>;
-  finishSyncRecovery: () => void;
+  finishSyncRecovery: (cursor?: SyncCursor) => void;
   applyRemote: (operation: SyncOperation, rememberOnly?: boolean, force?: boolean) => void;
 }
 
@@ -134,6 +134,7 @@ export const workspaceDataFrom = (state: WorkspaceStore): WorkspaceStateData => 
   version: state.version,
   syncReceipts: state.syncReceipts,
   syncHistoryReady: state.syncHistoryReady,
+  syncCursor: state.syncCursor,
   syncUserId: state.syncUserId,
   projects: state.projects,
   folders: state.folders,
@@ -681,12 +682,15 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
   async hydrate() {
     try {
       const stored = await loadWorkspace();
-      if (stored) await preserveWorkspace(stored).catch(() => {});
-      const remote = await cloudSync.loadSnapshot().catch(() => null);
-      const userId = await cloudSync.sessionUserId().catch(() => undefined);
+      if (stored) preserveInBackground(stored);
+      // This device's copy opens straight away when it belongs to the saved session;
+      // confirming the session can need the network.
+      const savedUserId = stored?.syncUserId ? await cloudSync.savedSessionUserId().catch(() => undefined) : undefined;
+      const userId = savedUserId && savedUserId === stored?.syncUserId ? savedUserId : await cloudSync.sessionUserId().catch(() => undefined);
       const localData = stored && (!userId || !stored.syncUserId || stored.syncUserId === userId) ? migrate(stored) : null;
-      const remoteData = remote ? migrate(remote) : null;
       const keepLocal = Boolean(localData && !isStarterWorkspace(localData));
+      const remote = keepLocal ? null : await cloudSync.loadSnapshot().catch(() => null);
+      const remoteData = remote ? migrate(remote) : null;
       const data = keepLocal ? localData! : remoteData ?? localData ?? { ...seedWorkspace, notes: Object.fromEntries(Object.entries(seedWorkspace.notes).map(([id, note]) => [id, ensureTitleBlock(note)])) };
       set({ ...data, activeChatIds: {}, syncUserId: userId ?? data.syncUserId, activeProjectId: data.notes[data.activeNoteId]?.projectId ?? data.projects[0]?.id ?? '', hydrated: true });
       const source = stored ?? remote;
@@ -697,7 +701,13 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
       if (!remote || keepLocal || hadDemoItems) persist(get());
     } catch { set({ hydrated: true }); }
   },
-  finishSyncRecovery() { set({ syncHistoryReady: true }); persist(get()); },
+  finishSyncRecovery(cursor) {
+    const { syncHistoryReady, syncCursor } = get();
+    if (syncHistoryReady && (!cursor || (cursor.userId === syncCursor?.userId && cursor.at === syncCursor.at))) return;
+    // Saved together with the data it describes, so it can never run ahead of it.
+    set({ syncHistoryReady: true, ...(cursor ? { syncCursor: cursor } : {}) });
+    persist(get());
+  },
   applyRemote(operation, rememberOnly = false, force = false) {
     const known = get().syncReceipts?.includes(operation.opId);
     if (known && !force) return;
@@ -737,7 +747,8 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     }
     if (operation.kind === 'block.reorder' && operation.layout) set((state) => state.notes[operation.noteId] ? { notes: { ...state.notes, [operation.noteId]: { ...state.notes[operation.noteId], blocks: applyLayout(state.notes[operation.noteId].blocks, operation.layout!), updatedAt: Date.now() } } } : state);
     else if (operation.kind === 'block.reorder') get().reorderBlock(operation.noteId, operation.blockId, operation.targetId, operation.before, operation.side, false, false, operation.row);
-    if (operation.kind === 'stroke.add') get().addStroke(operation.noteId, operation.stroke, false, false);
+    // Edits still waiting to be sent are applied again on every launch.
+    if (operation.kind === 'stroke.add' && !get().notes[operation.noteId].strokes.some((stroke) => stroke.id === operation.stroke.id)) get().addStroke(operation.noteId, operation.stroke, false, false);
     if (operation.kind === 'stroke.move') get().moveStrokes(operation.noteId, operation.strokeIds, operation.dx, operation.dy, false, false);
     if (operation.kind === 'stroke.clear') set((state) => ({ notes: { ...state.notes, [operation.noteId]: { ...state.notes[operation.noteId], strokes: [] } } }));
     if (operation.kind === 'stroke.remove') set((state) => ({ notes: { ...state.notes, [operation.noteId]: { ...state.notes[operation.noteId], strokes: state.notes[operation.noteId].strokes.filter((stroke) => stroke.id !== operation.strokeId) } } }));
