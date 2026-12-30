@@ -293,13 +293,21 @@ function ExerciseList({ exercises, best, selected, exclude, onPick, onCreate }: 
   </>;
 }
 
+/** Keeps a sheet and its fields above the on-screen keyboard. */
+function useSheetKeyboard() {
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => keepAboveKeyboard(body.current!, body.current!.closest<HTMLElement>('.modal-backdrop')!), []);
+  return body;
+}
+
 function ExercisePicker({ exercises, exclude, onAdd, onClose, onCreate }: { exercises: Exercise[]; exclude: string[]; onAdd: (ids: string[]) => void; onClose: () => void; onCreate: (name: string, category: string) => Exercise }) {
   const [selected, setSelected] = useState<string[]>([]);
+  const body = useSheetKeyboard();
   // Captured first so Escape closes only this sheet when it sits above the routine editor.
   useEffect(() => { const close = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopImmediatePropagation(); onClose(); } }; window.addEventListener('keydown', close, true); return () => window.removeEventListener('keydown', close, true); }, [onClose]);
   return <div className="modal-backdrop gym-backdrop" onMouseDown={(event) => { event.stopPropagation(); onClose(); }}>
     <div className="gym-sheet" role="dialog" aria-label={t('Añadir ejercicios')} onMouseDown={(event) => event.stopPropagation()}>
-      <div className="gym-sheet-body">
+      <div className="gym-sheet-body" ref={body}>
         <ExerciseList exercises={exercises} exclude={exclude} selected={selected} onCreate={onCreate} onPick={(exercise) => setSelected(selected.includes(exercise.id) ? selected.filter((id) => id !== exercise.id) : [...selected, exercise.id])} />
       </div>
       <div className="gym-sheet-foot"><button type="button" className="gym-text" onClick={onClose}>{t('Cancelar')}</button><button type="button" className="gym-pill" disabled={!selected.length} onClick={() => onAdd(selected)}>{t('Añadir')}{selected.length ? ` ${selected.length}` : ''}</button></div>
@@ -344,13 +352,14 @@ function RoutineEditor({ routine, existing, exercises, names, onClose, onSave, o
   onDuplicate: (routine: Routine) => void; onDelete: () => void; onCreate: (name: string, category: string) => Exercise;
 }) {
   const [draft, setDraft] = useState(routine);
+  const body = useSheetKeyboard();
   const [picking, setPicking] = useState(false);
   useEffect(() => { const close = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); }; window.addEventListener('keydown', close); return () => window.removeEventListener('keydown', close); }, [onClose]);
   const change = (index: number, value: Partial<Routine['exercises'][number]>) => setDraft({ ...draft, exercises: draft.exercises.map((item, i) => i === index ? { ...item, ...value } : item) });
   const named = { ...draft, name: draft.name.trim() };
   return <div className="modal-backdrop gym-backdrop" onMouseDown={onClose}>
     <form className="gym-sheet" role="dialog" aria-label={t('Editar rutina')} onMouseDown={(event) => event.stopPropagation()} onSubmit={(event) => { event.preventDefault(); if (named.name) onSave(named); }}>
-      <div className="gym-sheet-body">
+      <div className="gym-sheet-body" ref={body}>
         <div className="gym-session-head"><input aria-label={t('Nombre de rutina')} placeholder={t('Nombre de rutina')} autoFocus required value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /><button type="button" className="gym-icon" aria-label={t('Cerrar rutina')} onClick={onClose}><X size={17} /></button></div>
         {draft.exercises.length > 0 && <div className="gym-routine-line gym-set-head"><span>{t('Ejercicio')}</span><span>{t('Series')}</span><span>{t('Reps')}</span><span /><span /></div>}
         {draft.exercises.map((entry, index) => <div className="gym-routine-line" key={entry.exerciseId}>
