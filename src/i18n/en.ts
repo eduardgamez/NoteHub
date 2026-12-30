@@ -645,6 +645,8 @@ export const en: Record<string, string> = {
   "Se crea nuevo": "Created as new",
   "Crear nuevo": "Create new",
   "Cambiar el ejercicio de {0}": "Change the exercise for {0}",
+  "Contactar con el creador": "Contact the creator",
+  "¿Dudas, fallos o ideas? Escríbeme a": "Questions, bugs or ideas? Write to me at",
 };
 
 /** Names in the built-in exercise library. */
