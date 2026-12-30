@@ -1,6 +1,8 @@
 import { openNotification } from './navigation';
 import { applyNativeAction } from './actions';
 import { useEffect } from 'react';
+import { useGymDraft } from '../gym/draft';
+import { forgetWorkoutSync, syncWorkout } from './workout';
 import { useWorkspace, workspaceDataFrom } from '../store/useWorkspace';
 import { saveWorkspace } from '../lib/storage';
 import { isNativeIOS, nativeBridge, nativeItems } from './bridge';
@@ -41,13 +43,16 @@ export function NativeRuntime() {
             await nativeBridge.sync({ items: nativeItems(state.tasks, state.calendarEvents) });
             lastSynced = state; syncedAt = Date.now();
           } else { await nativeBridge.refreshActivity(); }
+          // Last, so a failure here never holds back the reminders.
+          await syncWorkout(state.exercises);
         } while (again && !stopped);
       } catch (error) { console.warn('NoteHub native reminders:', error); }
       finally { running = false; }
     };
     const visible = () => { if (!document.hidden) void refresh(); };
-    const foreground = () => { syncedAt = 0; visible(); };
+    const foreground = () => { syncedAt = 0; forgetWorkoutSync(); visible(); };
     const unsubscribe = useWorkspace.subscribe((state, previous) => { if (state.tasks !== previous.tasks || state.calendarEvents !== previous.calendarEvents) void refresh(); });
+    const unsubscribeWorkout = useGymDraft.subscribe((state, previous) => { if (state.workout !== previous.workout || state.restUntil !== previous.restUntil) void refresh(); });
     document.addEventListener('visibilitychange', foreground);
     window.addEventListener('focus', foreground);
     const navigationListener = nativeBridge.addListener('notificationOpened', () => { void refresh(); });
@@ -56,7 +61,7 @@ export function NativeRuntime() {
     const permissionListener = nativeBridge.addListener('permissionChanged', foreground);
     const timer = window.setInterval(visible, 5000);
     void refresh();
-    return () => { stopped = true; for (const handle of [navigationListener, actionsListener, permissionListener]) void handle.then((listener) => listener.remove()).catch(() => {}); unsubscribe(); clearInterval(timer); window.removeEventListener('notehub-keyboard', keyboardChanged); document.documentElement.classList.remove('keyboard-open'); document.removeEventListener('visibilitychange', foreground); window.removeEventListener('focus', foreground); };
+    return () => { stopped = true; for (const handle of [navigationListener, actionsListener, permissionListener]) void handle.then((listener) => listener.remove()).catch(() => {}); unsubscribe(); unsubscribeWorkout(); clearInterval(timer); window.removeEventListener('notehub-keyboard', keyboardChanged); document.documentElement.classList.remove('keyboard-open'); document.removeEventListener('visibilitychange', foreground); window.removeEventListener('focus', foreground); };
   }, [hydrated]);
   return null;
 }

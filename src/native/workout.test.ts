@@ -1,0 +1,28 @@
+import { beforeEach, expect, it, vi } from 'vitest';
+import { useGymDraft } from '../gym/draft';
+import { applyNativeAction } from './actions';
+import { pendingSets } from './workout';
+vi.mock('../lib/storage', () => ({ loadWorkspace: vi.fn(), scheduleSave: vi.fn(), preserveInBackground: vi.fn() }));
+vi.mock('../sync/syncEngine', () => ({ syncEngine: { publish: vi.fn() } }));
+const set = (id: string, completed = false, reps = 8) => ({ id, weight: 60, reps, completed });
+beforeEach(() => useGymDraft.setState({ restUntil: 0, workout: { id: 'w', title: 'Empuje', startedAt: '2026-12-30T10:00:00Z', exercises: [{ exerciseId: 'bench', restSeconds: 120, sets: [set('a', true), set('b'), set('empty', false, 0)] }, { exerciseId: 'row', sets: [set('c')] }] } }));
+
+it('gives the widget the sets still to do, with their place in the exercise', () => {
+  expect(pendingSets(useGymDraft.getState().workout!, [{ id: 'bench', name: 'Press de banca', category: 'Pecho', equipment: 'Barra' }] as never)).toEqual([
+    { id: 'b', exerciseId: 'bench', exercise: 'Press de banca', number: 2, total: 3, weight: 60, reps: 8, rest: 120 },
+    { id: 'c', exerciseId: 'row', exercise: 'Ejercicio', number: 1, total: 1, weight: 60, reps: 8, rest: 90 },
+  ]);
+});
+
+it('completes the set ticked on the widget once and counts the rest from that moment', () => {
+  const now = Date.now(), action = { id: 'x', targetId: 'workout:w', kind: 'check' as const, itemId: 'b', done: true, at: now / 1000 - 30 };
+  applyNativeAction(action);
+  const { workout, restUntil } = useGymDraft.getState();
+  expect(workout!.exercises[0].sets[1].completed).toBe(true);
+  expect(Math.abs(restUntil - now - 90_000)).toBeLessThan(1500);
+  useGymDraft.getState().rest(0);
+  applyNativeAction(action);
+  expect(useGymDraft.getState().restUntil).toBe(0);
+  applyNativeAction({ ...action, targetId: 'workout:other', itemId: 'c' });
+  expect(useGymDraft.getState().workout!.exercises[1].sets[0].completed).toBe(false);
+});

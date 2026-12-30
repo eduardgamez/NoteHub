@@ -1,10 +1,11 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { isAllDayReminder, reminderDate } from '../lib/reminderTime';
 import type { CalendarEvent, ChecklistEntry, Task } from '../types';
+import type { NativeWorkout } from './workout';
 
 export const isNativeIOS = () => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios';
 export interface NativeItem { id: string; title: string; kind: 'task' | 'event'; due: number; end?: number; checklist: ChecklistEntry[] }
-export interface NativeAction { id: string; targetId: string; kind: 'delete' | 'check'; itemId?: string; done?: boolean }
+export interface NativeAction { id: string; targetId: string; kind: 'delete' | 'check'; itemId?: string; done?: boolean; at?: number }
 export interface NativeNavigation { id: string; targetId: string }
 interface NativeBridge {
   authGet(options: { key: string }): Promise<{ value?: string }>;
@@ -17,6 +18,7 @@ interface NativeBridge {
   openSettings(): Promise<void>;
   sync(options: { items: NativeItem[] }): Promise<{ scheduled: number }>;
   refreshActivity(): Promise<void>;
+  syncWorkout(options: { workout?: NativeWorkout }): Promise<void>;
   pendingActions(): Promise<{ actions: NativeAction[] }>;
   acknowledge(options: { ids: string[] }): Promise<void>;
   keyboardLock(options: { locked: boolean }): Promise<void>;

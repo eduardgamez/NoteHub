@@ -12,7 +12,7 @@ struct ReminderItem: Codable, Hashable, Identifiable {
     var end: Double? = nil
 }
 struct ReminderTask: Codable, Hashable, Identifiable { var id: String; var text: String; var done: Bool }
-struct ReminderAction: Codable { var id = UUID().uuidString; var targetId: String; var kind: String; var itemId: String?; var done: Bool? }
+struct ReminderAction: Codable { var id = UUID().uuidString; var targetId: String; var kind: String; var itemId: String?; var done: Bool?; var at: Double? = nil }
 struct ReminderAttributes: ActivityAttributes {
     // `checklist` holds only the tasks still shown; `completed` counts the ones already hidden.
     struct ContentState: Codable, Hashable { var title: String; var checklist: [ReminderTask]; var kind: String? = nil; var targetId: String? = nil; var due: Double? = nil; var end: Double? = nil; var completed: Int? = nil }
@@ -303,4 +303,81 @@ struct DismissReminderIntent: LiveActivityIntent {
     init() {}
     init(reminderId: String, due: Double) { self.reminderId = reminderId; self.due = due }
     func perform() async throws -> some IntentResult { await ReminderStore.dismiss(id: reminderId, due: due); return .result() }
+}
+
+// MARK: - Workout in progress
+
+struct WorkoutStep: Codable, Hashable { var id: String; var exerciseId: String; var exercise: String; var number: Int; var total: Int; var weight: Double; var reps: Int; var rest: Double }
+/// What the app hands over: every set still to do, so the widget moves on by itself while the app sleeps.
+struct WorkoutSession: Codable { var id: String; var title: String; var startedAt: Double; var restUntil: Double?; var sets: [WorkoutStep]; var images: [String: String] }
+struct WorkoutAttributes: ActivityAttributes {
+    struct ContentState: Codable, Hashable { var title: String; var step: WorkoutStep?; var restUntil: Double?; var image: String? }
+    var id: String
+    var startedAt: Double
+}
+
+@MainActor enum WorkoutStore {
+    static var session: WorkoutSession? {
+        get { ReminderStore.decode("workout", as: WorkoutSession.self) }
+        set { if let newValue { ReminderStore.encode(newValue, key: "workout") } else { UserDefaults.standard.removeObject(forKey: "notehub.workout") } }
+    }
+    /// The workout whose activity was started; if it vanishes, the user swiped it away and it stays away.
+    private static var shownId: String? {
+        get { UserDefaults.standard.string(forKey: "notehub.workoutShown") }
+        set { UserDefaults.standard.set(newValue, forKey: "notehub.workoutShown") }
+    }
+    private static func target(_ id: String) -> String { "workout:\(id)" }
+
+    static func sync(_ next: WorkoutSession?, allowCreation: Bool) async {
+        guard var workout = next else {
+            session = nil; shownId = nil
+            for activity in Activity<WorkoutAttributes>.activities { await activity.end(nil, dismissalPolicy: .immediate) }
+            return
+        }
+        // Ticks the app has not collected yet win over what it just sent.
+        let ticked = Set(ReminderStore.actions.filter { $0.targetId == target(workout.id) }.compactMap(\.itemId))
+        workout.sets.removeAll { ticked.contains($0.id) }
+        session = workout
+        await refresh(allowCreation: allowCreation)
+    }
+
+    static func complete(workoutId: String, setId: String) async {
+        guard var workout = session, workout.id == workoutId, let index = workout.sets.firstIndex(where: { $0.id == setId }) else { return }
+        let step = workout.sets.remove(at: index), now = Date().timeIntervalSince1970
+        workout.restUntil = step.rest > 0 ? now + step.rest : nil
+        session = workout
+        ReminderStore.actions.append(ReminderAction(targetId: target(workoutId), kind: "check", itemId: setId, done: true, at: now))
+        NotificationCenter.default.post(name: ReminderStore.actionsChanged, object: nil)
+        await refresh(allowCreation: false)
+    }
+
+    private static func content(_ workout: WorkoutSession) -> ActivityContent<WorkoutAttributes.ContentState> {
+        let step = workout.sets.first
+        let rest = workout.restUntil.flatMap { $0 > Date().timeIntervalSince1970 ? $0 : nil }
+        // It goes stale when the rest ends, which redraws it without the countdown.
+        return ActivityContent(state: .init(title: workout.title, step: step, restUntil: rest, image: step.flatMap { workout.images[$0.exerciseId] }),
+                               staleDate: rest.map { Date(timeIntervalSince1970: $0) }, relevanceScore: 75)
+    }
+
+    private static func refresh(allowCreation: Bool) async {
+        guard let workout = session else { return }
+        let all = Activity<WorkoutAttributes>.activities.filter { $0.activityState != .dismissed && $0.activityState != .ended }
+        for activity in all where activity.attributes.id != workout.id { await activity.end(nil, dismissalPolicy: .immediate) }
+        if let current = all.first(where: { $0.attributes.id == workout.id }) { await current.update(content(workout)); return }
+        guard allowCreation, shownId != workout.id, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        do {
+            _ = try Activity.request(attributes: WorkoutAttributes(id: workout.id, startedAt: workout.startedAt), content: content(workout), pushType: nil)
+            shownId = workout.id
+        } catch { NSLog("NoteHub: could not start workout activity: %@", error.localizedDescription) }
+    }
+}
+
+struct CompleteSetIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Completar serie"
+    static var isDiscoverable: Bool = false
+    @Parameter(title: "Entrenamiento") var workoutId: String
+    @Parameter(title: "Serie") var setId: String
+    init() {}
+    init(workoutId: String, setId: String) { self.workoutId = workoutId; self.setId = setId }
+    func perform() async throws -> some IntentResult { await WorkoutStore.complete(workoutId: workoutId, setId: setId); return .result() }
 }

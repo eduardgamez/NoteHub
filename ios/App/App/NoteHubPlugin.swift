@@ -8,7 +8,7 @@ import Security
 public class NoteHubPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "NoteHubPlugin"
     public let jsName = "NoteHubNative"
-    public let pluginMethods: [CAPPluginMethod] = ["permission", "openSettings", "sync", "refreshActivity", "pendingActions", "acknowledge", "pendingNavigation", "acknowledgeNavigation", "authGet", "authSet", "authRemove", "keyboardLock"].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
+    public let pluginMethods: [CAPPluginMethod] = ["permission", "openSettings", "sync", "refreshActivity", "syncWorkout", "pendingActions", "acknowledge", "pendingNavigation", "acknowledgeNavigation", "authGet", "authSet", "authRemove", "keyboardLock"].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
 
     private func authQuery(_ call: CAPPluginCall) -> [String: Any]? {
         guard let key = call.getString("key"), key.hasPrefix("sb-"), key.contains("-auth-token") else {
@@ -149,6 +149,19 @@ public class NoteHubPlugin: CAPPlugin, CAPBridgedPlugin {
         await ReminderStore.syncActivities(allowCreation: UIApplication.shared.applicationState == .active)
         call.resolve()
     } }
+    @objc func syncWorkout(_ call: CAPPluginCall) {
+        var workout: WorkoutSession?
+        if let raw = call.getObject("workout") {
+            guard let data = try? JSONSerialization.data(withJSONObject: raw), let value = try? JSONDecoder().decode(WorkoutSession.self, from: data) else {
+                call.reject("Datos del entrenamiento inválidos"); return
+            }
+            workout = value
+        }
+        Task { @MainActor in
+            await WorkoutStore.sync(workout, allowCreation: UIApplication.shared.applicationState != .background)
+            call.resolve()
+        }
+    }
     @objc func pendingActions(_ call: CAPPluginCall) { Task { @MainActor in
         let data = try? JSONEncoder().encode(ReminderStore.actions)
         call.resolve(["actions": (data.flatMap { try? JSONSerialization.jsonObject(with: $0) }) ?? []])
