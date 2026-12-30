@@ -275,6 +275,12 @@ h1, h2, h3 { text-wrap: balance; }
 .month-day > span { height: 5px; display: flex; gap: 3px; }
 .month-day > span i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 .month-day > span .amber, .month-day > span .reminder { background: #dd8a3f; }.month-day > span .purple { background: #8576d6; }.month-day > span .blue { background: #5b8fd0; }
+.agenda-hours { position: relative; margin-top: 12px; }
+.agenda-hours > div:not(.agenda-now) { height: 46px; display: flex; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.agenda-hours > div:not(.agenda-now)::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.agenda-hours > div > span { width: 46px; margin-top: -8px; }
+.agenda-hours .covered { visibility: hidden; }
+.agenda-hours .agenda-now { position: absolute; left: 0; right: 0; }.agenda-hours .agenda-now span { width: auto; margin: 0; }
 .month-agenda h2 { margin: 18px 0 2px; }
 
 /* ---- Event and reminder windows ---- */
