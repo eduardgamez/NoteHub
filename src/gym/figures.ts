@@ -1,24 +1,17 @@
-import { t } from '../i18n';
-import { exerciseCatalog, exerciseId, starterExercises } from './catalog';
+import { exerciseCatalog, libraryId, starterExercises } from './catalog';
 import type { Exercise } from '../types';
 
 // Files in public/exercises, named after the library id without its "x-". Credits are in that folder.
 const available = new Set(exerciseCatalog.map((exercise) => exercise.id));
 
-// Where the collection has no exact match, the detail says what differs.
-const notes: Record<string, string> = {
-  'x-jalon-al-pecho': t('En el dibujo el agarre es estrecho y supino. Con agarre ancho, el recorrido es el mismo.'),
-  'x-remo-con-mancuerna': t('En el dibujo se hace con las dos manos a la vez.'),
-  'x-press-arnold': t('El dibujo no muestra el giro: empieza con las palmas hacia ti y gíralas al subir.'),
-  'x-deltoide-posterior-en-maquina': t('En el dibujo se hace en poleas.'),
-  'x-hip-thrust': t('En el dibujo se hace con mancuerna.'),
-  'x-paseo-del-granjero': t('En el dibujo se abraza un disco. Lleva una mancuerna en cada mano, con los brazos estirados.'),
-};
+const anatomy = { name: 'open-exercises-3d · Z-Anatomy · BodyParts3D · CC BY-SA 4.0', url: 'https://github.com/yupipi93/open-exercises-3d' };
+const free = { name: 'free-exercise-3d · CC0', url: 'https://github.com/webmatehq/free-exercise-3d' };
+const fromFree = new Set(['jalon-al-pecho', 'remo-con-mancuerna', 'press-arnold', 'deltoide-posterior-en-maquina', 'hip-thrust', 'paseo-del-granjero', 'extension-sobre-la-cabeza-en-polea', 'elevacion-de-piernas-en-paralelas', 'curl-zottman', 'gemelos-en-smith', 'remo-en-polea-amplio', 'extension-de-muneca-con-barra', 'extension-de-muneca-con-mancuernas']);
 
 /** Animation of a library exercise, or of one of your own that has the same name. */
 export function exerciseFigure(exercise: Pick<Exercise, 'id' | 'name'>) {
-  const id = [exercise.id, starterExercises[exercise.id], exerciseId(exercise.name)].find((item) => item && available.has(item));
+  const id = [exercise.id, starterExercises[exercise.id], libraryId(exercise.name)].find((item) => item && available.has(item));
   if (!id) return null;
-  const base = `${import.meta.env.BASE_URL}exercises/${id.slice(2)}`;
-  return { animation: `${base}.webp`, small: `${base}-small.webp`, still: `${base}-still.webp`, note: notes[id] };
+  const file = id.slice(2), base = `${import.meta.env.BASE_URL}exercises/${file}`;
+  return { animation: `${base}.webp`, small: `${base}-small.webp`, still: `${base}-still.webp`, credit: fromFree.has(file) ? free : anatomy };
 }

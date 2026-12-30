@@ -137,4 +137,4 @@ tests/            browser tests
 
 ## License
 
-The code is under the [MIT license](LICENSE). The exercise animations come from [open-exercises-3d](https://github.com/yupipi93/open-exercises-3d) and are under CC BY-SA 4.0; see their [credits](public/exercises/CREDITS.md).
+The code is under the [MIT license](LICENSE). The exercise animations keep their own licences: most come from [open-exercises-3d](https://github.com/yupipi93/open-exercises-3d) (CC BY-SA 4.0) and the rest from [free-exercise-3d](https://github.com/webmatehq/free-exercise-3d) (CC0); see their [credits](public/exercises/CREDITS.md).

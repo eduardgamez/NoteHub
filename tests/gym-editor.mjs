@@ -99,5 +99,51 @@ try {
  assert.ok((await store()).exercises.some((exercise) => exercise.name === 'Remo raro'));
  await page.getByRole('button', { name: 'Entrenar', exact: true }).click();
  await page.screenshot({ path: join(shots, 'gym-mobile.png') });
- console.log('Gym passed: library routine, logging, set types, rest timer, draft survival, save, history, records, exercise detail and mobile width.');
+ // Body weight: given once on the exercise, counted in the total and carried to the next workout.
+ await page.getByRole('button', { name: 'Entrenamiento vacío' }).click();
+ const add = async (query, name) => { await page.getByRole('button', { name: 'Añadir ejercicio' }).click(); await picker.getByLabel('Buscar ejercicios').fill(query); await picker.getByRole('button', { name }).click(); await picker.getByRole('button', { name: 'Añadir 1', exact: true }).click(); };
+ await add('dominada para biceps', /^Dominadas supinas/);
+ await add('flexiones', /^Flexiones/);
+ await page.getByLabel('Peso corporal').first().fill('75');
+ assert.equal(await page.getByLabel('Peso corporal').nth(1).inputValue(), '75');
+ await page.getByRole('checkbox', { name: 'Completar serie 1', exact: true }).first().click();
+ assert.match(await page.locator('.gym-session-bar').innerText(), /600 kg/);
+ await page.screenshot({ path: join(shots, 'gym-bodyweight-mobile.png') });
+ assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+ await page.getByRole('button', { name: 'Terminar', exact: true }).click();
+ assert.equal((await store()).workouts.at(-1).bodyweight, 75);
+
+ // A finished workout can be corrected: title, date, duration, sets and exercises. Records follow.
+ const before = (await store()).workouts;
+ const first = before.find((workout) => workout.exercises[0].sets[0].weight === 32);
+ const entry = page.locator(`[id="workout-${first.id}"]`);
+ await entry.locator('.gym-entry-head').click();
+ await entry.getByRole('button', { name: 'Editar', exact: true }).click();
+ await page.getByLabel('Nombre del entrenamiento').fill('Corregido');
+ await page.getByLabel('Fecha y hora').fill('2026-01-05T18:30');
+ await page.getByLabel('Duración (min)').fill('55');
+ await page.getByLabel('Peso serie 1', { exact: true }).fill('40');
+ await page.getByRole('button', { name: 'Añadir serie' }).click();
+ await page.getByLabel('Repeticiones serie 2', { exact: true }).fill('6');
+ await add('dominadas', /^Dominadas Espalda/);
+ await page.getByRole('button', { name: 'Eliminar serie 3' }).click();
+ await page.screenshot({ path: join(shots, 'gym-edit-mobile.png') });
+ assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+ await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+ const after = (await store()).workouts, fixed = after.find((workout) => workout.id === first.id);
+ assert.equal(after.length, before.length);
+ assert.equal(fixed.title, 'Corregido');
+ assert.equal(fixed.startedAt, '2026-01-05T17:30:00.000Z');
+ assert.equal(fixed.endedAt, '2026-01-05T18:25:00.000Z');
+ assert.deepEqual(fixed.exercises.map((log) => log.sets.map((set) => [set.weight, set.reps, set.completed])), [[[40, 10, true], [40, 6, true]], [[0, 8, true], [0, 8, true]]]);
+ assert.deepEqual(after.filter((workout) => workout.id !== first.id), before.filter((workout) => workout.id !== first.id));
+ assert.equal(await page.locator('.gym-pr').count(), 0);
+ assert.match(await page.getByRole('region', { name: 'Récords personales' }).innerText(), /40 kg × 10/);
+ await page.screenshot({ path: join(shots, 'gym-corrected-mobile.png') });
+
+ // Opening one and saving it untouched changes nothing.
+ await entry.getByRole('button', { name: 'Editar', exact: true }).click();
+ await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+ assert.deepEqual((await store()).workouts, after);
+ console.log('Gym passed: body weight, corrected workouts, library routine, logging, set types, rest timer, draft survival, save, history, records, exercise detail and mobile width.');
 } finally { await browser?.close(); server.kill('SIGTERM'); }

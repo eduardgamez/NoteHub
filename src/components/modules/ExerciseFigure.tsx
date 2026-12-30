@@ -18,7 +18,6 @@ export function ExerciseDemo({ exercise }: { exercise: Exercise }) {
   if (!figure) return null;
   return <figure className="gym-demo">
     <picture><source media={REDUCED} srcSet={figure.still} /><img src={figure.animation} alt={t`Movimiento de ${exercise.name}, con los músculos que trabajan en naranja`} /></picture>
-    {figure.note && <figcaption>{figure.note}</figcaption>}
-    <a href="https://github.com/yupipi93/open-exercises-3d" target="_blank" rel="noreferrer">open-exercises-3d · Z-Anatomy · BodyParts3D · CC BY-SA 4.0</a>
+    <a href={figure.credit.url} target="_blank" rel="noreferrer">{figure.credit.name}</a>
   </figure>;
 }

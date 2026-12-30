@@ -1,11 +1,12 @@
 import { t } from '../i18n';
+import { lastBodyweight, setVolume } from './bodyweight';
 import type { Exercise, Routine, Workout, WorkoutExerciseLog, WorkoutSet } from '../types';
 
 export const DEFAULT_REST = 90;
 const newestFirst = (workouts: Workout[]) => [...workouts].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 
 export function completedSets(workout: Workout) { return workout.exercises.flatMap((log) => log.sets).filter((set) => set.completed); }
-export function workoutVolume(workout: Workout) { return completedSets(workout).reduce((sum, set) => sum + set.weight * set.reps, 0); }
+export function workoutVolume(workout: Workout) { return workout.exercises.reduce((total, log) => total + log.sets.reduce((sum, set) => set.completed ? sum + setVolume(log.exerciseId, set, workout.bodyweight) : sum, 0), 0); }
 export function workoutMinutes(workout: Workout, now = Date.now()) {
   return Math.max(0, Math.round(((workout.endedAt ? new Date(workout.endedAt).getTime() : now) - new Date(workout.startedAt).getTime()) / 60000));
 }
@@ -22,7 +23,8 @@ export function exerciseLog(exerciseId: string, sets: number, repRange: string, 
   return { exerciseId, ...(restSeconds != null ? { restSeconds } : {}), sets: Array.from({ length: Math.min(20, Math.max(1, sets)) }, (_, index) => ({ id: crypto.randomUUID(), weight: last[index]?.weight ?? last.at(-1)?.weight ?? 0, reps: last[index]?.reps ?? (Number.parseInt(repRange) || 8), rir: last[index]?.rir ?? 2, completed: false, ...(last[index]?.type ? { type: last[index].type } : {}) })) };
 }
 export function newWorkout(routine: Routine | undefined, workouts: Workout[]): Workout {
-  return { id: crypto.randomUUID(), title: routine?.name ?? t('Entrenamiento libre'), routineId: routine?.id, startedAt: new Date().toISOString(), exercises: routine?.exercises.map((item) => exerciseLog(item.exerciseId, item.targetSets, item.repRange, workouts, item.restSeconds)) ?? [] };
+  const bodyweight = lastBodyweight(workouts);
+  return { id: crypto.randomUUID(), title: routine?.name ?? t('Entrenamiento libre'), routineId: routine?.id, startedAt: new Date().toISOString(), ...(bodyweight ? { bodyweight } : {}), exercises: routine?.exercises.map((item) => exerciseLog(item.exerciseId, item.targetSets, item.repRange, workouts, item.restSeconds)) ?? [] };
 }
 export function personalRecords(exercises: Exercise[], workouts: Workout[]) {
   const best = bestWeights(workouts);
@@ -68,7 +70,7 @@ export function recordCounts(workouts: Workout[]) {
 export function exerciseHistory(exerciseId: string, workouts: Workout[]) {
   return newestFirst(workouts).flatMap((workout) => {
     const sets = workout.exercises.filter((log) => log.exerciseId === exerciseId).flatMap((log) => log.sets).filter((set) => set.completed);
-    return sets.length ? [{ workout, sets, weight: Math.max(...sets.map((set) => set.weight)), oneRepMax: Math.max(...sets.map(oneRepMax)), volume: sets.reduce((sum, set) => sum + set.weight * set.reps, 0) }] : [];
+    return sets.length ? [{ workout, sets, weight: Math.max(...sets.map((set) => set.weight)), oneRepMax: Math.max(...sets.map(oneRepMax)), volume: sets.reduce((sum, set) => sum + setVolume(exerciseId, set, workout.bodyweight), 0) }] : [];
   });
 }
 
@@ -83,9 +85,12 @@ export function weeklyTotals(workouts: Workout[], weeks = 8, now = Date.now()) {
   });
 }
 
+/** Without the mark that a value was typed, which only matters during the session. */
+export function savedSet(set: WorkoutSet): WorkoutSet { const saved = { ...set }; delete saved.edited; return saved; }
+
 /** What is saved: only completed sets, and only exercises that keep at least one. */
 export function finishedWorkout(workout: Workout, endedAt = new Date().toISOString()): Workout {
-  return { ...workout, endedAt, exercises: workout.exercises.map((log) => ({ ...log, sets: log.sets.filter((set) => set.completed).map(({ edited: _edited, ...set }) => set) })).filter((log) => log.sets.length) };
+  return { ...workout, endedAt, exercises: workout.exercises.map((log) => ({ ...log, sets: log.sets.filter((set) => set.completed).map(savedSet) })).filter((log) => log.sets.length) };
 }
 
 export function routineFromWorkout(workout: Workout, id: string = crypto.randomUUID(), name = workout.title): Routine {
