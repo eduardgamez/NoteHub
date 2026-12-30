@@ -8,12 +8,12 @@ const newestFirst = (workouts: Workout[]) => [...workouts].sort((a, b) => b.star
 
 export function completedSets(workout: Workout) { return workout.exercises.flatMap((log) => log.sets).filter((set) => set.completed); }
 
-/** Marks a set as done at a moment, or as not done. */
+/** Marks a set as done at a moment, or as not done. The old time stays, unread, in case the tick was removed by mistake. */
 export function tickSet(set: WorkoutSet, completed: boolean, at = Date.now()): WorkoutSet {
-  const next = { ...set, completed };
-  if (completed) next.completedAt = new Date(at).toISOString(); else delete next.completedAt;
-  return next;
+  return { ...set, completed, ...(completed ? { completedAt: new Date(at).toISOString() } : {}) };
 }
+/** Sets of an exercise are done in order, so one can be ticked only after all those above it. Unticking is always possible. */
+export function canTick(sets: WorkoutSet[], index: number) { return sets.slice(0, index).every((set) => set.completed); }
 const doneTimes = (workout: Workout) => completedSets(workout).flatMap((set) => set.completedAt ? [{ id: set.id, at: new Date(set.completedAt).getTime() }] : []).sort((a, b) => a.at - b.at);
 /** When the latest set was ticked, in any exercise. */
 export function lastSetAt(workout: Workout) { return doneTimes(workout).at(-1)?.at; }
