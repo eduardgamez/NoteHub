@@ -1,3 +1,6 @@
+import { useGymDraft } from '../gym/draft';
+import { completedSets, finishedWorkout } from '../gym/workout';
+import { isGymKind, type GymPayload } from '../ai/gymAccess';
 import { isDemoRoutine, isDemoWorkout } from '../gym/demoData';
 import { richBlockContent } from '../ai/blockContent';
 import { updatedEvent, updatedTask } from '../ai/calendarUpdate';
@@ -215,6 +218,31 @@ function withCheckpoint(state: WorkspaceStore, noteId: string) {
     history: { ...state.history, [noteId]: [...(state.history[noteId] ?? []).slice(-49), structuredClone(state.notes[noteId])] },
     future: { ...state.future, [noteId]: [] },
   };
+}
+
+/** Saves the exact records shown in an approved gym proposal. False when the target has changed since, so it stays pending. */
+function applyGymProposal(store: WorkspaceStore, proposal: PendingProposal): boolean {
+  const { expected, routine, workout, exercises, targetId } = proposal.payload as GymPayload;
+  const draft = useGymDraft.getState();
+  if (proposal.kind === 'gym.session.finish' || proposal.kind === 'gym.session.delete') {
+    const active = draft.workout;
+    if (!active || active.id !== targetId || proposal.kind === 'gym.session.finish' && !completedSets(active).length) return false;
+    if (proposal.kind === 'gym.session.finish') store.addWorkout(finishedWorkout(active));
+    draft.setWorkout(null); draft.rest(0);
+    return true;
+  }
+  const session = proposal.kind === 'gym.session.save';
+  const current = session ? draft.workout : [...store.routines, ...store.workouts].find((item) => item.id === targetId);
+  const deletion = proposal.kind.endsWith('.delete');
+  if (current ? !expected || !deletionSnapshotMatches(expected, current) : targetId !== undefined && !deletion || session && expected !== 'null') return false;
+  // Library exercises join the synced workspace once they are part of something saved.
+  exercises?.forEach((exercise) => { if (!store.exercises.some((item) => item.id === exercise.id)) store.addExercise(exercise); });
+  if (session && workout) draft.setWorkout(workout);
+  else if (proposal.kind === 'gym.routine.save' && routine) store.upsertRoutine(routine);
+  else if (proposal.kind === 'gym.workout.save' && workout) { if (current) store.updateWorkout(workout); else store.addWorkout(workout); }
+  else if (proposal.kind === 'gym.routine.delete' && current) store.removeRoutine(current.id);
+  else if (proposal.kind === 'gym.workout.delete' && current) store.removeWorkout(current.id);
+  return true;
 }
 
 export const useWorkspace = create<WorkspaceStore>((set, get) => ({
@@ -587,6 +615,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     const proposal = get().pendingProposals.find((item) => item.id === id);
     if (!proposal || proposal.status !== 'pending') return;
     if (resolution === 'approved') {
+      if (isGymKind(proposal.kind) && !applyGymProposal(get(), proposal)) return;
       if (proposal.kind === 'context.update') {
         const { projectId, fieldId, label, value } = proposal.payload;
         if (typeof projectId === 'string' && typeof label === 'string' && typeof value === 'string') get().setContextItem(projectId, { id: typeof fieldId === 'string' ? fieldId : crypto.randomUUID(), label, value });
