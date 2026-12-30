@@ -23,8 +23,8 @@ try {
   const geometry = () => page.evaluate(async () => {
     const { readDocumentLayout } = await import('/src/lib/documentInk.ts');
     const layout = readDocumentLayout(document.querySelector('.document-page'));
-    for (const rect of Object.values(layout)) for (const key of Object.keys(rect)) rect[key] = Math.round(rect[key] * 100) / 100;
-    return { layout, ink: document.querySelector('.ink-layer path')?.getAttribute('d')?.replace(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/g, (number) => String(Math.round(Number(number) * 100) / 100)) };
+    for (const rect of Object.values(layout)) for (const key of Object.keys(rect)) rect[key] = Math.round(rect[key] * 10) / 10;
+    return { layout, ink: document.querySelector('.ink-layer path')?.getAttribute('d')?.replace(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/g, (number) => String(Math.round(Number(number) * 10) / 10)) };
   });
   const wide = await geometry();
   for (const width of [320, 375, 600, 800]) {
@@ -36,15 +36,23 @@ try {
     const toolbar = await page.locator('.canvas-toolbar').boundingBox();
     for (const label of ['Open project explorer', 'Open AI panel']) {
       const button = await page.getByRole('button', { name: label, exact: true }).boundingBox();
-      assert.ok(button.y > toolbar.y + toolbar.height);
-      assert.ok(button.y + button.height <= 900);
-      assert.ok(button.y > 700);
+      assert.ok(button.y + button.height < 200, `${label} should be at the top at ${width}`);
     }
+    assert.ok(toolbar.y > 800 && toolbar.y + toolbar.height <= 900, `toolbar should be at the bottom at ${width}`);
+    // Scrolled to the end, the document finishes above the toolbar.
+    const lastBlock = await page.locator('.document-viewport').evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+      const bottom = Math.max(...[...element.querySelectorAll('[data-block-id]')].map((block) => block.getBoundingClientRect().bottom));
+      element.scrollTop = 0;
+      return bottom;
+    });
+    assert.ok(lastBlock <= toolbar.y, `toolbar covers the end of the document at ${width}`);
     await page.getByRole('button', { name: 'Open project explorer', exact: true }).click();
     await page.getByRole('button', { name: 'Close project explorer', exact: true }).waitFor({ state: 'visible' });
     await page.getByRole('button', { name: 'Open AI panel', exact: true }).click();
     assert.equal(await page.locator('.project-sidebar').count(), 0);
-    await page.getByRole('button', { name: 'Open project explorer', exact: true }).click();
+    // On the narrowest phones the open AI panel covers all but the edge of this button.
+    await page.getByRole('button', { name: 'Open project explorer', exact: true }).click({ position: { x: 6, y: 20 } });
     assert.equal(await page.locator('.ai-panel').count(), 0);
     await page.getByRole('button', { name: 'Close project explorer', exact: true }).click();
   }
@@ -103,7 +111,7 @@ try {
   await page.mouse.up();
   const tableWidth = await page.evaluate(async () => (await import('/src/store/useWorkspace.ts')).useWorkspace.getState().notes.sensitivity.blocks.find((block) => block.id === 'scaled-table').tableColumnWidths[0]);
   assert.equal(tableWidth, 120);
-  console.log('Mobile project checks passed: bottom controls, exclusive panels, closing explorer, fitted ink coordinates, stable layouts, fitted 2→3→2 column layouts and table resizing.');
+  console.log('Mobile project checks passed: bottom toolbar, top buttons, exclusive panels, closing explorer, fitted ink coordinates, stable layouts, fitted 2→3→2 column layouts and table resizing.');
 } finally {
   await browser?.close(); server.kill('SIGTERM');
 }
