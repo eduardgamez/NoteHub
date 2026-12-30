@@ -27,19 +27,25 @@ try {
     for (let step = 1; step <= 10; step++) { await send('touchMove', a.x + (b.x - a.x) * step / 10, a.y); await page.waitForTimeout(16); }
     await page.waitForTimeout(200);
     const held = { gap: await gap(set, to), chosen: await chosen(set), lit: await page.locator(`${set} button[data-on]`).innerText() };
-    await send(end); await page.waitForTimeout(350);
+    await send(end); await page.waitForTimeout(500);
     return held;
   };
 
   // A tap glides: some frames show the highlight between both options.
   assert.ok(await gap('.segmented', 'Día') < 1);
-  const between = await page.evaluate(async () => {
-    const thumb = document.querySelector('.segmented > .sliding-thumb'), left = () => thumb.getBoundingClientRect().left, start = left(), seen = [];
-    [...document.querySelectorAll('.segmented button')].at(-1).click();
-    for (let frame = 0; frame < 30; frame++) { await new Promise(requestAnimationFrame); seen.push(left()); }
-    const last = seen.at(-1); return seen.filter((x) => x > start + 2 && x < last - 2).length;
-  });
-  assert.ok(between >= 2, `glide frames: ${between}`);
+  // On a slow phone too: opening the week or the month must not eat the movement.
+  await touch.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  for (const [set, index] of [['.segmented', 1], ['.segmented', 0], ['.segmented', 2], ['.app-tabs', 2], ['.app-tabs', 0], ['.segmented', 2]]) {
+    const between = await page.evaluate(async ([set, index]) => {
+      const thumb = document.querySelector(`${set} > .sliding-thumb`), left = () => thumb.getBoundingClientRect().left, start = left(), seen = [], from = performance.now();
+      document.querySelectorAll(`${set} button`)[index].click();
+      while (performance.now() - from < 1100) { await new Promise(requestAnimationFrame); seen.push([performance.now(), left()]); }
+      const last = seen.at(-1)[1], moving = seen.filter(([, x]) => Math.abs(x - start) > 2 && Math.abs(x - last) > 2);
+      return { frames: moving.length, time: moving.length ? moving.at(-1)[0] - moving[0][0] : 0 };
+    }, [set, index]);
+    assert.ok(between.frames >= 4 && between.time > 120, `${set} ${index}: ${JSON.stringify(between)}`);
+  }
+  await touch.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   assert.equal(await chosen('.segmented'), 'Mes');
 
   // A drag moves the highlight with the finger and chooses on release.
@@ -55,7 +61,7 @@ try {
   assert.equal(await chosen('.app-tabs'), 'Gimnasio'); await page.locator('.gym-app').waitFor();
   const gym = await page.locator('.gym-nav button').allInnerTexts();
   await drag('.gym-nav', gym[0], gym.at(-1)); assert.equal(await chosen('.gym-nav'), gym.at(-1));
-  await option('.app-tabs', 'Calendario').tap(); await page.waitForTimeout(350);
+  await option('.app-tabs', 'Calendario').tap(); await page.waitForTimeout(500);
   assert.equal(await chosen('.app-tabs'), 'Calendario'); assert.ok(await gap('.app-tabs', 'Calendario') < 1);
 
   // The three tabs share one header: logo, title and + stay in place.
@@ -73,7 +79,7 @@ try {
   assert.equal(await chosen('.app-tabs'), 'Gimnasio');
   await page.getByRole('button', { name: 'Volver', exact: true }).click(); await page.locator('.gym-app').waitFor();
   // The logo returns to today.
-  await page.getByRole('button', { name: 'Ir a hoy', exact: true }).click(); await page.waitForTimeout(350);
+  await page.getByRole('button', { name: 'Ir a hoy', exact: true }).click(); await page.waitForTimeout(500);
   assert.equal(await chosen('.app-tabs'), 'Calendario'); assert.equal(await chosen('.segmented'), 'Día');
 
   // The days of the week, too.
@@ -82,7 +88,7 @@ try {
   await days.first().tap(); await page.waitForTimeout(300);
   await send('touchStart', from.x, from.y);
   for (let step = 1; step <= 10; step++) await send('touchMove', from.x + (to.x - from.x) * step / 10, from.y);
-  await send('touchEnd'); await page.waitForTimeout(350);
+  await send('touchEnd'); await page.waitForTimeout(500);
   assert.ok(await days.last().evaluate((day) => day.classList.contains('active')));
 
   // The language saves and reloads; the appearance changes at once.
