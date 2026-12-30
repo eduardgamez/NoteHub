@@ -13,6 +13,9 @@ export function useTouch() {
   return useSyncExternalStore((change) => { const query = touch(); query?.addEventListener?.('change', change); return () => query?.removeEventListener?.('change', change); }, isTouchDevice);
 }
 
+/** A phone by the size of its screen, whichever way it is held. A narrow window on a tablet or a computer does not count. */
+export const isPhone = () => isTouchDevice() && Math.min(window.screen.width, window.screen.height) < 600;
+
 /** Phones and narrow windows: bottom tabs instead of the side rail. */
 export function useNarrow() {
   return useSyncExternalStore((change) => { const query = media(); query?.addEventListener?.('change', change); return () => query?.removeEventListener?.('change', change); }, () => media()?.matches ?? false);
