@@ -65,7 +65,7 @@ export const syncEngine = {
     channel?.postMessage(operation);
     void cloudSync.publish(operation);
   },
-  subscribe(listener: (operation: SyncOperation, rememberOnly?: boolean, force?: boolean) => void, getSnapshot?: () => WorkspaceStateData, onHistoryApplied?: (cursor?: SyncCursor) => void) {
+  subscribe(listener: (operation: SyncOperation, rememberOnly?: boolean, force?: boolean) => void, getSnapshot?: () => WorkspaceStateData, onHistoryApplied?: (cursor?: SyncCursor) => void, onChecked?: () => void) {
     listeners.add(listener);
     snapshotSource = getSnapshot;
     if (!remoteStarted) { remoteStarted = true; void cloudSync.start(deliver, getSnapshot,
@@ -85,7 +85,7 @@ export const syncEngine = {
           seen.add(operation.opId);
         }
         onHistoryApplied?.(cursor);
-      }).catch((error) => console.warn('Workspace sync will retry when reconnected.', error)); }
+      }, onChecked).catch((error) => console.warn('Workspace sync will retry when reconnected.', error)); }
     return () => { listeners.delete(listener); };
   },
 };

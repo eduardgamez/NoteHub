@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { CanvasBlock, InkStroke, Note, WorkspaceStateData } from '../types';
+import type { CalendarEvent, CanvasBlock, InkStroke, Note, Workout, WorkspaceStateData } from '../types';
 import type { SyncOperation } from './syncEngine';
 
 // Whole devices (store, storage and sync) against one invented server.
@@ -24,6 +24,8 @@ class Server {
 class Device {
   disk = new Map<string, unknown>();
   online = true;
+  /** False for an app built without the Supabase address and key. */
+  configured = true;
   live = true;
   failPayloads = false;
   failSnapshot = false;
@@ -43,6 +45,12 @@ class Device {
         if (!this.online) return offline;
         const rows = server.rows.filter((row) => !server.uncommitted.has(row.id) && filters.every((filter) => filter(row)))
           .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id).slice(from, to + 1);
+        if (columns.includes('payload->')) return { error: null, data: rows.map((row) => Object.fromEntries(columns.split(', ').map((column) => {
+          const [alias, path = alias] = column.split(/:(.*)/);
+          const value = path.split(/->>?/).reduce<unknown>((item, key) => (item as Record<string, unknown> | undefined)?.[key], row);
+          return [alias, structuredClone(value) ?? null];
+        }))) };
+        if (columns === 'id, payload') return this.failPayloads ? offline : { data: structuredClone(rows.map(({ id, payload }) => ({ id, payload }))), error: null };
         if (columns === 'payload') {
           if (this.failPayloads) return offline;
           this.payloads += rows.length;
@@ -68,7 +76,7 @@ class Device {
     };
     return {
       from: table,
-      auth: { getSession: async () => ({ data: { session: { user: { id: this.user } } } }), onAuthStateChange: () => ({}) },
+      auth: { getSession: async () => ({ data: { session: this.user ? { user: { id: this.user } } : null } }), onAuthStateChange: () => ({}) },
       channel: () => {
         const socket = { device: this as Device, receive: (() => {}) as (row: Row) => void };
         const channel = {
@@ -94,11 +102,11 @@ class Device {
     const { cloudSync } = await import('./cloudSync');
     const { syncEngine } = await import('./syncEngine');
     const { useWorkspace, workspaceDataFrom } = await import('../store/useWorkspace');
-    cloudSync._setClientForTests(this.client());
+    cloudSync._setClientForTests(this.configured ? this.client() : null);
     const store = useWorkspace;
     await store.getState().hydrate();
     // As in App: synchronization starts only once the workspace is open.
-    const start = () => syncEngine.subscribe(store.getState().applyRemote, () => workspaceDataFrom(store.getState()), (cursor) => store.getState().finishSyncRecovery(cursor));
+    const start = () => syncEngine.subscribe(store.getState().applyRemote, () => workspaceDataFrom(store.getState()), (cursor) => store.getState().finishSyncRecovery(cursor), () => store.getState().finishSyncCheck());
     if (store.getState().hydrated) start();
     else { const stop = store.subscribe((state) => { if (state.hydrated) { stop(); start(); } }); }
     await settle();
@@ -280,4 +288,108 @@ it('rebuilds a new device from the history when there is no cloud copy yet', asy
   expect(shape(other.state())).toEqual(shape(app.state()));
   await other.save();
   expect(shape((await phone.open()).state())).toEqual(shape(app.state()));
+});
+
+const workout = (id: string, title = id): Workout => ({ id, title, startedAt: '2026-12-30T18:00:00Z', endedAt: '2026-12-30T19:00:00Z', exercises: [] });
+const event = (id: string, title = id): CalendarEvent => ({ id, title, start: '2026-12-30T10:00:00Z', end: '2026-12-30T11:00:00Z', color: 'green' });
+const titles = (state: WorkspaceStateData) => ({ workouts: state.workouts.map((item) => item.title).sort(), events: state.calendarEvents.map((item) => item.title).sort() });
+
+it.each([[false], [true]])('sends what was created in an app built without the cloud settings (already reopened by the previous version: %s)', async (reopened) => {
+  const web = new Device(server), phone = new Device(server);
+  const start = await history(web, 3);
+  start.state().addEvent(event('meeting')); start.state().addEvent(event('dinner')); await start.save();
+  await (await phone.open()).save();
+  phone.configured = false;
+  const offline = await phone.open();
+  offline.state().addWorkout(workout('phone')); offline.state().addEvent(event('phone')); offline.state().updateEvent(event('meeting', 'meeting moved'));
+  offline.state().addNote(note('written')); offline.state().upsertBlock('written', block('w', 'only on the phone'));
+  offline.state().upsertBlock('n', block('extra', 'added offline')); offline.state().addStroke('n', stroke('offline-ink', 4));
+  await offline.save();
+  const online = await web.open();
+  online.state().addWorkout(workout('web')); online.state().updateEvent(event('dinner', 'dinner moved')); online.state().upsertBlock('n', block('b', 'web text')); await online.save(); await online.upload();
+  phone.configured = true;
+  if (reopened) {
+    // The previous version never asked for the comparison, and replaced the cloud copy with its own.
+    const before = await phone.open();
+    before.state().upsertBlock('written', block('w', 'edited after reopening')); await before.save(); await before.upload();
+    (phone.disk.get('notehub-workspace-v1') as WorkspaceStateData).syncCheck = 'unsent';
+    server.rows = server.rows.filter((row) => !['phone', 'written', 'extra', 'offline-ink'].some((id) => JSON.stringify(row.payload).includes(`"${id}"`)) || row.payload.kind === 'block.upsert' && row.payload.block.content === 'edited after reopening');
+  }
+  const app = await phone.open(); await app.save();
+  const rows = server.rows.length;
+  const other = await web.open(); await other.save();
+  const fresh = await new Device(server).open();
+  for (const { state } of [app, other, fresh]) {
+    expect(titles(state())).toEqual({ workouts: ['phone', 'web'], events: ['dinner moved', 'meeting moved', 'phone'] });
+    expect(state().notes.written.blocks.at(-1)?.content).toBe(reopened ? 'edited after reopening' : 'only on the phone');
+    expect(state().notes.n.blocks.filter((item) => !item.isTitle).map((item) => item.content).sort()).toEqual(['added offline', 'web text']);
+    expect(state().notes.n.strokes.map((item) => item.id).sort()).toEqual(['ink', 'offline-ink']);
+  }
+  await (await phone.open()).save(); await (await web.open()).save();
+  expect(server.rows.length).toBe(rows);
+});
+
+it('does not bring back what another device deleted, nor send an older version', async () => {
+  const web = new Device(server), phone = new Device(server);
+  const start = await history(web, 3);
+  start.state().addEvent(event('deleted')); start.state().addEvent(event('old')); await start.save();
+  await (await phone.open()).save();
+  const online = await web.open();
+  online.state().removeEvent('deleted'); online.state().updateEvent(event('old', 'new')); online.state().removeProject('p'); await online.save();
+  phone.configured = false; await (await phone.open()).save(); phone.configured = true;
+  const app = await phone.open(); await app.save();
+  for (const { state } of [app, await web.open()]) { expect(titles(state()).events).toEqual(['new']); expect(state().notes.n).toBeUndefined(); }
+});
+
+it.each([[true], [false]])('combines a device used without an account when it signs in (cloud settings: %s)', async (configured) => {
+  const web = new Device(server), phone = new Device(server);
+  const start = await history(web, 3);
+  start.state().addWorkout(workout('web')); start.state().setProfileField('notes', 'From the web'); await start.save(); await start.upload();
+  start.state().upsertBlock('n', block('after', 'after the cloud copy')); await settle();
+  phone.user = ''; phone.configured = configured;
+  const alone = await phone.open();
+  alone.state().addProject({ id: 'q', title: 'Q', emoji: '◇', context: [] }); alone.state().addNote({ ...note('mine'), projectId: 'q' });
+  alone.state().addWorkout(workout('phone')); alone.state().setProfileField('notes', 'From the phone'); await alone.save();
+  phone.user = 'edu'; phone.configured = true;
+  // Signing in, before the page reloads: nothing may be replaced yet.
+  await alone.reconnect(); await alone.upload();
+  expect(server.snapshots.get('edu')?.notes.n).toBeDefined(); expect(titles(server.snapshots.get('edu')!).workouts).toEqual(['web']);
+  const app = await phone.open(); await app.save(); await app.upload();
+  const other = await web.open(); await other.save();
+  for (const { state } of [app, other, await new Device(server).open()]) {
+    expect(titles(state()).workouts).toEqual(['phone', 'web']);
+    expect(Object.keys(state().notes)).toEqual(expect.arrayContaining(['n', 'mine']));
+    expect(state().projects.map((item) => item.id)).toEqual(expect.arrayContaining(['p', 'q']));
+    expect(state().notes.n.blocks.map((item) => item.content)).toEqual(expect.arrayContaining(['v2', 'after the cloud copy']));
+    expect(state().personalProfile.notes).toContain('From the web'); expect(state().personalProfile.notes).toContain('From the phone');
+  }
+});
+
+it('keeps this device’s data untouched while the account cannot be read, and combines it later', async () => {
+  const web = new Device(server), phone = new Device(server);
+  await history(web, 3);
+  phone.user = ''; const alone = await phone.open(); alone.state().addWorkout(workout('phone')); await alone.save();
+  const saved = structuredClone(phone.disk.get('notehub-workspace-v1'));
+  phone.user = 'edu'; phone.failSnapshot = true;
+  const app = await phone.open(); await app.upload();
+  expect(app.state().hydrated).toBe(false);
+  expect(phone.disk.get('notehub-workspace-v1')).toEqual(saved);
+  phone.failSnapshot = false; await vi.advanceTimersByTimeAsync(5100);
+  expect(titles(app.state()).workouts).toEqual(['phone']); expect(app.state().notes.n).toBeDefined();
+});
+
+it.each([['phone'], ['web']])('keeps both memories when they were changed apart (last change on the %s)', async (last) => {
+  const web = new Device(server), phone = new Device(server);
+  const start = await history(web, 3);
+  start.state().setProfileField('notes', 'Shared'); await start.save();
+  await (await phone.open()).save();
+  const onPhone = async () => { phone.configured = false; const app = await phone.open(); app.state().setProfileField('notes', 'Shared\nFrom the phone'); app.state().setProfileField('style', 'Short answers'); await app.save(); phone.configured = true; };
+  const onWeb = async () => { const app = await web.open(); app.state().setProfileField('notes', 'Shared\nFrom the web'); await app.save(); };
+  if (last === 'phone') { await onWeb(); await onPhone(); } else { await onPhone(); await onWeb(); }
+  const app = await phone.open(); await app.save();
+  const other = await web.open(); await other.save();
+  for (const { state } of [app, other]) {
+    expect(state().personalProfile.notes.split('\n').sort()).toEqual(['From the phone', 'From the web', 'Shared']);
+    expect(state().personalProfile.answers.style).toBe('Short answers');
+  }
 });

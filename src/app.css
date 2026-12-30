@@ -708,9 +708,15 @@ h1, h2, h3 { text-wrap: balance; }
 .provider-list i { width: 9px; height: 9px; border-radius: 50%; background: var(--line-strong); }.provider-list i.connected { background: var(--accent); }.provider-list svg { display: none; }
 .codex-sign-in { margin-top: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }.codex-sign-in p { margin: 0; }
 .provider-key-form { margin-top: 14px; }.provider-key-form > label { margin-bottom: 8px; display: block; font-weight: 550; }
-.provider-key-form > div, .sync-settings form { display: flex; flex-wrap: wrap; gap: 8px; }
-.provider-key-form small, .sync-settings form small { width: 100%; margin-top: 8px; display: block; }
-:is(.provider-key-form, .sync-settings, .context-add, .context-field, .settings-fields) :is(input, select) { flex: 1 1 200px; min-width: 0; height: 44px; padding: 0 14px; border: 0; border-radius: 14px; background: var(--hover); color: var(--text); font-size: 16px; }
+.provider-key-form > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.provider-key-form small { width: 100%; margin-top: 8px; display: block; }
+:is(.provider-key-form, .account-settings, .context-add, .context-field, .settings-fields) :is(input, select) { flex: 1 1 200px; min-width: 0; height: 44px; padding: 0 14px; border: 0; border-radius: 14px; background: var(--hover); color: var(--text); font-size: 16px; }
+.account-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; }
+.account-who { flex: 1 1 180px; min-width: 0; }.account-who strong { display: block; overflow: hidden; font-size: 16px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.account-who small { margin-top: 3px; display: flex; align-items: center; gap: 7px; }.account-who small::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); }.account-who small.synced::before { background: var(--accent); }
+.account-disclosure { min-height: 44px; margin-top: 8px; padding: 0; display: flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--text-soft); font-size: 15px; font-weight: 550; }.account-disclosure svg { color: var(--muted); transition: transform .14s var(--ease); }.account-disclosure[aria-expanded=true] svg { transform: rotate(180deg); }
+.account-settings form { max-width: 420px; margin-top: 6px; display: flex; flex-direction: column; gap: 10px; }.account-settings form input { flex: none; width: 100%; }.account-settings form > button { align-self: flex-start; }.account-settings form > div { display: flex; flex-wrap: wrap; gap: 8px; }.account-settings > p { margin-top: 12px; }
+.password-field { position: relative; display: block; }.password-field input:not([hidden]) { padding-right: 50px; }.password-field button { position: absolute; top: 0; right: 0; width: 46px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 14px; background: transparent; color: var(--muted); }
 .settings-fields { display: flex; flex-direction: column; gap: 8px; }.settings-fields label { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 14px; font-size: 16px; }.settings-fields select { flex: none; }
 .permission-grid label { min-height: 50px; display: flex; align-items: center; justify-content: space-between; gap: 14px; font-size: 16px; }
 .permission-grid button { flex: none; width: 52px; height: 32px; padding: 3px; border: 0; border-radius: 16px; background: var(--line-strong); transition: background .18s; }.permission-grid button.enabled { background: var(--accent); }

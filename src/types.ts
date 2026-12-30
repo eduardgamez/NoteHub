@@ -171,6 +171,8 @@ export interface WorkspaceStateData {
   /** Every operation of this account up to `at` (server time) is already reflected in this data and its receipts. */
   syncCursor?: SyncCursor;
   syncUserId?: string;
+  /** Whether everything here is known to have been sent: `unsent` after opening without cloud settings, `merged` after joining an account. Absent before this was checked. */
+  syncCheck?: 'done' | 'unsent' | 'merged';
   version: number;
   projects: Project[];
   folders: Folder[];
