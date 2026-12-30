@@ -19,7 +19,7 @@ export interface ProviderProposal {
   after: string;
   payload: Record<string, unknown>;
 }
-export interface AIResponse { text: string; progress?: string; proposals?: ProviderProposal[]; profileUpdates?: ProfileUpdate[]; readFiles?: string[]; readBlocks?: string[]; readInk?: string[]; readWorkspace?: Array<'calendar' | 'calendar-past' | 'tasks' | 'tasks-past' | 'gym' | 'context' | 'profile'>; readAttachments?: string[]; searchNotes?: string[]; searchWeb?: boolean; reviewMemory?: boolean; memoryChanges?: MemoryChange[]; model?: string; sources?: Array<{ title: string; url: string }> }
+export interface AIResponse { text: string; progress?: string; proposals?: ProviderProposal[]; profileUpdates?: ProfileUpdate[]; readFiles?: string[]; readBlocks?: string[]; readInk?: string[]; readWorkspace?: Array<'calendar' | 'calendar-past' | 'tasks' | 'tasks-past' | 'gym' | 'context' | 'profile'>; readAttachments?: string[]; searchNotes?: string[]; gymQueries?: Array<Record<string, unknown>>; searchWeb?: boolean; reviewMemory?: boolean; memoryChanges?: MemoryChange[]; model?: string; sources?: Array<{ title: string; url: string }> }
 export interface GeminiModelOption { id: string; label: string; profile: 'fast' | 'reasoning' }
 export interface CodexModelOption { id: string; label: string; default: boolean; defaultReasoningEffort: string; supportedReasoningEfforts: Array<{ reasoningEffort: string; description: string }> }
 export interface ProviderStatus { openai: boolean; anthropic: boolean; gemini: boolean; codex: boolean; claude: boolean; codexInstalled?: boolean; claudeInstalled?: boolean; claudeProblem?: string | null; models?: Record<ProviderId, string> }

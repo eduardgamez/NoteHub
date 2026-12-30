@@ -48,7 +48,7 @@ export function listClaudeModels() { return models; }
 // placeholder query ("noop") instead of asking NoteHub for calendar or file data through the JSON reply.
 const runtimeNote = (web?: boolean) => `
 
-Runtime: ${web ? 'WebSearch is your only tool. Use it only when the request needs current public information, always with a real query; never call it as a placeholder.' : 'You have no tools in this step.'} The workspace is not reachable through tools: to read calendar, tasks, files or any other section, reply right away with the JSON that requests it (readWorkspace, readFiles, readBlocks, readInk) and you will receive the data in the next step. Workspace changes, deletions included, are the proposals in that JSON. Your whole reply must be that single JSON object, with no text before or after it.`;
+Runtime: ${web ? 'WebSearch is your only tool. Use it only when the request needs current public information, always with a real query; never call it as a placeholder.' : 'You have no tools in this step.'} The workspace is not reachable through tools: to read calendar, tasks, files or any other section, reply right away with the JSON that requests it (readWorkspace, readFiles, readBlocks, readInk, gymQueries) and you will receive the data in the next step. Workspace changes, deletions included, are the proposals in that JSON. Your whole reply must be that single JSON object, with no text before or after it.`;
 
 /** Keeps the JSON envelope when Claude adds a sentence or a code fence around it. */
 export function jsonEnvelope(raw: string) {

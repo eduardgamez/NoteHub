@@ -14,6 +14,17 @@ import { aiOpensByDefault, useWorkspace } from './useWorkspace';
 describe('workspace hydration across devices', () => {
   // The cloud copy is only read when needed, so an unused reply must not reach the next test.
   afterEach(() => { vi.restoreAllMocks(); });
+  it('does not treat a session that cannot be confirmed offline as a signed-out device', async () => {
+    useWorkspace.setState({ hydrated: false, cloudUnavailable: false });
+    vi.useFakeTimers();
+    vi.mocked(loadWorkspace).mockResolvedValueOnce(undefined);
+    vi.spyOn(cloudSync, 'sessionUserId').mockResolvedValue(undefined);
+    vi.spyOn(cloudSync, 'savedSessionUserId').mockResolvedValue('me');
+    await useWorkspace.getState().hydrate();
+    expect(useWorkspace.getState().hydrated).toBe(false);
+    expect(useWorkspace.getState().cloudUnavailable).toBe(true);
+    vi.useRealTimers();
+  });
   it('opens this device’s copy without waiting for the network', async () => {
     const local = { ...structuredClone(seedWorkspace), syncUserId: 'me', projects: [{ id: 'mine', title: 'Mine', emoji: '◇', context: [] }] };
     vi.mocked(loadWorkspace).mockResolvedValueOnce(local);
