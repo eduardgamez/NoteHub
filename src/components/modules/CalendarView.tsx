@@ -100,12 +100,24 @@ export function CalendarView() {
   useLayoutEffect(() => {
     const scroller = weekRef.current;
     if (!scroller || mode === 'month') return;
-    if (narrow && mode === 'week') {
-      const target = scroller.querySelector<HTMLElement>('.day-column.current') ?? scroller.querySelector<HTMLElement>('.day-column');
-      const hoursWidth = scroller.querySelector<HTMLElement>('.time-column')?.offsetWidth ?? 0;
-      if (target) scroller.scrollLeft = target.offsetLeft - hoursWidth;
-    }
-    revealHours(scroller, mode === 'day');
+    const place = () => {
+      if (narrow && mode === 'week') {
+        const target = scroller.querySelector<HTMLElement>('.day-column.current') ?? scroller.querySelector<HTMLElement>('.day-column');
+        const hoursWidth = scroller.querySelector<HTMLElement>('.time-column')?.offsetWidth ?? 0;
+        if (target) scroller.scrollLeft = target.offsetLeft - hoursWidth;
+      }
+      revealHours(scroller, mode === 'day');
+    };
+    place();
+    if (typeof ResizeObserver === 'undefined') return;
+    // On launch the layout still moves: iOS gives the safe areas late, and synchronized events arrive. The hours follow until someone touches the screen.
+    const observer = new ResizeObserver(place);
+    observer.observe(scroller);
+    scroller.querySelectorAll('.agenda-hour, .day-column').forEach((element) => observer.observe(element));
+    const touched = ['pointerdown', 'touchstart', 'wheel', 'keydown'] as const;
+    const stop = () => { observer.disconnect(); touched.forEach((name) => window.removeEventListener(name, stop, true)); };
+    touched.forEach((name) => window.addEventListener(name, stop, { capture: true, passive: true }));
+    return stop;
   }, [narrow, mode, cursor]);
 
   // The app stays open in the background: coming back later is opening it again, on the day it is by then.
