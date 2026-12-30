@@ -6,7 +6,7 @@ Notes, calendar, workouts and an AI assistant in one personal workspace. NoteHub
 
 <table>
   <tr>
-    <td align="center"><img src="docs/screenshots/today.webp" width="250" alt="Calendar with the events and reminders of the day"><br><b>Today</b></td>
+    <td align="center"><img src="docs/screenshots/calendar.webp" width="250" alt="Calendar with the events and reminders of the day"><br><b>Calendar</b></td>
     <td align="center"><img src="docs/screenshots/note.webp" width="250" alt="Note with text, a Python block with its result and a checklist"><br><b>Notes</b></td>
     <td align="center"><img src="docs/screenshots/assistant.webp" width="250" alt="Chat where the AI proposes two events to approve or reject"><br><b>AI assistant</b></td>
   </tr>
@@ -21,10 +21,10 @@ Notes, calendar, workouts and an AI assistant in one personal workspace. NoteHub
 
 ## Features
 
-- **Notes:** projects and folders with documents made of blocks: text, lists, checklists, tables, images, code and drawing spaces. You can place blocks in columns, draw over any of them with a pressure-sensitive pen, and undo or redo.
+- **Notes:** projects and folders with documents made of blocks: text, lists, checklists, tables, images, code and drawing spaces. You can drag blocks to any gap, side by side or stacked, draw over any of them with a pressure-sensitive pen, and undo or redo.
 - **Code:** highlighting for Python, C, JavaScript, TypeScript and SQL. Python also runs inside the note, with shared variables, tables and charts.
 - **Calendar:** day, week and month views with events, reminders and checklists.
-- **Gym:** routines, an animated exercise library, and workout logging with your previous numbers next to each set. It includes a rest timer, warm-up, failure and drop sets, weekly totals, personal records and a chart for each exercise. You can turn the whole section off in Settings.
+- **Gym:** routines, an animated exercise library, and workout logging with your previous numbers next to each set. It includes an optional rest timer, body weight in the totals, warm-up, failure and drop sets, weekly totals, personal records and a chart for each exercise. You can edit past workouts and turn the whole section off in Settings.
 - **AI assistant:** answers from your notes, handwriting, calendar, workouts and attached files. It proposes changes, and you approve, edit or reject them.
 - **Search:** finds text in all your notes.
 - **Sync and backups:** optional sync between devices, offline use, automatic local copies and a download of all your data.
