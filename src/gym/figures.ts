@@ -6,7 +6,7 @@ const available = new Set(exerciseCatalog.map((exercise) => exercise.id));
 
 const anatomy = { name: 'open-exercises-3d · Z-Anatomy · BodyParts3D · CC BY-SA 4.0', url: 'https://github.com/yupipi93/open-exercises-3d' };
 const free = { name: 'free-exercise-3d · CC0', url: 'https://github.com/webmatehq/free-exercise-3d' };
-const fromFree = new Set(['jalon-al-pecho', 'remo-con-mancuerna', 'press-arnold', 'deltoide-posterior-en-maquina', 'hip-thrust', 'paseo-del-granjero', 'extension-sobre-la-cabeza-en-polea', 'elevacion-de-piernas-en-paralelas', 'curl-zottman', 'gemelos-en-smith', 'remo-en-polea-amplio', 'extension-de-muneca-con-barra', 'extension-de-muneca-con-mancuernas']);
+const fromFree = new Set(['aperturas-en-maquina', 'dominadas-supinas', 'jalon-al-pecho', 'remo-con-mancuerna', 'press-arnold', 'deltoide-posterior-en-maquina', 'hip-thrust', 'paseo-del-granjero', 'extension-sobre-la-cabeza-en-polea', 'elevacion-de-piernas-en-paralelas', 'curl-zottman', 'gemelos-en-smith', 'remo-en-polea-amplio', 'extension-de-muneca-con-barra', 'extension-de-muneca-con-mancuernas']);
 
 /** Animation of a library exercise, or of one of your own that has the same name. */
 export function exerciseFigure(exercise: Pick<Exercise, 'id' | 'name'>) {

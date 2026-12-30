@@ -5,10 +5,10 @@ import type { Exercise } from '../types';
 // Built-in library. An entry is copied into the synced workspace the first time it is used.
 // Workouts and routines point to the id, so a renamed exercise carries its first name to keep it.
 const groups: Record<string, Array<[name: string, equipment: string, firstName?: string]>> = {
-  'Pecho': [['Press de banca', 'Barra'], ['Press de banca inclinado', 'Barra'], ['Press de banca declinado', 'Barra'], ['Press con mancuernas', 'Mancuernas'], ['Press inclinado con mancuernas', 'Mancuernas'], ['Aperturas con mancuernas', 'Mancuernas'], ['Cruce de poleas', 'Polea'], ['Press de pecho en máquina', 'Máquina'], ['Pec deck', 'Máquina', 'Contractora (pec deck)'], ['Fondos en paralelas', 'Peso corporal'], ['Flexiones', 'Peso corporal']],
-  'Espalda': [['Dominadas', 'Peso corporal'], ['Dominadas supinas', 'Peso corporal'], ['Jalón al pecho', 'Polea'], ['Jalón con agarre cerrado', 'Polea'], ['Remo con barra', 'Barra'], ['Remo con mancuerna', 'Mancuernas'], ['Remo en polea estrecho', 'Polea', 'Remo en polea baja'], ['Remo en polea amplio', 'Polea'], ['Remo en máquina', 'Máquina'], ['Remo en T', 'Barra'], ['Pullover en polea', 'Polea'], ['Peso muerto', 'Barra'], ['Hiperextensiones', 'Peso corporal']],
+  'Pecho': [['Press de banca', 'Barra'], ['Press de banca inclinado', 'Barra'], ['Press de banca declinado', 'Barra'], ['Press con mancuernas', 'Mancuernas'], ['Press inclinado con mancuernas', 'Mancuernas'], ['Aperturas con mancuernas', 'Mancuernas'], ['Cruce de poleas', 'Polea'], ['Press de pecho en máquina', 'Máquina'], ['Pec deck', 'Máquina', 'Contractora (pec deck)'], ['Aperturas en máquina', 'Máquina'], ['Fondos en paralelas', 'Peso corporal'], ['Flexiones', 'Peso corporal']],
+  'Espalda': [['Dominadas de espalda', 'Peso corporal', 'Dominadas'], ['Jalón al pecho', 'Polea'], ['Jalón con agarre cerrado', 'Polea'], ['Remo con barra', 'Barra'], ['Remo con mancuerna', 'Mancuernas'], ['Remo en polea estrecho', 'Polea', 'Remo en polea baja'], ['Remo en polea amplio', 'Polea'], ['Remo en máquina', 'Máquina'], ['Remo en T', 'Barra'], ['Pullover en polea', 'Polea'], ['Peso muerto', 'Barra'], ['Hiperextensiones', 'Peso corporal']],
   'Hombros': [['Press militar', 'Barra'], ['Press de hombros con mancuernas', 'Mancuernas'], ['Press de hombros en máquina', 'Máquina'], ['Press Arnold', 'Mancuernas'], ['Elevaciones laterales', 'Mancuernas'], ['Elevaciones laterales en polea', 'Polea'], ['Elevaciones frontales', 'Mancuernas'], ['Pájaros', 'Mancuernas'], ['Face pull', 'Polea'], ['Deltoide posterior en máquina', 'Máquina'], ['Encogimientos', 'Mancuernas']],
-  'Bíceps': [['Curl con barra', 'Barra'], ['Curl con barra Z', 'Barra'], ['Curl con mancuernas', 'Mancuernas'], ['Curl martillo', 'Mancuernas'], ['Curl inclinado', 'Mancuernas'], ['Curl predicador', 'Máquina'], ['Curl en polea', 'Polea'], ['Curl concentrado', 'Mancuernas'], ['Curl Zottman', 'Mancuernas']],
+  'Bíceps': [['Curl con barra', 'Barra'], ['Curl con barra Z', 'Barra'], ['Curl con mancuernas', 'Mancuernas'], ['Curl martillo', 'Mancuernas'], ['Curl inclinado', 'Mancuernas'], ['Curl predicador', 'Máquina'], ['Curl en polea', 'Polea'], ['Curl concentrado', 'Mancuernas'], ['Curl Zottman', 'Mancuernas'], ['Dominadas de bíceps', 'Peso corporal', 'Dominadas supinas']],
   'Tríceps': [['Tríceps en polea con barra', 'Polea', 'Extensión de tríceps en polea'], ['Tríceps en polea con cuerda', 'Polea', 'Extensión con cuerda'], ['Press francés', 'Barra'], ['Extensión sobre la cabeza', 'Mancuernas'], ['Extensión sobre la cabeza en polea', 'Polea'], ['Press de banca agarre cerrado', 'Barra'], ['Fondos en banco', 'Peso corporal'], ['Patada de tríceps', 'Mancuernas']],
   'Piernas': [['Sentadilla', 'Barra'], ['Sentadilla frontal', 'Barra'], ['Sentadilla búlgara', 'Mancuernas'], ['Sentadilla hack', 'Máquina'], ['Sentadilla goblet', 'Mancuernas'], ['Prensa de piernas', 'Máquina'], ['Zancadas', 'Mancuernas'], ['Extensión de cuádriceps', 'Máquina'], ['Curl femoral tumbado', 'Máquina'], ['Curl femoral sentado', 'Máquina'], ['Peso muerto rumano', 'Barra'], ['Peso muerto rumano con mancuernas', 'Mancuernas'], ['Aductores en máquina', 'Máquina'], ['Abductores en máquina', 'Máquina']],
   'Glúteos': [['Hip thrust', 'Barra'], ['Puente de glúteos', 'Peso corporal'], ['Patada de glúteo en polea', 'Polea'], ['Peso muerto sumo', 'Barra']],
@@ -19,11 +19,13 @@ const groups: Record<string, Array<[name: string, equipment: string, firstName?:
 
 /** Other names people use for the same exercise, for the search and for the AI. */
 const aliases: Record<string, string[]> = {
-  'x-contractora-pec-deck': ['Apertura en máquina', 'Aperturas en máquina para pecho', 'Contractora de pecho', 'Mariposa', 'Machine fly'],
+  'x-contractora-pec-deck': ['Contractora de pecho', 'Mariposa', 'Butterfly'],
+  'x-aperturas-en-maquina': ['Apertura en máquina para pecho', 'Machine chest fly'],
+  'x-aperturas-con-mancuernas': ['Apertura de pecho con mancuerna', 'Aperturas en banco plano', 'Aperturas tumbado en banco'],
   'x-press-de-banca-inclinado': ['Press inclinado con barra'],
   'x-cruce-de-poleas': ['Cables cruzados', 'Cables cruzados para pecho', 'Cruces en polea', 'Cable fly'],
-  'x-dominadas-supinas': ['Dominada supina', 'Dominadas para bíceps', 'Dominada para bíceps', 'Chin-up'],
-  'x-dominadas': ['Dominada prona', 'Pull-up'],
+  'x-dominadas-supinas': ['Dominada supina', 'Dominada para bíceps', 'Dominadas de espalda y bíceps palmas a la cara', 'Chin-up'],
+  'x-dominadas': ['Dominadas pronas', 'Dominada supina para espalda', 'Dominadas de espalda y bíceps palmas hacia fuera', 'Pull-up'],
   'x-remo-en-polea-baja': ['Remo sentado con cable', 'Remo sentado con cable agarre estrecho', 'Remo Gironda', 'Seated cable row'],
   'x-remo-en-polea-amplio': ['Remo sentado con cable agarre amplio', 'Remo en polea agarre ancho', 'Wide seated cable row'],
   'x-hiperextensiones': ['Extensión de espalda', 'Extensiones lumbares', 'Espalda baja', 'Hiperextensión con peso', 'Hyperextension'],
@@ -75,7 +77,7 @@ export function matchesExercise(exercise: Exercise, query: string) {
 }
 
 export const gymLabel = gymText;
-/** The library decides the name of its exercises: a saved copy may hold an older one. */
+/** The library decides the name and muscle of its exercises: a saved copy may hold older ones. */
 function shownName(exercise: Exercise) {
   if (exercise.id === 'chest-row') return gymText(exercise.name);
   return gymText((library.get(exercise.id) ?? library.get(starterExercises[exercise.id]))?.name ?? '') || exercise.name;
@@ -84,7 +86,7 @@ function shownName(exercise: Exercise) {
 /** Everything the user can choose, with the library's own names in the interface language. */
 export function allExercises(saved: Exercise[]): Exercise[] {
   const ids = new Set(saved.map((exercise) => exercise.id));
-  const known = [...saved, ...exerciseCatalog.filter((exercise) => !ids.has(exercise.id))].map((exercise) => ({ ...exercise, name: shownName(exercise) }));
+  const known = [...saved, ...exerciseCatalog.filter((exercise) => !ids.has(exercise.id))].map((exercise) => ({ ...exercise, name: shownName(exercise), category: library.get(exercise.id)?.category ?? exercise.category }));
   // An old starter exercise takes the place of its twin in the library, unless both already hold data.
   const taken = new Set(known.filter((exercise) => exercise.id in starterExercises).map((exercise) => exercise.name));
   return known.filter((exercise) => ids.has(exercise.id) || !taken.has(exercise.name)).sort((a, b) => a.name.localeCompare(b.name, locale));
