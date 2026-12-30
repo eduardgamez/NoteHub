@@ -2,6 +2,10 @@ import { nativeBridge } from '../native/bridge';
 
 // Keep refresh tokens outside WKWebView storage, which iOS can reclaim.
 export const deviceAuthStorage = {
+  /** Reads the saved session without migrating or refreshing anything. */
+  async peek(key: string): Promise<string | null> {
+    return (await nativeBridge.authGet({ key })).value ?? null;
+  },
   async getItem(key: string): Promise<string | null> {
     const { value } = await nativeBridge.authGet({ key });
     if (value != null) return value;

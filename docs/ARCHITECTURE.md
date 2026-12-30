@@ -36,10 +36,12 @@ Every local mutation is immediately reflected in Zustand, then debounced to Inde
 
 When signed in, the client:
 
-- loads a cloud snapshot only if the browser has no local workspace;
-- replays historical operations and then subscribes to new inserts;
+- opens the local workspace immediately when it belongs to the saved session, and loads a cloud snapshot only if there is no usable local workspace;
+- subscribes to new inserts and lists the operations since its saved cursor (`syncCursor`, minus one hour of overlap for rows that commit late), downloading only the ones without a receipt; without a cursor it lists every identifier once;
+- saves the cursor in the same record as the data and receipts it describes, and only after every operation before it has been applied;
+- catches up again whenever the live connection (re)joins, holding live changes until older ones are applied, and retries with increasing delays;
 - stores offline operations in IndexedDB and flushes them when a session reconnects;
-- periodically upserts a complete bootstrap snapshot after local state changes.
+- upserts a complete bootstrap snapshot after the workspace content changes. Receipts must not be pruned: older clients still replay the full log against them.
 
 Postgres row-level-security policies scope both tables to `auth.uid()`. Image blocks currently travel as data URLs inside persisted JSON; a production deployment with many large images should move blobs to Supabase Storage and retain references in operations.
 
