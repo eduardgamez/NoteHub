@@ -25,7 +25,7 @@ import { assistantContext, validSettings, weeksAhead, withSuggestion } from '../
 import { GymProposalError, isGymKind, prepareGymProposal, queryGym } from '../ai/gymAccess';
 import { useGymDraft } from '../gym/draft';
 import { gymIsOn, useGymOn } from '../gym/section';
-import { eventTime, repeatingEvents } from '../ai/standingRequests';
+import { eventTime, repeatingContext, repeatingEvents } from '../ai/standingRequests';
 import { settingSuggestions } from '../ai/memorySettings';
 import { REMOVED_LINE, mayRetryReview, runMemoryReview, userLineProposal } from '../ai/runMemoryReview';
 import { profileDetails, profileSummary, validProfileUpdates } from '../ai/personalProfile';
@@ -348,6 +348,7 @@ export function AIChat({ global = false, compact = false }: AIChatProps) {
         const workspaceSections = requestedSections.flatMap((section) => section === 'profile'
           ? [{ id: 'personal-profile', type: 'personal-profile', content: profileDetails(useWorkspace.getState().personalProfile) }]
           : readWorkspaceSection(section === 'gym' ? useWorkspace.getState() : data, section, content, { ...access, activeWorkout: useGymDraft.getState().workout }));
+        if (requestedSections.includes('calendar') && permissions.inspectCalendar) workspaceSections.push(...repeatingContext(data.calendarEvents, new Date(), weeksAhead(useWorkspace.getState().personalProfile.assistant)));
         if (gymQueries.length) {
           const answers = permissions.inspectGym ? queryGym(useWorkspace.getState(), gymQueries) : { items: [{ id: 'gym', type: 'tool-status', content: 'Gym access is disabled in Settings.' }], workoutIds: [] };
           workspaceSections.push(...answers.items);

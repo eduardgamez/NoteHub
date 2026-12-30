@@ -6,7 +6,7 @@ import { aiProvider } from './provider';
 import { currentTimeContext } from './currentTime';
 import { assistantContext, weeksAhead, withSuggestion } from './assistantSettings';
 import { getAIPermissions } from './permissions';
-import { eventTime, hasStandingRequests, missingEvents, repeatingEvents, standingRequestContext } from './standingRequests';
+import { eventTime, hasStandingRequests, missingEvents, repeatingContext, standingRequestContext } from './standingRequests';
 import { isSettingLine } from './memorySettings';
 import { REVIEW_MESSAGE_PREFIX, applyMemoryChanges, memoryReviewContext, type UserLineChange } from './memoryReview';
 
@@ -31,10 +31,9 @@ export async function runMemoryReview(threadId: string, options: { model?: strin
     const mayReadCalendar = getAIPermissions().inspectCalendar;
     const checksCalendar = hasStandingRequests(personalProfile) && mayReadCalendar;
     const weeks = weeksAhead(personalProfile.assistant);
-    const repeating = mayReadCalendar ? repeatingEvents(calendarEvents, now, weeks) : [];
     const response = await aiProvider.complete([{ role: 'user', content: 'Review the personal memory.' }], [
       currentTimeContext(now), ...(mayReadCalendar ? [assistantContext(personalProfile.assistant, now)] : []), ...memoryReviewContext(personalProfile, chatThreads, now, isSettingLine), ...(checksCalendar ? standingRequestContext(calendarEvents, now, weeks) : []),
-      ...(repeating.length ? [{ id: 'repeating', type: 'repeating-events', content: repeating.join('\n') }] : []),
+      ...(mayReadCalendar ? repeatingContext(calendarEvents, now, weeks) : []),
     ], {
       ...options, purpose: 'memory-review',
       // Asking for progress keeps the connection alive during a long review.
