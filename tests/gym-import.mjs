@@ -13,7 +13,7 @@ const invented = ['"title","start_time","end_time","description","exercise_title
   row(...day, 'Plancha', '', 0, 'normal', ',,,60,'), row(...other, 'Sentadilla (Barra)', '', 0, 'normal', '80,5,,,'), row(...other, 'Salto Lunar', '', 0, 'normal', ',15,,,')].join('\n');
 const csv = process.env.HEVY_CSV ? await readFile(process.env.HEVY_CSV, 'utf8') : invented;
 const file = { name: 'workouts.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) };
-const server = spawn('npm', ['run', 'dev:web', '--', '--host', '127.0.0.1', '--port', '5197', '--strictPort'], { stdio: 'ignore' });
+const server = spawn('npm', ['run', 'dev:web', '--', '--host', '127.0.0.1', '--port', '5197', '--strictPort'], { stdio: 'ignore', detached: true });
 let browser;
 try {
   browser = await chromium.launch();
@@ -25,7 +25,8 @@ try {
   for (let i = 0; ; i++) { try { await page.goto('http://127.0.0.1:5197'); break; } catch (error) { if (i >= 20) throw error; await new Promise((resolve) => setTimeout(resolve, 250)); } }
   await page.locator('.app-frame').waitFor();
   const store = () => page.evaluate(async () => { const { workouts, exercises } = (await import('/src/store/useWorkspace.ts')).useWorkspace.getState(); return { workouts, exercises }; });
-  await page.evaluate(async () => (await import('/src/store/useWorkspace.ts')).useWorkspace.setState({ activeView: 'gym', workouts: [] }));
+  // Loading the saved workspace would undo what is set before it ends.
+  await page.evaluate(async () => { const { useWorkspace } = await import('/src/store/useWorkspace.ts'); while (!useWorkspace.getState().hydrated) await new Promise((resolve) => setTimeout(resolve, 50)); useWorkspace.setState({ activeView: 'gym', workouts: [] }); });
   await page.getByRole('button', { name: 'Historial' }).click();
   await page.screenshot({ path: join(shots, 'import-empty.png') });
   const input = page.getByLabel('Archivo de entrenos'), sheet = page.getByRole('dialog', { name: 'Importar entrenos' });
@@ -81,4 +82,4 @@ try {
   assert.equal(text.trim().split('\n').length, csv.trim().split('\n').length);
   assert.deepEqual(errors, []);
   console.log(`Gym import passed: ${first.workouts.length} workouts.`);
-} finally { await browser?.close(); server.kill(); }
+} finally { await browser?.close(); process.kill(-server.pid); }

@@ -14,9 +14,8 @@ const names: Record<string, string[]> = {
   'Cruce de poleas': ['Cable Fly Crossovers', 'Aperturas (Cable)'],
   'Fondos en paralelas': ['Fondos', 'Fondos de Pecho', 'Fondos de Tríceps', 'Chest Dip', 'Triceps Dip', 'Chest Dip (Weighted)', 'Triceps Dip (Weighted)'],
   'Flexiones': ['Push Up'],
-  // Hevy draws its "Dominada Supina" as the one for the back.
-  'Dominadas': ['Dominada', 'Dominada Supina', 'Dominada Supina (Con Peso)', 'Dominada Supina (Lastrada)', 'Dominada (Con Peso)', 'Dominada (Lastrada)', 'Pull Up', 'Pull Up (Weighted)'],
-  'Dominadas supinas': ['Chin Up', 'Chin Up (Weighted)'],
+  'Dominadas': ['Dominada', 'Dominada (Con Peso)', 'Dominada (Lastrada)', 'Pull Up', 'Pull Up (Weighted)'],
+  'Dominadas supinas': ['Dominada Supina', 'Dominada Supina (Con Peso)', 'Dominada Supina (Lastrada)', 'Chin Up', 'Chin Up (Weighted)'],
   'Jalón al pecho': ['Lat Pulldown (Cable)', 'Lat Pulldown (Machine)', 'Jalón al Pecho (Máquina)'],
   'Jalón con agarre cerrado': ['Lat Pulldown - Close Grip (Cable)', 'Jalón al Pecho - Agarre Cerrado (Cable)'],
   'Remo con barra': ['Remo Inclinado (Barra)', 'Bent Over Row (Barbell)'],
@@ -104,4 +103,14 @@ export function recognize(name: string, exercises: Exercise[]): string | undefin
   const same = libraryId(base);
   if (same && tool.name && library.get(same)?.equipment === tool.name) return shown(same);
   return shown(tool.phrases.flatMap((phrase) => [libraryId(`${base} ${phrase}`), libraryId(`${phrase} ${base}`)]).find(Boolean));
+}
+
+/** The exercises to save so that a name from another app stands for this one from now on, in this workspace. */
+export function chooseName(name: string, id: string, exercises: Exercise[]): Exercise[] {
+  const same = (item: string) => exerciseKey(item) === exerciseKey(name);
+  return exercises.flatMap((exercise) => {
+    const names = exercise.importNames ?? [], has = names.some(same);
+    if (exercise.id === id) return has ? [] : [{ ...exercise, importNames: [...names, name] }];
+    return has ? [{ ...exercise, importNames: names.filter((item) => !same(item)) }] : [];
+  });
 }

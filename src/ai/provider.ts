@@ -33,7 +33,7 @@ export interface AIProvider {
 }
 
 /** What this version of the app can carry out; the server only offers the model what the app understands. */
-export const AI_FEATURES = ['calendar-update', 'note-search'];
+export const AI_FEATURES = ['calendar-update', 'note-search', 'gym-move'];
 
 export class AIConfigurationError extends Error {}
 export class AIUnavailableError extends Error {}
