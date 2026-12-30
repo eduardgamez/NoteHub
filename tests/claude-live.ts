@@ -7,7 +7,7 @@ import type { AIContextItem, AIResponse } from '../src/ai/provider';
 import type { WorkspaceStateData } from '../src/types';
 
 const port = 8799;
-const server = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], { stdio: 'ignore', env: { ...process.env, PORT: '', NOTEHUB_API_PORT: String(port), NOTEHUB_API_HOST: '127.0.0.1', NOTEHUB_REQUIRE_AUTH: 'false', NOTEHUB_CLAUDE_BRIDGE_TOKEN_SHA256: '' } });
+const server = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], { stdio: 'ignore', env: { ...process.env, PORT: String(port), NOTEHUB_API_HOST: '127.0.0.1', NOTEHUB_REQUIRE_AUTH: 'false', NOTEHUB_CLAUDE_BRIDGE_TOKEN_SHA256: '' } });
 const empty = { version: 1, projects: [], folders: [], notes: {}, calendarEvents: [], tasks: [], reminderTemplates: [], exercises: [], routines: [], workouts: [] } as unknown as WorkspaceStateData;
 const full = { ...empty,
   calendarEvents: [{ id: 'event-a', title: 'Dentista inventado', start: '2027-01-12T10:00:00.000Z', end: '2027-01-12T11:00:00.000Z', color: 'green' }, { id: 'event-b', title: 'Cena inventada', start: '2027-01-15T20:00:00.000Z', end: '2027-01-15T22:00:00.000Z', color: 'blue' }],
