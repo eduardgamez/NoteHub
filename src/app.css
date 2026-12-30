@@ -17,6 +17,9 @@ h1, h2, h3 { text-wrap: balance; }
 .page-header h1 { flex: 1; min-width: 0; margin: 0; overflow: hidden; font-size: 33px; font-weight: 650; line-height: 1.15; letter-spacing: -.035em; text-overflow: ellipsis; white-space: nowrap; }
 .page-actions { display: flex; align-items: center; gap: 4px; }
 .page-back { margin-left: -12px; }
+.tab-title { flex: 1; min-width: 0; }
+.page .tab-title h1 { font-size: 30px; line-height: 1.12; }
+.tab-title p { margin: 2px 0 0; overflow: hidden; color: var(--muted); font-size: 15px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
 .page-intro { margin: -10px 0 26px; max-width: 58ch; color: var(--muted); font-size: 15px; line-height: 1.5; }
 .page h2 { margin: 34px 0 10px; font-size: 19px; font-weight: 600; letter-spacing: -.015em; }
 .empty-note { margin: 0; padding: 26px 0; color: var(--muted); font-size: 15px; }
@@ -36,8 +39,13 @@ h1, h2, h3 { text-wrap: balance; }
 :is(.round-button, .soft-button, .secondary-button, .primary-button, .gym-pill, .gym-start, .app-dock-ai, .project-sidebar-toggle, .ai-panel-toggle, .send-button):active:not(:disabled) { transform: scale(.95); }
 .segmented { display: inline-flex; padding: 3px; border-radius: 22px; background: var(--hover); }
 .segmented button { min-height: 38px; padding: 0 16px; border: 0; border-radius: 19px; background: transparent; color: var(--muted); font-size: 15px; font-weight: 500; transition: background .16s, color .16s; }
-.segmented button.active { background: var(--panel-raised); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgb(0 0 0 / .13); }
-[data-theme='dark'] :is(.segmented, .gym-nav, .theme-setting) button.active { background: #3b413f; }
+.segmented button[data-on] { color: var(--text); font-weight: 600; }
+/* One highlight that glides between the options (SlidingSet.tsx). */
+.sliding-set { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.sliding-set button { position: relative; z-index: 1; }
+.sliding-thumb { position: absolute; z-index: 0; top: 0; left: 0; border-radius: 22px; background: var(--panel-raised); box-shadow: 0 1px 3px rgb(0 0 0 / .13); pointer-events: none; opacity: 0; transition: transform .24s var(--ease), width .24s var(--ease), opacity .16s; }
+.sliding-set[data-dragging] .sliding-thumb { transition: transform .07s linear, width .16s var(--ease); }
+[data-theme='dark'] :is(.segmented, .gym-nav, .theme-setting) > .sliding-thumb { background: #3b413f; }
 @media (hover: hover) {
   .round-button:hover:not(:disabled, .active, .primary) { background: var(--hover); color: var(--text); }
   .secondary-button:hover { background: var(--line); }
@@ -66,7 +74,8 @@ h1, h2, h3 { text-wrap: balance; }
 .app-dock > div { display: flex; align-items: center; gap: 10px; }
 .app-tabs { flex: 1; min-width: 0; padding: 5px; display: flex; border-radius: 32px; background: var(--panel-raised); box-shadow: var(--shadow); pointer-events: auto; }
 .app-tabs button { flex: 1; min-width: 0; height: 54px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; border-radius: 27px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 500; transition: background .18s, color .18s; }
-.app-tabs button.active { background: var(--accent-soft); color: var(--on-soft); font-weight: 600; }
+.app-tabs button[data-on] { color: var(--on-soft); font-weight: 600; }
+.app-tabs > .sliding-thumb { border-radius: 27px; background: var(--accent-soft); box-shadow: none; }
 .app-dock-ai { flex: none; width: 64px; height: 64px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow); pointer-events: auto; transition: transform .14s var(--ease); }
 .app-dock-workout { width: 100%; height: 48px; margin-bottom: 10px; padding: 0 18px; display: flex; align-items: center; gap: 10px; border: 0; border-radius: 24px; background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow); font-size: 15px; font-weight: 600; pointer-events: auto; animation: rise .2s var(--ease); }
 .app-dock-workout span { flex: 1; min-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
@@ -172,16 +181,18 @@ h1, h2, h3 { text-wrap: balance; }
 .project-context-divider { height: 1px; margin: 5px 10px; background: var(--line); }
 
 /* ---- Calendar ---- */
-.calendar-view { container: calendar / inline-size; display: flex; flex-direction: column; padding: 24px 24px 20px; overflow: hidden; }
-.calendar-header { flex: none; margin-bottom: 14px; padding-right: 0; }
+.calendar-view { container: calendar / inline-size; display: flex; flex-direction: column; padding: 26px 24px 20px; overflow: hidden; }
 .calendar-controls { flex: none; margin-bottom: 14px; display: flex; align-items: center; gap: 4px; }
 .calendar-controls .segmented { margin-right: auto; }
 .brand-button { flex: none; padding: 0; border: 0; background: transparent; }
 .brand-button .brand-mark { width: 36px; height: 36px; }
-.wide .calendar-view { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; column-gap: 16px; }
+.wide .calendar-view { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto auto; align-items: center; column-gap: 8px; }
+.wide .calendar-view > :is(.week-calendar, .month-calendar) { align-self: stretch; }
+.wide .calendar-view .tab-title { margin-bottom: 14px; }.wide .calendar-view .page-actions { grid-column: 3; grid-row: 1; margin-bottom: 14px; }.wide .calendar-view .calendar-controls { grid-column: 2; grid-row: 1; }
 .wide .calendar-view > :is(.week-calendar, .month-calendar) { grid-column: 1 / -1; }
 
-@container calendar (max-width: 700px) { .wide .calendar-header h1 { font-size: 24px; } }
+.wide :is(.calendar-view, .gym-top) > .tab-header { display: contents; }
+@container calendar (max-width: 700px) { .wide .calendar-view h1 { font-size: 24px; } }
 .week-calendar { --time-w: 50px; --day-w: minmax(0, 1fr); --hour-h: 54px; position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: var(--time-w) repeat(var(--days), var(--day-w)); grid-template-rows: auto auto minmax(calc(var(--hours) * var(--hour-h)), 1fr); overflow: auto; border-top: 1px solid var(--line); scrollbar-width: thin; overscroll-behavior: contain; }
 .calendar-corner, .day-heading, .calendar-prehour { background: var(--panel); }
 .day-heading { position: sticky; z-index: 6; top: 0; height: 52px; display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 14px; color: var(--muted); }
@@ -229,7 +240,8 @@ h1, h2, h3 { text-wrap: balance; }
 .week-strip button { padding: 6px 0; display: flex; flex-direction: column; align-items: center; gap: 5px; border: 0; background: transparent; color: var(--muted); font-size: 13px; }
 .week-strip strong { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; color: var(--text); font-size: 18px; font-weight: 550; transition: background .16s, color .16s; }
 .week-strip .today strong { color: var(--accent); font-weight: 700; }
-.week-strip .active strong { background: var(--accent); color: var(--on-accent); }
+.week-strip [data-on] strong { color: var(--on-accent); }
+.week-strip > .sliding-thumb { background: var(--accent); box-shadow: none; }
 .week-strip i { width: 5px; height: 5px; border-radius: 50%; }
 .week-strip i.busy { background: var(--line-strong); }
 .agenda { animation: fade .16s ease-out; }
@@ -256,13 +268,13 @@ h1, h2, h3 { text-wrap: balance; }
 .agenda-now span { position: absolute; top: -9px; left: 0; padding: 1px 4px 1px 0; background: var(--panel); color: var(--red); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 .narrow .calendar-view { padding: 12px 16px calc(120px + var(--safe-b)); overflow: hidden auto; }
-.narrow .calendar-view .page-header { margin-bottom: 12px; gap: 11px; }
-.narrow .calendar-view h1 { font-size: 25px; }
-.narrow .calendar-view .page-actions { gap: 0; margin-right: -6px; }
-.narrow .calendar-view .page-actions .primary { margin-left: 4px; }
+.narrow .tab-header { min-height: 46px; margin-bottom: 12px; gap: 11px; }
+.narrow .tab-header .page-actions { gap: 0; }
+.narrow .tab-header .primary { margin-left: 4px; }
+.narrow .tab-title h1 { font-size: 24px; }.narrow .tab-title p { margin-top: 1px; font-size: 14px; }
 .narrow .calendar-view .calendar-controls { margin-bottom: 8px; }
 .narrow .mode-week { padding: 12px 0 0; overflow: hidden; }
-.narrow .mode-week > :is(.calendar-header, .calendar-controls) { margin-left: 16px; margin-right: 16px; }
+.narrow .mode-week > :is(.tab-header, .calendar-controls) { margin-left: 16px; margin-right: 16px; }
 .narrow .week-calendar { --time-w: 46px; --day-w: calc((100vw - 46px) / 3); --hour-h: 58px; padding-bottom: calc(104px + var(--safe-b)); scroll-padding-left: 46px; scroll-snap-type: x proximity; scrollbar-width: none; }
 .narrow .week-calendar::-webkit-scrollbar { display: none; }
 .narrow .day-heading { scroll-snap-align: start; }
@@ -477,14 +489,16 @@ h1, h2, h3 { text-wrap: balance; }
 @media (hover: hover) { :is(.ai-chat-toolbar-actions button, .ai-model-group button, .ai-chat-history-row, .proposal-actions button:not(.primary), .composer-actions button:not(.send-button)):hover { background: var(--hover); } .provider-empty button:hover { background: var(--accent-soft); } .ai-composer .composer-actions button:not(.send-button):hover { background: var(--line); } }
 
 /* ---- Gym ---- */
-.gym-column { max-width: 640px; min-height: 100%; margin: 0 auto; display: flex; flex-direction: column; }
+.gym-column > .gym-top + h2 { margin-top: 20px; }
+.gym-column { max-width: 720px; min-height: 100%; margin: 0 auto; display: flex; flex-direction: column; }
 .gym-app { padding-bottom: 0; }
 .gym-column::after { content: ''; flex: none; height: 60px; }
 .gym-top { margin-bottom: 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 20px; }
-.gym-top h1 { margin: 0; font-size: 33px; font-weight: 650; line-height: 44px; letter-spacing: -.035em; }
+.wide .gym-top { flex-wrap: nowrap; gap: 8px; }.wide .gym-top .page-actions { order: 1; }
+.gym-top h1 { margin: 0; overflow: hidden; font-weight: 650; letter-spacing: -.035em; text-overflow: ellipsis; white-space: nowrap; }
 .gym-nav { padding: 3px; display: flex; border-radius: 22px; background: var(--hover); }
 .gym-nav button { position: relative; min-height: 38px; padding: 0 16px; border: 0; border-radius: 19px; background: transparent; color: var(--muted); font-size: 15px; font-weight: 500; }
-.gym-nav button.active { background: var(--panel-raised); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgb(0 0 0 / .13); }
+.gym-nav button[data-on] { color: var(--text); font-weight: 600; }
 .gym-nav i { position: absolute; top: 8px; right: 7px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .narrow .gym-resume { display: none; }
 .wide .gym-resume { width: 100%; min-height: 64px; margin-bottom: 8px; padding: 10px 12px 10px 20px; display: flex; align-items: center; gap: 12px; border: 0; border-radius: 24px; background: var(--accent-soft); color: var(--on-soft); text-align: left; }
@@ -501,8 +515,6 @@ h1, h2, h3 { text-wrap: balance; }
 .gym-icon { flex: none; width: 40px; height: 40px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--muted); }
 .gym-icon svg { width: 20px; height: 20px; }
 :is(.gym-app, .gym-sheet) button:disabled { opacity: .35; }
-.gym-label { display: flex; align-items: center; justify-content: space-between; }
-.gym-label h2 { margin: 10px 0; }
 .gym-row { display: flex; align-items: center; gap: 14px; border-bottom: 1px solid var(--line); }
 .gym-row-main { flex: 1; min-width: 0; min-height: 70px; padding: 12px 0; border: 0; background: transparent; color: var(--text); text-align: left; }
 .gym-row-main strong { display: block; font-size: 17px; font-weight: 550; letter-spacing: -.01em; }
@@ -607,7 +619,8 @@ h1, h2, h3 { text-wrap: balance; }
 .gym-detail-head { margin-left: -10px; display: flex; align-items: center; gap: 6px; }.gym-detail-head h2 { margin: 0; font-size: 25px; font-weight: 650; letter-spacing: -.03em; }
 .gym-figures { margin: 24px 0 8px; display: flex; gap: 8px; }
 .gym-figures button { flex: 1; padding: 12px 16px; border: 0; border-radius: 18px; background: transparent; color: var(--text); text-align: left; }
-.gym-figures button.active { background: var(--accent-soft); color: var(--on-soft); }
+.gym-figures button[data-on] { color: var(--on-soft); }
+.gym-figures > .sliding-thumb { border-radius: 18px; background: var(--accent-soft); box-shadow: none; }
 .gym-figures span { display: block; color: var(--muted); font-size: 14px; }.gym-figures strong { display: block; margin-top: 4px; font-size: 24px; font-weight: 650; letter-spacing: -.03em; }.gym-figures strong small { font-size: 14px; font-weight: 500; }
 .gym-chart { width: 100%; margin-top: 10px; display: block; }
 .gym-chart-range { margin-bottom: 20px; display: flex; justify-content: space-between; color: var(--muted); font-size: 13.5px; }
@@ -642,7 +655,7 @@ h1, h2, h3 { text-wrap: balance; }
 .settings-link { margin-bottom: 4px; }
 .theme-setting { display: inline-flex; padding: 3px; border-radius: 22px; background: var(--hover); }
 .theme-setting button { min-height: 40px; padding: 0 16px; display: flex; align-items: center; gap: 8px; border: 0; border-radius: 20px; background: transparent; color: var(--muted); font-weight: 500; }
-.theme-setting button.active { background: var(--panel-raised); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgb(0 0 0 / .13); }
+.theme-setting button[data-on] { color: var(--text); font-weight: 600; }
 .provider-list { display: flex; flex-direction: column; margin: 0 -12px; }
 .provider-list button { min-height: 60px; padding: 8px 12px; display: flex; align-items: center; gap: 14px; border: 0; border-radius: 18px; background: transparent; color: var(--text); text-align: left; }
 .provider-list button.active { background: var(--accent-soft); color: var(--on-soft); }
@@ -678,21 +691,20 @@ h1, h2, h3 { text-wrap: balance; }
 .narrow .pwa-toast { left: 14px; right: 14px; bottom: calc(96px + var(--safe-b)); justify-content: space-between; }
 
 /* ---- Phones ---- */
-.narrow .page:not(.calendar-view, .project-page) { padding: 14px 20px calc(130px + var(--safe-b)); }
+.narrow .page:not(.calendar-view, .project-page) { padding: 12px 16px calc(130px + var(--safe-b)); }
 .narrow .gym-app.page { padding-bottom: 0; }
 .narrow .gym-column::after { height: calc(130px + var(--safe-b)); }
 .narrow .gym-session.page { padding-top: 0; }
 .narrow .gym-session .gym-column::after { height: calc(30px + var(--safe-b) + var(--keyboard-room, 0px)); }
-.narrow .page-header { margin-bottom: 16px; }
-.narrow .page-header h1 { font-size: 30px; }
-.narrow .gym-top { margin-bottom: 14px; }.narrow .gym-top h1 { font-size: 30px; }.narrow .gym-nav { width: 100%; }.narrow .gym-nav button { flex: 1; padding: 0; }
+.narrow .page-header:not(.tab-header) { margin-bottom: 16px; }
+.narrow .page-header:not(.tab-header) h1 { font-size: 25px; }
+.narrow .gym-top { margin-bottom: 14px; display: block; }.narrow .gym-nav { width: 100%; }.narrow .gym-nav button { flex: 1; padding: 0; }
 .narrow .theme-setting { width: 100%; }.narrow .theme-setting button { flex: 1; justify-content: center; padding: 0; }
-.narrow .calendar-view .page-header h1 { font-size: 25px; }
 .narrow .project-workspace .document-viewport { padding-top: 70px; }
 /* Under 16px, iOS zooms the page when a field gets the focus. */
 @media (pointer: coarse) { .reminder-moment input, .gym-note, .gym-app .gym-note, .gym-actions select, .ink-options-row select { font-size: 16px; } }
 @media (min-width: 821px) and (max-width: 1100px) { .project-layout { --project-sidebar-w: 260px; --ai-panel-w: 330px; } .app-rail { width: 196px; } }
-@media (max-width: 370px) { .calendar-controls .segmented button { padding: 0 11px; } .narrow .calendar-view h1 { font-size: 22px; } }
+@media (max-width: 370px) { .calendar-controls .segmented button { padding: 0 11px; } .narrow .tab-title h1 { font-size: 21px; } }
 @container (max-width: 760px) { .project-workspace .document-viewport { padding-right: 8px; padding-left: 8px; } }
 @container (max-width: 520px) { .project-workspace .document-viewport { padding-right: 4px; padding-left: 4px; } }
 .settings-switch { display: grid; gap: 2px; }.settings-switch strong { font-size: 20px; font-weight: 600; letter-spacing: -.015em; }.settings-switch small { color: var(--muted); font-size: 14.5px; }

@@ -1,3 +1,6 @@
+import { SlidingSet } from '../SlidingSet';
+import { TabHeader } from '../PageHeader';
+import { monday } from '../../lib/dates';
 import { keepAboveKeyboard } from '../../native/keyboard';
 import { locale, t } from '../../i18n';
 import { useEffect, useMemo, useState, useRef } from 'react';
@@ -75,6 +78,7 @@ export function GymView() {
     }
     setWorkout(null); rest(0); setTab('historial'); setOpened(saved.id);
   }
+  const weekStart = monday(new Date()).getTime(), weekWorkouts = workouts.filter((workout) => new Date(workout.startedAt).getTime() >= weekStart).length;
   function closeCorrection(id: string) { setCorrecting(null); requestAnimationFrame(() => document.getElementById(`workout-${id}`)?.scrollIntoView({ block: 'center' })); }
   function saveCorrection(workout: Workout) { keep(workout.exercises.map((log) => log.exerciseId)); state.updateWorkout(workout); closeCorrection(workout.id); }
   function saveRoutine(routine: Routine) { keep(routine.exercises.map((item) => item.exerciseId)); state.upsertRoutine(routine); setEditing(null); }
@@ -83,19 +87,19 @@ export function GymView() {
     <div className="gym-column">
       {!session && correcting && <WorkoutCorrection key={correcting.id} saved={correcting} names={names} exercises={exercises} workouts={workouts} onCreate={createExercise} onClose={() => closeCorrection(correcting.id)} onSave={saveCorrection} />}
 
-      {!shown && <header className="gym-top">
-        <h1>{t('Gimnasio')}</h1>
-        <nav className="gym-nav" aria-label={t('Secciones del gimnasio')}>
+      {!shown && <div className="gym-top">
+        <TabHeader title={t('Gimnasio')} subtitle={weekWorkouts === 1 ? t('1 entreno esta semana') : weekWorkouts ? t`${weekWorkouts} entrenos esta semana` : t('Sin entrenos esta semana')} addLabel={t('Nueva rutina')} onAdd={() => setEditing({ id: crypto.randomUUID(), name: '', exercises: [] })} />
+        <SlidingSet as="nav" className="gym-nav" aria-label={t('Secciones del gimnasio')}>
           {tabs.map(([id, label]) => <button key={id} className={tab === id ? 'active' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => { setTab(id); setDetail(null); }}>{label}{id === 'entrenar' && active && <i />}</button>)}
-        </nav>
-      </header>}
+        </SlidingSet>
+      </div>}
 
       {session && <ActiveWorkout names={names} exercises={exercises} workouts={workouts} best={best} onFinish={finish} onMinimize={() => setExpanded(false)} onExercise={(id) => { setExpanded(false); setTab('ejercicios'); setDetail(id); }} onCreate={createExercise} />}
 
       {!shown && active && <button type="button" className="gym-resume" onClick={() => setExpanded(true)}><span><strong>{active.title}</strong><small>{t('En curso')}</small></span><b>{t('Seguir')}</b></button>}
 
       {!shown && tab === 'entrenar' && <>
-        <div className="gym-label"><h2>{t('Rutinas')}</h2><button className="gym-icon" aria-label={t('Nueva rutina')} onClick={() => setEditing({ id: crypto.randomUUID(), name: '', exercises: [] })}><Plus size={17} /></button></div>
+        <h2>{t('Rutinas')}</h2>
         {routines.map((routine) => <div className="gym-row" key={routine.id}>
           <button className="gym-row-main" aria-label={t`Editar ${routine.name}`} onClick={() => setEditing(structuredClone(routine))}>
             <strong>{routine.name}</strong>
@@ -409,7 +413,7 @@ function ExerciseDetail({ exercise, workouts, onBack }: { exercise: Exercise; wo
     </div>
     <ExerciseDemo exercise={exercise} />
     {history.length ? <>
-      <div className="gym-figures">{shownMetrics.map(([id, label]) => <button key={id} className={metric === id ? 'active' : ''} aria-pressed={metric === id} onClick={() => setMetric(id)}><span>{label}</span><strong>{num(Math.max(...history.map((entry) => entry[id])))}<small> kg</small></strong></button>)}</div>
+      <SlidingSet className="gym-figures">{shownMetrics.map(([id, label]) => <button key={id} className={metric === id ? 'active' : ''} aria-pressed={metric === id} onClick={() => setMetric(id)}><span>{label}</span><strong>{num(Math.max(...history.map((entry) => entry[id])))}<small> kg</small></strong></button>)}</SlidingSet>
       <LineChart values={charted.map((entry) => entry[metric])} />
       <div className="gym-chart-range"><span>{day(charted[0].workout.startedAt)}</span><span>{day(charted.at(-1)!.workout.startedAt)}</span></div>
       {history.map((entry) => <div className="gym-entry-line" key={entry.workout.id}><span>{day(entry.workout.startedAt)}</span><small>{entry.sets.map((set) => setShort(exercise.id, set)).join(' · ')}</small></div>)}

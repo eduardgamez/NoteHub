@@ -25,6 +25,7 @@ try {
   await button('Projects').waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'), 'en');
   await page.evaluate(async () => { (await import('/src/store/useWorkspace.ts')).useWorkspace.getState().setAiOpen(false); });
+  await button('Calendar').click(); await page.evaluate(async () => { (await import('/src/store/useWorkspace.ts')).useWorkspace.getState().setAiOpen(false); });
   await button('Create').click();
   assert.deepEqual(await page.locator('.reminder-moment > span').allTextContents(), ['Start', 'End']);
   await button('Reminder').click();
@@ -34,7 +35,11 @@ try {
   await page.getByText('Física de Edu').first().waitFor();
   await button('Gym').click(); await button('Exercises').click();
   await page.getByText('Bench press', { exact: true }).waitFor();
-  await button('Today').click(); await button('Settings').click(); await button('Español').click();
+  await button('Calendar').click(); await button('Settings').click(); await button('Español').click();
   await button('Proyectos').waitFor();
+  // The app reloads on the same page, and only that time.
+  await page.getByRole('heading', { name: 'Ajustes' }).waitFor();
+  await page.reload(); await button('Proyectos').waitFor();
+  assert.equal(await page.getByRole('heading', { name: 'Ajustes' }).count(), 0);
   console.log('Language: English and back, with the user data kept.');
 } finally { await browser?.close(); try { process.kill(-server.pid); } catch { /* already closed */ } }
