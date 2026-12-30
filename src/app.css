@@ -581,7 +581,9 @@ h1, h2, h3 { text-wrap: balance; }
 .gym-bodyweight small { color: var(--muted); font-size: 14px; }
 .gym-when { margin-top: 16px; display: grid; grid-template-columns: minmax(0, 1fr) 98px; gap: 10px; }
 .gym-when label { min-width: 0; color: var(--muted); font-size: 14px; }
-.gym-when input { width: 100%; min-width: 0; height: 40px; margin-top: 6px; padding: 0 12px; display: block; border: 0; border-radius: 13px; outline: 0 !important; background: var(--hover); color: var(--text); font-size: 16px; -webkit-appearance: none; appearance: none; }
+.gym-when input { width: 100%; min-width: 0; height: 40px; margin-top: 6px; padding: 0 12px; display: flex; align-items: center; text-align: center; border: 0; border-radius: 13px; outline: 0 !important; background: var(--hover); color: var(--text); font-size: 16px; -webkit-appearance: none; appearance: none; }
+/* iOS centres the value only while the field is a flex box, and leaves 24px on its right for an arrow that is not drawn. */
+.gym-when input::-webkit-date-and-time-value { flex: 1; margin: 0; text-align: center; }
 :is(.gym-when, .gym-bodyweight) input:focus { box-shadow: inset 0 0 0 2px var(--accent); }
 .gym-when p { grid-column: 1 / -1; margin: 0; color: var(--red); font-size: 14px; }
 .gym-note::placeholder { color: var(--faint); }
