@@ -3,12 +3,13 @@ import UserNotifications
 import ActivityKit
 import UIKit
 import Security
+import WebKit
 
 @objc(NoteHubPlugin)
 public class NoteHubPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "NoteHubPlugin"
     public let jsName = "NoteHubNative"
-    public let pluginMethods: [CAPPluginMethod] = ["permission", "openSettings", "sync", "refreshActivity", "pendingActions", "acknowledge", "pendingNavigation", "acknowledgeNavigation", "authGet", "authSet", "authRemove", "keyboardLock"].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
+    public let pluginMethods: [CAPPluginMethod] = ["permission", "openSettings", "sync", "refreshActivity", "syncWorkout", "pendingActions", "acknowledge", "pendingNavigation", "acknowledgeNavigation", "authGet", "authSet", "authRemove", "keyboardLock"].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
 
     private func authQuery(_ call: CAPPluginCall) -> [String: Any]? {
         guard let key = call.getString("key"), key.hasPrefix("sb-"), key.contains("-auth-token") else {
@@ -103,6 +104,7 @@ public class NoteHubPlugin: CAPPlugin, CAPBridgedPlugin {
     }
     @objc func sync(_ call: CAPPluginCall) {
         guard let raw = call.getArray("items") else { call.reject("Datos de calendario inválidos"); return }
+        if let language = call.getString("language") { Interface.english = language == "en" }
         // Decode each entry separately: one malformed item must not cancel every other notice.
         let items = raw.compactMap { entry in
             (try? JSONSerialization.data(withJSONObject: entry)).flatMap { try? JSONDecoder().decode(ReminderItem.self, from: $0) }
@@ -122,7 +124,7 @@ public class NoteHubPlugin: CAPPlugin, CAPBridgedPlugin {
                 let upcoming = next.filter { $0.due > Date().timeIntervalSince1970 }.sorted { $0.due < $1.due }.prefix(60)
                 var categories = next.filter { $0.kind == "event" }.map { item in
                     var actions = item.checklist.filter { !$0.done }.prefix(3).map { UNNotificationAction(identifier: "check:\($0.id)", title: "✓ \($0.text)", options: []) }
-                    actions.append(UNNotificationAction(identifier: "delete", title: "Borrar", options: .destructive))
+                    actions.append(UNNotificationAction(identifier: "delete", title: Interface.text("Borrar", "Delete"), options: .destructive))
                     return UNNotificationCategory(identifier: item.id, actions: actions, intentIdentifiers: [])
                 }
                 categories.append(UNNotificationCategory(identifier: "notehub-reminder", actions: [], intentIdentifiers: [], options: .customDismissAction))
@@ -149,6 +151,19 @@ public class NoteHubPlugin: CAPPlugin, CAPBridgedPlugin {
         await ReminderStore.syncActivities(allowCreation: UIApplication.shared.applicationState == .active)
         call.resolve()
     } }
+    @objc func syncWorkout(_ call: CAPPluginCall) {
+        var workout: WorkoutSession?
+        if let raw = call.getObject("workout") {
+            guard let data = try? JSONSerialization.data(withJSONObject: raw), let value = try? JSONDecoder().decode(WorkoutSession.self, from: data) else {
+                call.reject("Datos del entrenamiento inválidos"); return
+            }
+            workout = value
+        }
+        Task { @MainActor in
+            await WorkoutStore.sync(workout, allowCreation: UIApplication.shared.applicationState != .background)
+            call.resolve()
+        }
+    }
     @objc func pendingActions(_ call: CAPPluginCall) { Task { @MainActor in
         let data = try? JSONEncoder().encode(ReminderStore.actions)
         call.resolve(["actions": (data.flatMap { try? JSONSerialization.jsonObject(with: $0) }) ?? []])
@@ -185,9 +200,9 @@ enum NotificationPermission {
                     while let next = presenter.presentedViewController { presenter = next }
                     if presenter is UIAlertController { return }
                     alertShown = true
-                    let alert = UIAlertController(title: "Activa las notificaciones", message: "NoteHub necesita las notificaciones para avisarte de tus recordatorios y eventos. Actívalas en Ajustes del iPhone.", preferredStyle: .alert)
-                    alert.addAction(UIAlertAction(title: "Ahora no", style: .cancel) { _ in alertShown = false })
-                    alert.addAction(UIAlertAction(title: "Abrir Ajustes", style: .default) { _ in alertShown = false; openSettings() })
+                    let alert = UIAlertController(title: Interface.text("Activa las notificaciones", "Turn on notifications"), message: Interface.text("NoteHub necesita las notificaciones para avisarte de tus recordatorios y eventos. Actívalas en Ajustes del iPhone.", "NoteHub needs notifications to tell you about your reminders and events. Turn them on in the iPhone Settings."), preferredStyle: .alert)
+                    alert.addAction(UIAlertAction(title: Interface.text("Ahora no", "Not now"), style: .cancel) { _ in alertShown = false })
+                    alert.addAction(UIAlertAction(title: Interface.text("Abrir Ajustes", "Open Settings"), style: .default) { _ in alertShown = false; openSettings() })
                     presenter.present(alert, animated: true)
                 }
             default:
@@ -200,10 +215,15 @@ class NoteHubViewController: CAPBridgeViewController {
     // iOS scrolls the whole page up to reveal a focused field, dragging the toolbars and buttons with it.
     static var keepsPagePinned = false
     private var offsetObservation: NSKeyValueObservation?
+    private var dialogs: DialogDelegate?
 
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(NoteHubPlugin())
         hideFormAccessoryBar()
+        if let webView, let original = webView.uiDelegate as? NSObject & WKUIDelegate {
+            dialogs = DialogDelegate(original: original, presenter: self)
+            webView.uiDelegate = dialogs
+        }
         offsetObservation = webView?.scrollView.observe(\.contentOffset) { scrollView, _ in
             if NoteHubViewController.keepsPagePinned && scrollView.contentOffset != .zero { scrollView.contentOffset = .zero }
         }
@@ -231,5 +251,40 @@ class NoteHubViewController: CAPBridgeViewController {
         let keyboard = webView.convert(frame, from: nil)
         let height = max(0, webView.bounds.maxY - keyboard.minY)
         webView.evaluateJavaScript("window.dispatchEvent(new CustomEvent('notehub-keyboard', { detail: { height: \(Int(height.rounded())) } }))")
+    }
+}
+
+/// Capacitor always labels its dialogs "Cancel" and "Ok". This shows them in the interface language and leaves the rest to Capacitor.
+final class DialogDelegate: NSObject, WKUIDelegate {
+    private let original: NSObject & WKUIDelegate
+    private weak var presenter: UIViewController?
+    init(original: NSObject & WKUIDelegate, presenter: UIViewController) { self.original = original; self.presenter = presenter }
+
+    override func responds(to selector: Selector!) -> Bool { super.responds(to: selector) || original.responds(to: selector) }
+    override func forwardingTarget(for selector: Selector!) -> Any? { original }
+
+    private var cancel: String { Interface.text("Cancelar", "Cancel") }
+    private var accept: String { Interface.text("Aceptar", "OK") }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        guard let presenter else { completionHandler(false); return }
+        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: cancel, style: .cancel) { _ in completionHandler(false) })
+        alert.addAction(UIAlertAction(title: accept, style: .default) { _ in completionHandler(true) })
+        presenter.present(alert, animated: true)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
+        // Capacitor sends some of its own calls as a prompt that holds JSON.
+        let isCall = (try? JSONSerialization.jsonObject(with: Data(prompt.utf8))) is [String: Any]
+        guard !isCall, let presenter else {
+            original.webView?(webView, runJavaScriptTextInputPanelWithPrompt: prompt, defaultText: defaultText, initiatedByFrame: frame, completionHandler: completionHandler)
+            return
+        }
+        let alert = UIAlertController(title: nil, message: prompt, preferredStyle: .alert)
+        alert.addTextField { $0.text = defaultText }
+        alert.addAction(UIAlertAction(title: cancel, style: .cancel) { _ in completionHandler(nil) })
+        alert.addAction(UIAlertAction(title: accept, style: .default) { _ in completionHandler(alert.textFields?.first?.text ?? "") })
+        presenter.present(alert, animated: true)
     }
 }

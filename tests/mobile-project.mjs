@@ -11,7 +11,7 @@ try {
     try { await page.goto('http://127.0.0.1:5186'); break; }
     catch (error) { if (attempt >= 20) throw error; await new Promise((resolve) => setTimeout(resolve, 250)); }
   }
-  await page.locator('.project-tile').first().waitFor();
+  await page.locator('.app-frame').waitFor();
   await page.evaluate(async () => {
     const { useWorkspace } = await import('/src/store/useWorkspace.ts');
     const { makeBlock } = await import('/src/lib/blockFactory.ts');
@@ -34,7 +34,7 @@ try {
     assert.ok(metrics.scroll <= metrics.width + 1, `two columns overflow at ${width}`);
     assert.deepEqual(await geometry(), wide);
     const toolbar = await page.locator('.canvas-toolbar').boundingBox();
-    for (const label of ['Open project explorer', 'Open AI panel']) {
+    for (const label of ['Abrir documentos', 'Abrir la IA']) {
       const button = await page.getByRole('button', { name: label, exact: true }).boundingBox();
       assert.ok(button.y + button.height < 200, `${label} should be at the top at ${width}`);
     }
@@ -47,14 +47,15 @@ try {
       return bottom;
     });
     assert.ok(lastBlock <= toolbar.y, `toolbar covers the end of the document at ${width}`);
-    await page.getByRole('button', { name: 'Open project explorer', exact: true }).click();
-    await page.getByRole('button', { name: 'Close project explorer', exact: true }).waitFor({ state: 'visible' });
-    await page.getByRole('button', { name: 'Open AI panel', exact: true }).click();
-    assert.equal(await page.locator('.project-sidebar').count(), 0);
-    // On the narrowest phones the open AI panel covers all but the edge of this button.
-    await page.getByRole('button', { name: 'Open project explorer', exact: true }).click({ position: { x: 6, y: 20 } });
-    assert.equal(await page.locator('.ai-panel').count(), 0);
-    await page.getByRole('button', { name: 'Close project explorer', exact: true }).click();
+    await page.getByRole('button', { name: 'Abrir documentos', exact: true }).click();
+    await page.getByRole('button', { name: 'Cerrar documentos', exact: true }).waitFor({ state: 'visible' });
+    // Tapping outside closes whichever panel is open.
+    await page.mouse.click(width - 12, 500);
+    await page.locator('.project-sidebar').waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: 'Abrir la IA', exact: true }).click();
+    await page.waitForTimeout(300);
+    await page.mouse.click(width / 2, 20);
+    await page.locator('.ai-panel').waitFor({ state: 'detached' });
   }
   // Ink entered while fitted must be stored in the same coordinates as desktop ink.
   await page.evaluate(async () => {
@@ -79,7 +80,8 @@ try {
   await page.setViewportSize({ width: 375, height: 900 });
   await page.waitForTimeout(100);
   const scrolling = await page.locator('.document-viewport').evaluate((element) => element.scrollWidth > element.clientWidth + 1);
-  assert.equal(scrolling, false);
+  // Three columns keep their text readable and scroll sideways instead of shrinking.
+  assert.equal(scrolling, true);
   assert.ok(Number(await page.locator('.canvas-shell').getAttribute('data-document-scale')) < 1);
   const threeColumns = await geometry();
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -101,7 +103,7 @@ try {
     const { makeBlock } = await import('/src/lib/blockFactory.ts');
     useWorkspace.getState().upsertBlock('sensitivity', { ...makeBlock('table', 0, 0), id: 'scaled-table', content: JSON.stringify([['A', 'B'], ['one', 'two']]), tableColumnWidths: [100, 100] });
   });
-  const separator = page.locator('[data-block-id="scaled-table"]').getByRole('separator', { name: 'Resize column 1' }).first();
+  const separator = page.locator('[data-block-id="scaled-table"]').getByRole('separator', { name: 'Ancho de la columna 1' }).first();
   await separator.scrollIntoViewIfNeeded();
   const resizeBox = await separator.boundingBox();
   const fittedScale = Number(await page.locator('.canvas-shell').getAttribute('data-document-scale'));

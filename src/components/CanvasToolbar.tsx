@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Braces, CheckSquare, Eraser, Image, MousePointer2, Pencil, Redo2, SquareDashed, Table2, Trash2, Type, Undo2 } from 'lucide-react';
@@ -10,10 +11,10 @@ interface CanvasToolbarProps {
 }
 
 const strokeColors = [
-  { name: 'Black', value: '#252523' }, { name: 'Gray', value: '#747474' },
-  { name: 'Red', value: '#b64a48' }, { name: 'Orange', value: '#ca7834' },
-  { name: 'Yellow', value: '#a47b22' }, { name: 'Green', value: '#477c63' },
-  { name: 'Blue', value: '#315c8f' }, { name: 'Purple', value: '#7855a1' },
+  { name: t('Negro'), value: '#252523' }, { name: t('Gris'), value: '#747474' },
+  { name: t('Rojo'), value: '#b64a48' }, { name: t('Naranja'), value: '#ca7834' },
+  { name: t('Amarillo'), value: '#a47b22' }, { name: t('Verde'), value: '#477c63' },
+  { name: t('Azul'), value: '#315c8f' }, { name: t('Morado'), value: '#7855a1' },
 ];
 
 export function CanvasToolbar({ addBlock, onImage }: CanvasToolbarProps) {
@@ -67,33 +68,33 @@ export function CanvasToolbar({ addBlock, onImage }: CanvasToolbarProps) {
       return;
     }
     const rect = (nextTool === 'ink' ? pencilRef : eraserRef).current?.getBoundingClientRect();
-    if (rect) setOptionsPosition({ left: Math.max(8, Math.min(rect.left, window.innerWidth - (nextTool === 'ink' ? 204 : 57))), bottom: window.innerHeight - rect.top + 8 });
+    if (rect) setOptionsPosition({ left: Math.max(8, Math.min(rect.left, window.innerWidth - (nextTool === 'ink' ? 236 : 72))), bottom: window.innerHeight - rect.top + 8 });
     setOptionsOpen(optionsOpen === nextTool ? null : nextTool);
     setColorsOpen(false);
   }
 
-  return <><div className="canvas-toolbar" role="toolbar" aria-label="Canvas tools">
+  return <><div className="canvas-toolbar" role="toolbar" aria-label={t('Herramientas')}>
     <div className="tool-group">
-      <button className={tool === 'select' ? 'active' : ''} onClick={() => setTool('select')} title="Select (V)"><MousePointer2 size={17} /></button>
-      <button ref={pencilRef} className={tool === 'ink' ? 'active' : ''} onClick={() => chooseDrawingTool('ink')} title="Draw (D)" aria-expanded={optionsOpen === 'ink'}><Pencil size={17} /></button>
-      <button ref={eraserRef} className={tool === 'eraser' ? 'active' : ''} onClick={() => chooseDrawingTool('eraser')} title="Eraser (E)" aria-expanded={optionsOpen === 'eraser'}><Eraser size={17} /></button>
-      <button disabled={!canUndo} onClick={() => undo(activeNoteId)} title="Undo (⌘Z)"><Undo2 size={16} /></button>
-      <button disabled={!canRedo} onClick={() => redo(activeNoteId)} title="Redo (⇧⌘Z)"><Redo2 size={16} /></button>
+      <button className={tool === 'select' ? 'active' : ''} onClick={() => setTool('select')} title={t('Seleccionar (V)')}><MousePointer2 size={17} /></button>
+      <button ref={pencilRef} className={tool === 'ink' ? 'active' : ''} onClick={() => chooseDrawingTool('ink')} title={t('Dibujar (D)')} aria-expanded={optionsOpen === 'ink'}><Pencil size={17} /></button>
+      <button ref={eraserRef} className={tool === 'eraser' ? 'active' : ''} onClick={() => chooseDrawingTool('eraser')} title={t('Borrar trazos (E)')} aria-expanded={optionsOpen === 'eraser'}><Eraser size={17} /></button>
+      <button disabled={!canUndo} onClick={() => undo(activeNoteId)} title={t('Deshacer (⌘Z)')}><Undo2 size={16} /></button>
+      <button disabled={!canRedo} onClick={() => redo(activeNoteId)} title={t('Rehacer (⇧⌘Z)')}><Redo2 size={16} /></button>
     </div>
     <span className="tool-divider" />
     <div className="tool-group add-tools">
-      <button onClick={() => addBlock('text')} title="Text block"><Type size={17} /><span>Text</span></button>
-      <button onClick={() => addBlock('code')} title="Code block"><Braces size={17} /><span>Code</span></button>
-      <button onClick={() => addBlock('checklist')} title="Checklist"><CheckSquare size={17} /><span>List</span></button>
-      <button onClick={() => addBlock('list')} title="Bulleted list block"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 5h16M9 11h11M9 17h11" /><circle cx="5" cy="11" r="1.3" fill="currentColor" stroke="none" /><circle cx="5" cy="17" r="1.3" fill="currentColor" stroke="none" /></svg><span>Bullets</span></button>
-      <button onClick={() => addBlock('table')} title="Table block"><Table2 size={17} /><span>Table</span></button>
-      <button onClick={() => addBlock('drawing')} title="Drawing space"><SquareDashed size={17} /><span>Space</span></button>
-      <button onClick={onImage} title="Upload image"><Image size={17} /><span>Image</span></button>
+      <button onClick={() => addBlock('text')} title={t('Texto')}><Type size={17} /></button>
+      <button onClick={() => addBlock('code')} title={t('Código')}><Braces size={17} /></button>
+      <button onClick={() => addBlock('checklist')} title={t('Tareas')}><CheckSquare size={17} /></button>
+      <button onClick={() => addBlock('list')} title={t('Lista')}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 5h16M9 11h11M9 17h11" /><circle cx="5" cy="11" r="1.3" fill="currentColor" stroke="none" /><circle cx="5" cy="17" r="1.3" fill="currentColor" stroke="none" /></svg></button>
+      <button onClick={() => addBlock('table')} title={t('Tabla')}><Table2 size={17} /></button>
+      <button onClick={() => addBlock('drawing')} title={t('Espacio para dibujar')}><SquareDashed size={17} /></button>
+      <button onClick={onImage} title={t('Imagen')}><Image size={17} /></button>
     </div>
   </div>
-  {optionsOpen && createPortal(<div ref={optionsRef} className={`ink-options-popover ${optionsOpen === 'eraser' ? 'eraser-options' : ''}`} role="dialog" aria-label={optionsOpen === 'ink' ? 'Drawing options' : 'Eraser options'} style={optionsPosition}>
-    {optionsOpen === 'ink' ? <><div className="ink-options-row"><button type="button" className="ink-color-button" aria-label="Drawing color" aria-expanded={colorsOpen} title="Drawing color" onClick={() => setColorsOpen(!colorsOpen)}><i style={{ background: inkColor }} /></button><select aria-label="Stroke width" value={inkWidth} onChange={(event) => setInkWidth(Number(event.target.value))}><option value="1.5">Fine</option><option value="2.5">Medium</option><option value="5">Broad</option></select></div>
-    {colorsOpen && <div className="ink-color-palette" role="group" aria-label="Drawing colors"><div className="text-color-swatches">{strokeColors.map(({ name, value }) => <button key={value} type="button" className={inkColor === value ? 'selected' : ''} style={{ background: value }} aria-label={name} title={name} onClick={() => setInkColor(value)} />)}</div><label className="text-color-custom">Custom color <input type="color" aria-label="Custom drawing color" value={inkColor} onChange={(event) => setInkColor(event.target.value)} /></label></div>}</> : <div className="ink-options-row"><button type="button" onClick={() => { clearStrokes(activeNoteId); setOptionsOpen(null); }} title="Clear all ink" aria-label="Clear all ink"><Trash2 size={15} /></button></div>}
+  {optionsOpen && createPortal(<div ref={optionsRef} className={`ink-options-popover ${optionsOpen === 'eraser' ? 'eraser-options' : ''}`} role="dialog" aria-label={optionsOpen === 'ink' ? t('Opciones de dibujo') : t('Opciones de la goma')} style={optionsPosition}>
+    {optionsOpen === 'ink' ? <><div className="ink-options-row"><button type="button" className="ink-color-button" aria-label={t('Color del trazo')} aria-expanded={colorsOpen} title={t('Color del trazo')} onClick={() => setColorsOpen(!colorsOpen)}><i style={{ background: inkColor }} /></button><select aria-label={t('Grosor')} value={inkWidth} onChange={(event) => setInkWidth(Number(event.target.value))}><option value="1.5">{t('Fino')}</option><option value="2.5">{t('Medio')}</option><option value="5">{t('Grueso')}</option></select></div>
+    {colorsOpen && <div className="ink-color-palette" role="group" aria-label={t('Colores')}><div className="text-color-swatches">{strokeColors.map(({ name, value }) => <button key={value} type="button" className={inkColor === value ? 'selected' : ''} style={{ background: value }} aria-label={name} title={name} onClick={() => setInkColor(value)} />)}</div><label className="text-color-custom">{t('Otro color')} <input type="color" aria-label={t('Otro color del trazo')} value={inkColor} onChange={(event) => setInkColor(event.target.value)} /></label></div>}</> : <div className="ink-options-row"><button type="button" onClick={() => { clearStrokes(activeNoteId); setOptionsOpen(null); }} title={t('Borrar todos los trazos')} aria-label={t('Borrar todos los trazos')}><Trash2 size={15} /></button></div>}
   </div>, document.body)}
   </>;
 }

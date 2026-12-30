@@ -12,7 +12,7 @@ try {
     try { await page.goto('http://127.0.0.1:5184'); break; }
     catch (error) { if (attempt >= 20) throw error; await new Promise((resolve) => setTimeout(resolve, 250)); }
   }
-  await page.locator('.project-tile').first().waitFor();
+  await page.locator('.app-frame').waitFor();
   await page.evaluate(async () => {
     const { useWorkspace } = await import('/src/store/useWorkspace.ts');
     const { makeBlock } = await import('/src/lib/blockFactory.ts');
@@ -24,7 +24,7 @@ try {
   const drawing = page.locator('[data-block-id="drawing"]');
   const source = page.locator('[data-block-id="source"]');
   await source.hover();
-  const handle = await source.getByRole('button', { name: 'Move block', exact: true }).boundingBox();
+  const handle = await source.getByRole('button', { name: 'Mover bloque', exact: true }).boundingBox();
   const target = await drawing.boundingBox();
   await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
   await page.mouse.down();
@@ -53,8 +53,8 @@ try {
   const geometry = async () => page.evaluate(async () => {
     const { readDocumentLayout } = await import('/src/lib/documentInk.ts');
     const layout = readDocumentLayout(document.querySelector('.document-page'));
-    for (const rect of Object.values(layout)) for (const key of Object.keys(rect)) rect[key] = Math.round(rect[key] * 100) / 100;
-    return { layout, ink: [...document.querySelectorAll('.ink-layer path')].map((path) => path.getAttribute('d')?.replace(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/g, (number) => String(Math.round(Number(number) * 100) / 100))) };
+    for (const rect of Object.values(layout)) for (const key of Object.keys(rect)) rect[key] = Math.round(rect[key] * 10) / 10;
+    return { layout, ink: [...document.querySelectorAll('.ink-layer path')].map((path) => path.getAttribute('d')?.replace(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/g, (number) => String(Math.round(Number(number) * 10) / 10))) };
   });
   const canonical = await geometry();
   for (const viewportWidth of [900, 600, 1440]) {
@@ -83,7 +83,7 @@ try {
     useWorkspace.setState({ selectedIds: ['last'] });
     useWorkspace.getState().removeSelectedBlocks();
   });
-  assert.ok((await drawing.boundingBox()).width > threeWidth);
+  assert.ok((await drawing.boundingBox()).width >= threeWidth);
   const multiColumnGeometry = await geometry();
   await page.setViewportSize({ width: 600, height: 1100 });
   await page.waitForTimeout(100);

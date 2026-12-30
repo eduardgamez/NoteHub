@@ -1,13 +1,16 @@
+import { t } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, ChevronDown, ChevronRight, Copy, FilePlus2, FileText, Folder, FolderPlus, MoreHorizontal, Pencil, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Brain, ChevronDown, ChevronRight, Copy, FilePlus2, FileText, Folder, FolderPlus, MoreHorizontal, Pencil, Trash2, X } from 'lucide-react';
 import { useWorkspace } from '../store/useWorkspace';
+import { navigate } from '../lib/navigate';
 import type { Folder as FolderRecord, Note } from '../types';
 
 type MenuState = { kind: 'blank' | 'folder' | 'note'; id?: string; x: number; y: number };
 type EditState = { kind: 'folder' | 'note'; id?: string; parentId?: string; value: string };
 
-export function Sidebar() {
+/** `page` shows the same tree as a full screen, which is how a project opens on phones. */
+export function Sidebar({ page = false, closing = false }: { page?: boolean; closing?: boolean }) {
   const projectId = useWorkspace((state) => state.activeProjectId);
   const project = useWorkspace((state) => state.projects.find((item) => item.id === state.activeProjectId));
   const allFolders = useWorkspace((state) => state.folders);
@@ -18,7 +21,6 @@ export function Sidebar() {
   const activeView = useWorkspace((state) => state.activeView);
   const setActiveNote = useWorkspace((state) => state.setActiveNote);
   const setActiveView = useWorkspace((state) => state.setActiveView);
-  const setAiOpen = useWorkspace((state) => state.setAiOpen);
   const setSidebarOpen = useWorkspace((state) => state.setSidebarOpen);
   const addFolder = useWorkspace((state) => state.addFolder);
   const updateFolder = useWorkspace((state) => state.updateFolder);
@@ -76,7 +78,7 @@ export function Sidebar() {
   }
 
   function draftInput() {
-    return <input ref={inputRef} aria-label={editing?.id ? `Rename ${editing.kind}` : `New ${editing?.kind} name`} placeholder={editing?.kind === 'folder' ? 'Folder name' : 'Document name'} value={editing?.value ?? ''} onChange={(event) => setEditing((current) => current ? { ...current, value: event.target.value } : null)} onBlur={() => finishEditing(true)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); finishEditing(true); } if (event.key === 'Escape') { event.preventDefault(); finishEditing(false); } }} />;
+    return <input ref={inputRef} aria-label={editing?.id ? t('Cambiar nombre') : editing?.kind === 'folder' ? t('Nombre de la carpeta nueva') : t('Nombre de la nota nueva')} placeholder={editing?.kind === 'folder' ? t('Nombre de la carpeta') : t('Nombre de la nota')} value={editing?.value ?? ''} onChange={(event) => setEditing((current) => current ? { ...current, value: event.target.value } : null)} onBlur={() => finishEditing(true)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); finishEditing(true); } if (event.key === 'Escape') { event.preventDefault(); finishEditing(false); } }} />;
   }
 
   function newItem(parentId?: string) {
@@ -87,7 +89,7 @@ export function Sidebar() {
   function noteRow(note: Note) {
     const renaming = editing?.kind === 'note' && editing.id === note.id;
     return <div className="tree-item-entry" key={note.id}>
-      {renaming ? <div className="tree-draft-row"><FileText size={14} />{draftInput()}</div> : <><button className={`tree-document ${!note.folderId ? 'root-document' : ''} ${activeNoteId === note.id && activeView === 'note' ? 'active' : ''}`} onClick={() => setActiveNote(note.id)}><FileText size={14} /><span>{note.title}</span></button><button className={`tree-item-more ${menu?.kind === 'note' && menu.id === note.id ? 'open' : ''}`} type="button" aria-label={`Options for document ${note.title}`} aria-expanded={menu?.kind === 'note' && menu.id === note.id} onClick={(event) => { const rect = event.currentTarget.getBoundingClientRect(); showMenu('note', note.id, rect.right + 5, rect.top); }}><MoreHorizontal size={16} /></button></>}
+      {renaming ? <div className="tree-draft-row"><FileText size={14} />{draftInput()}</div> : <><button className={`tree-document ${!note.folderId ? 'root-document' : ''} ${activeNoteId === note.id && activeView === 'note' ? 'active' : ''}`} onClick={() => setActiveNote(note.id)}><FileText size={18} /><span>{note.title}</span></button><button className={`tree-item-more ${menu?.kind === 'note' && menu.id === note.id ? 'open' : ''}`} type="button" aria-label={t`Opciones de ${note.title}`} aria-expanded={menu?.kind === 'note' && menu.id === note.id} onClick={(event) => { const rect = event.currentTarget.getBoundingClientRect(); showMenu('note', note.id, rect.right + 5, rect.top); }}><MoreHorizontal size={16} /></button></>}
     </div>;
   }
 
@@ -95,7 +97,7 @@ export function Sidebar() {
     const isOpen = !collapsed.includes(folder.id);
     const renaming = editing?.kind === 'folder' && editing.id === folder.id;
     return <div className="tree-folder" key={folder.id}>
-      <div className="tree-item-entry">{renaming ? <div className="tree-draft-row"><Folder size={15} />{draftInput()}</div> : <><button className={`tree-folder-row ${selectedFolderId === folder.id ? 'selected' : ''}`} onClick={() => { setSelectedFolderId(folder.id); setCollapsed((current) => isOpen ? [...current, folder.id] : current.filter((id) => id !== folder.id)); }}><span>{isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}</span><Folder size={15} /><strong>{folder.title}</strong></button><button className={`tree-item-more ${menu?.kind === 'folder' && menu.id === folder.id ? 'open' : ''}`} type="button" aria-label={`Options for folder ${folder.title}`} aria-expanded={menu?.kind === 'folder' && menu.id === folder.id} onClick={(event) => { const rect = event.currentTarget.getBoundingClientRect(); showMenu('folder', folder.id, rect.right + 5, rect.top); }}><MoreHorizontal size={16} /></button></>}</div>
+      <div className="tree-item-entry">{renaming ? <div className="tree-draft-row"><Folder size={15} />{draftInput()}</div> : <><button className={`tree-folder-row ${selectedFolderId === folder.id ? 'selected' : ''}`} onClick={() => { setSelectedFolderId(folder.id); setCollapsed((current) => isOpen ? [...current, folder.id] : current.filter((id) => id !== folder.id)); }}><span>{isOpen ? <ChevronDown size={17} /> : <ChevronRight size={17} />}</span><strong>{folder.title}</strong></button><button className={`tree-item-more ${menu?.kind === 'folder' && menu.id === folder.id ? 'open' : ''}`} type="button" aria-label={t`Opciones de la carpeta ${folder.title}`} aria-expanded={menu?.kind === 'folder' && menu.id === folder.id} onClick={(event) => { const rect = event.currentTarget.getBoundingClientRect(); showMenu('folder', folder.id, rect.right + 5, rect.top); }}><MoreHorizontal size={16} /></button></>}</div>
       {isOpen && <div className="tree-documents">{folders.filter((child) => child.parentId === folder.id).map(folderRow)}{notes.filter((note) => note.folderId === folder.id).map(noteRow)}{newItem(folder.id)}</div>}
     </div>;
   }
@@ -103,20 +105,23 @@ export function Sidebar() {
   const targetFolder = menu?.kind === 'folder' ? folders.find((folder) => folder.id === menu.id) : undefined;
   const targetNote = menu?.kind === 'note' ? notes.find((note) => note.id === menu.id) : undefined;
 
-  return <aside className="project-sidebar" onContextMenu={(event) => {
-    if (event.target instanceof Element && event.target.closest('.project-sidebar-heading, .tree-item-entry, .tree-draft-row')) { event.preventDefault(); return; }
+  return <aside className={page ? 'project-page page' : 'project-sidebar'} data-closing={closing || undefined} inert={closing} onContextMenu={(event) => {
+    if (event.target instanceof Element && event.target.closest('button, .project-sidebar-heading, .tree-item-entry, .tree-draft-row')) { event.preventDefault(); return; }
     event.preventDefault();
     showMenu('blank', undefined, event.clientX + 6, event.clientY);
   }}>
-    <div className="project-sidebar-heading"><button aria-label="Back to home" onClick={() => { setActiveView('calendar'); setAiOpen(false); }}><ArrowLeft size={19} /></button><strong>PROJECTS</strong><button type="button" className="project-sidebar-close" aria-label="Close project explorer" title="Close project explorer" onClick={() => setSidebarOpen(false)}><X size={20} /></button></div>
-    {project ? <div className="project-tree"><div className="project-tree-root"><span>{project.emoji}</span><strong>{project.title}</strong><button type="button" aria-label="New folder" title="New folder" onClick={() => startCreate('folder')}><FolderPlus size={16} /></button><button type="button" aria-label="New document" title="New document" onClick={() => startCreate('note')}><FilePlus2 size={16} /></button></div>
+    <div className="project-sidebar-heading"><button type="button" aria-label={t('Volver a proyectos')} onClick={() => navigate('projects')}><ArrowLeft size={21} /></button><strong>{project?.title ?? t('Proyecto')}</strong><button type="button" aria-label={t('Nueva carpeta')} title={t('Nueva carpeta')} onClick={() => startCreate('folder')}><FolderPlus size={19} /></button><button type="button" aria-label={t('Nuevo documento')} title={t('Nuevo documento')} onClick={() => startCreate('note')}><FilePlus2 size={19} /></button>{!page && <button type="button" className="project-sidebar-close" aria-label={t('Cerrar documentos')} title={t('Cerrar documentos')} onClick={() => setSidebarOpen(false)}><X size={20} /></button>}</div>
+    {project ? <div className="project-tree">
+      {page && <h1>{project.title}</h1>}
       <div className="project-tree-children">{folders.filter((folder) => !folder.parentId || !folders.some((parent) => parent.id === folder.parentId)).map(folderRow)}{notes.filter((note) => !note.folderId || !folders.some((folder) => folder.id === note.folderId)).map(noteRow)}{newItem()}</div>
-    </div> : <p className="project-tree-empty">Project not found.</p>}
-    {menu && createPortal(<div ref={menuRef} className="project-context-menu" role="menu" aria-label="Project item options" style={{ left: menu.x, top: menu.y }}>
-      {(menu.kind === 'blank' || targetFolder) && <><button role="menuitem" onClick={() => startCreate('folder', targetFolder?.id)}><FolderPlus size={15} />New folder</button><button role="menuitem" onClick={() => startCreate('note', targetFolder?.id)}><FilePlus2 size={15} />New document</button></>}
+      {!folders.length && !notes.length && !editing && <p className="empty-note">{t('Todavía no hay notas.')}</p>}
+      <button type="button" className={`project-memory-link ${activeView === 'context' ? 'active' : ''}`} onClick={() => { setActiveView('context'); if (window.innerWidth <= 820) setSidebarOpen(false); }}><Brain size={18} /><span>{t('Lo que la IA sabe de este proyecto')}</span><small>{project.context.length || ''}</small></button>
+    </div> : <p className="project-tree-empty">{t('No se encuentra el proyecto.')}</p>}
+    {menu && createPortal(<div ref={menuRef} className="project-context-menu" role="menu" aria-label={t('Opciones')} style={{ left: menu.x, top: menu.y }}>
+      {(menu.kind === 'blank' || targetFolder) && <><button role="menuitem" onClick={() => startCreate('folder', targetFolder?.id)}><FolderPlus size={15} />{t('Nueva carpeta')}</button><button role="menuitem" onClick={() => startCreate('note', targetFolder?.id)}><FilePlus2 size={15} />{t('Nuevo documento')}</button></>}
       {(targetFolder || targetNote) && <div className="project-context-divider" />}
-      {targetFolder && <><button role="menuitem" onClick={() => { setEditing({ kind: 'folder', id: targetFolder.id, parentId: targetFolder.parentId, value: targetFolder.title }); setMenu(null); }}><Pencil size={15} />Rename</button><button role="menuitem" onClick={() => { duplicateFolder(targetFolder.id); setMenu(null); }}><Copy size={15} />Duplicate</button><button role="menuitem" className="danger" onClick={() => { setMenu(null); if (window.confirm(`Delete “${targetFolder.title}” and everything inside it?`)) removeFolder(targetFolder.id); }}><Trash2 size={15} />Delete</button></>}
-      {targetNote && <><button role="menuitem" onClick={() => { setEditing({ kind: 'note', id: targetNote.id, parentId: targetNote.folderId, value: targetNote.title }); setMenu(null); }}><Pencil size={15} />Rename</button><button role="menuitem" onClick={() => { duplicateNote(targetNote.id); setMenu(null); }}><Copy size={15} />Duplicate</button><button role="menuitem" className="danger" onClick={() => { setMenu(null); if (window.confirm(`Delete “${targetNote.title}”?`)) removeNote(targetNote.id); }}><Trash2 size={15} />Delete</button></>}
+      {targetFolder && <><button role="menuitem" onClick={() => { setEditing({ kind: 'folder', id: targetFolder.id, parentId: targetFolder.parentId, value: targetFolder.title }); setMenu(null); }}><Pencil size={15} />{t('Cambiar nombre')}</button><button role="menuitem" onClick={() => { duplicateFolder(targetFolder.id); setMenu(null); }}><Copy size={15} />{t('Duplicar')}</button><button role="menuitem" className="danger" onClick={() => { setMenu(null); if (window.confirm(t`¿Eliminar «${targetFolder.title}» y todo lo que contiene?`)) removeFolder(targetFolder.id); }}><Trash2 size={15} />{t('Eliminar')}</button></>}
+      {targetNote && <><button role="menuitem" onClick={() => { setEditing({ kind: 'note', id: targetNote.id, parentId: targetNote.folderId, value: targetNote.title }); setMenu(null); }}><Pencil size={15} />{t('Cambiar nombre')}</button><button role="menuitem" onClick={() => { duplicateNote(targetNote.id); setMenu(null); }}><Copy size={15} />{t('Duplicar')}</button><button role="menuitem" className="danger" onClick={() => { setMenu(null); if (window.confirm(t`¿Eliminar «${targetNote.title}»?`)) removeNote(targetNote.id); }}><Trash2 size={15} />{t('Eliminar')}</button></>}
     </div>, document.body)}
   </aside>;
 }

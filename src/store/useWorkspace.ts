@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useGymDraft } from '../gym/draft';
 import { completedSets, finishedWorkout } from '../gym/workout';
 import { isGymKind, type GymPayload } from '../ai/gymAccess';
@@ -66,6 +67,8 @@ interface WorkspaceStore extends WorkspaceStateData {
   upsertBlock: (noteId: string, block: CanvasBlock, broadcast?: boolean, recordHistory?: boolean) => void;
   insertBlockAfter: (noteId: string, block: CanvasBlock, afterBlockId?: string | null, broadcast?: boolean, recordHistory?: boolean) => void;
   reorderBlock: (noteId: string, blockId: string, targetId: string, before: boolean, side?: boolean, broadcast?: boolean, recordHistory?: boolean, row?: boolean) => void;
+  moveSelectedBlocks: (targetId: string, before: boolean, side: boolean, row: boolean) => void;
+  duplicateSelectedBlocks: () => void;
   removeSelectedBlocks: () => void;
   copySelectedBlocks: () => void;
   pasteBlocks: () => void;
@@ -275,7 +278,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
   openProject(id) {
     if (id === 'gym') { set({ activeProjectId: id, activeView: 'gym', selectedIds: [], activeBlockId: null, aiTextSelection: null }); return; }
     const first = Object.values(get().notes).find((note) => note.projectId === id);
-    set({ activeProjectId: id, activeNoteId: first?.id ?? get().activeNoteId, activeView: first ? 'note' : 'project', aiOpen: aiOpensByDefault(), sidebarOpen: window.innerWidth > 820, selectedIds: [], activeBlockId: null, aiTextSelection: null });
+    set({ activeProjectId: id, activeNoteId: first?.id ?? get().activeNoteId, activeView: first && window.innerWidth > 820 ? 'note' : 'project', aiOpen: aiOpensByDefault(), sidebarOpen: window.innerWidth > 820, selectedIds: [], activeBlockId: null, aiTextSelection: null });
   },
   addProject(project) { set((state) => ({ projects: [...state.projects, project] })); persist(get()); syncEngine.publish({ kind: 'project.upsert', project }); },
   updateProject(project) { set((state) => ({ projects: state.projects.map((item) => item.id === project.id ? project : item) })); persist(get()); syncEngine.publish({ kind: 'project.upsert', project }); },
@@ -296,7 +299,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     const descendants = folderTreeIds(state.folders, id);
     const sourceFolders = state.folders.filter((folder) => descendants.has(folder.id));
     const ids = new Map(sourceFolders.map((folder) => [folder.id, crypto.randomUUID()]));
-    const copies = sourceFolders.map((folder) => ({ ...structuredClone(folder), id: ids.get(folder.id)!, title: folder.id === id ? `${folder.title} copy` : folder.title, parentId: folder.id === id ? folder.parentId : ids.get(folder.parentId!) }));
+    const copies = sourceFolders.map((folder) => ({ ...structuredClone(folder), id: ids.get(folder.id)!, title: folder.id === id ? t`${folder.title} (copia)` : folder.title, parentId: folder.id === id ? folder.parentId : ids.get(folder.parentId!) }));
     const noteCopies = Object.values(state.notes).filter((note) => note.folderId && descendants.has(note.folderId)).map((note) => copiedNote(note, note.title, ids.get(note.folderId!)));
     set((current) => ({ folders: [...current.folders, ...copies], notes: { ...current.notes, ...Object.fromEntries(noteCopies.map((note) => [note.id, note])) } }));
     persist(get());
@@ -323,7 +326,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     set((state) => ({ notes: { ...state.notes, [id]: renamed } }));
     persist(get()); syncEngine.publish({ kind: 'note.upsert', note: renamed });
   },
-  duplicateNote(id) { const note = get().notes[id]; if (note) get().addNote(copiedNote(note, `${note.title} copy`)); },
+  duplicateNote(id) { const note = get().notes[id]; if (note) get().addNote(copiedNote(note, t`${note.title} (copia)`)); },
   removeNote(id) {
     if (!get().notes[id]) return;
     set((state) => {
@@ -415,6 +418,19 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     // The resulting layout travels with the move, so every device ends up with
     // exactly these rows and columns even if its copy had drifted.
     if (broadcast) syncEngine.publish({ kind: 'block.reorder', noteId, blockId, targetId, before, side, row, layout: layoutOf(next) });
+  },
+  moveSelectedBlocks(targetId, before, side, row) {
+    const { activeNoteId, selectedIds, notes } = get();
+    const ids = notes[activeNoteId]?.blocks.filter((block) => selectedIds.includes(block.id) && !block.isTitle && block.id !== targetId).map((block) => block.id) ?? [];
+    // One undo step for the whole group; the rest follow the first one, in document order.
+    ids.forEach((id, index) => get().reorderBlock(activeNoteId, id, index ? ids[index - 1] : targetId, index ? false : before, index ? false : side, true, !index, index ? false : row));
+  },
+  duplicateSelectedBlocks() {
+    const kept = blockClipboard;
+    get().copySelectedBlocks();
+    blockClipboard = blockClipboard.filter((block) => !block.isTitle);
+    get().pasteBlocks();
+    blockClipboard = kept;
   },
   removeSelectedBlocks() {
     const { activeNoteId, selectedIds } = get();
@@ -590,7 +606,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     set((state) => {
       const changed = profile.notes !== state.personalProfile.notes || JSON.stringify(profile.answers) !== JSON.stringify(state.personalProfile.answers);
       // Without changes updatedAt stays the same, so open chats need not read the memory again.
-      return { personalProfile: { ...profile, lastReviewAt: Date.now(), updatedAt: changed ? Math.max(Date.now(), state.personalProfile.updatedAt + 1) : state.personalProfile.updatedAt } };
+      return { personalProfile: { ...profile, assistant: state.personalProfile.assistant, lastReviewAt: Date.now(), updatedAt: changed ? Math.max(Date.now(), state.personalProfile.updatedAt + 1) : state.personalProfile.updatedAt } };
     });
     persist(get()); syncEngine.publish({ kind: 'profile.upsert', profile: get().personalProfile });
   },

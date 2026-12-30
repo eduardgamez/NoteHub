@@ -15,7 +15,7 @@ export function resolveTheme(saved: string | null, prefersDark: boolean): Theme 
 function applyTheme(theme: Theme, preference: 'system' | Theme) {
   document.documentElement.dataset.theme = theme;
   document.documentElement.dataset.themePreference = preference;
-  document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#191a1a' : '#f7f7f5');
+  document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#101211' : '#ffffff');
 }
 
 export function useTheme() {

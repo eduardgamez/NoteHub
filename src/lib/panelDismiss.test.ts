@@ -46,6 +46,12 @@ it('closes a panel when swiping it toward its edge', () => {
   swipe(document.getElementById('doc')!, -80, 120);
   expect(close).not.toHaveBeenCalled();
   swipe(document.getElementById('doc')!, -80);
+  // On phones the AI is a sheet, so it goes down instead of sideways.
   swipe(document.getElementById('chat')!, 80);
+  expect(close.mock.calls.map(([panel]) => panel)).toEqual(['sidebar']);
+  swipe(document.getElementById('chat')!, 0, 80);
   expect(close.mock.calls.map(([panel]) => panel)).toEqual(['sidebar', 'ai']);
+  narrow = false;
+  swipe(document.getElementById('chat')!, 80);
+  expect(close.mock.calls.map(([panel]) => panel)).toEqual(['sidebar', 'ai', 'ai']);
 });

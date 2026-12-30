@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useWorkspace } from '../store/useWorkspace';
 import { aiProvider } from './provider';
 import { currentTimeContext } from './currentTime';
@@ -7,7 +8,7 @@ import { eventTime, hasStandingRequests, missingEvents, standingRequestContext }
 import { REVIEW_MESSAGE_PREFIX, applyMemoryChanges, memoryReviewContext } from './memoryReview';
 
 /** What a proposal to delete a line shows as its result. */
-export const REMOVED_LINE = 'Eliminar esta línea';
+export const REMOVED_LINE = t('Eliminar esta línea');
 const RETRY_AFTER = 10 * 60_000;
 let failedAt = 0;
 /** A failed daily review is tried again later, not with every message. */
@@ -40,14 +41,14 @@ export async function runMemoryReview(threadId: string, options: { model?: strin
     const suggestions = userLines.filter(({ line }) => !state.pendingProposals.some((item) => item.kind === 'profile.update' && item.payload.line === line));
     if (!state.chatSessions[threadId]) return true;
     const events = checksCalendar ? missingEvents(response.proposals ?? [], state.calendarEvents, state.pendingProposals, now, weeks) : [];
-    const text = [response.text.trim(), events.length ? `${events.length === 1 ? 'Falta 1 evento' : `Faltan ${events.length} eventos`} de lo que me encargaste. ${events.length === 1 ? 'Lo tienes' : 'Los tienes'} aquí para aprobar.` : ''].filter(Boolean).join('\n\n');
-    if (text) state.appendChatMessage(threadId, { id: `${REVIEW_MESSAGE_PREFIX}${crypto.randomUUID()}`, role: 'assistant', content: `**Memoria personal**\n\n${text}`, createdAt: Date.now() });
+    const text = [response.text.trim(), events.length ? t`${events.length === 1 ? t('Falta 1 evento') : t`Faltan ${events.length} eventos`} de lo que me encargaste. ${events.length === 1 ? t('Lo tienes') : t('Los tienes')} aquí para aprobar.` : ''].filter(Boolean).join('\n\n');
+    if (text) state.appendChatMessage(threadId, { id: `${REVIEW_MESSAGE_PREFIX}${crypto.randomUUID()}`, role: 'assistant', content: t`**Memoria personal**\n\n${text}`, createdAt: Date.now() });
     if (suggestions.length) state.enqueueProposals(suggestions.map((change) => ({
-      id: crypto.randomUUID(), threadId, kind: 'profile.update' as const, title: 'Actualizar tu memoria personal', description: 'Este texto lo escribiste tú, así que solo cambia si lo apruebas.',
+      id: crypto.randomUUID(), threadId, kind: 'profile.update' as const, title: t('Actualizar tu memoria personal'), description: t('Este texto lo escribiste tú, así que solo cambia si lo apruebas.'),
       before: change.line, after: change.value || REMOVED_LINE, payload: { ...change }, status: 'pending' as const, createdAt: Date.now(),
     })));
     if (events.length) state.enqueueProposals(events.map((event) => ({
-      id: crypto.randomUUID(), threadId, kind: 'calendar.create' as const, title: `${event.title} · ${eventTime(event.start, event.end)}`, description: 'Crear evento de un encargo guardado en tu memoria personal.',
+      id: crypto.randomUUID(), threadId, kind: 'calendar.create' as const, title: `${event.title} · ${eventTime(event.start, event.end)}`, description: t('Crear evento de un encargo guardado en tu memoria personal.'),
       after: event.title, payload: { ...event }, status: 'pending' as const, createdAt: Date.now(),
     })));
     return true;

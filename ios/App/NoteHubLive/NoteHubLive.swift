@@ -2,7 +2,7 @@ import WidgetKit
 import SwiftUI
 import ActivityKit
 
-@main struct NoteHubLive: WidgetBundle { var body: some Widget { ReminderLiveActivity() } }
+@main struct NoteHubLive: WidgetBundle { var body: some Widget { ReminderLiveActivity(); WorkoutLiveActivity() } }
 struct ReminderLiveActivity: Widget {
     private let cardBackground = Color(red: 0.98, green: 0.96, blue: 0.89)
     private let headerBackground = Color(red: 0.86, green: 0.82, blue: 0.73)
@@ -17,13 +17,14 @@ struct ReminderLiveActivity: Widget {
         formatter.locale = Locale(identifier: "es_ES")
         formatter.timeZone = .autoupdatingCurrent
         formatter.dateFormat = "HH:mm"
-        return "de \(formatter.string(from: Date(timeIntervalSince1970: start))) a \(formatter.string(from: Date(timeIntervalSince1970: end)))"
+        let from = formatter.string(from: Date(timeIntervalSince1970: start)), to = formatter.string(from: Date(timeIntervalSince1970: end))
+        return Interface.text("de \(from) a \(to)", "\(from) to \(to)", inEnglish: state.english ?? false)
     }
     private func heading(_ state: ReminderAttributes.ContentState, compact: Bool, remainingTasks: Int) -> some View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 if state.kind == "event" {
-                    Text("EN CURSO:")
+                    Text(Interface.text("EN CURSO:", "NOW:", inEnglish: state.english ?? false))
                         .font(.system(size: 10, weight: .medium))
                         .tracking(0.5)
                         .foregroundStyle(cardLabel)
@@ -42,12 +43,12 @@ struct ReminderLiveActivity: Widget {
             }
             if remainingTasks > 0 {
                 Spacer(minLength: 0)
-                Text("+ \(remainingTasks) tareas")
+                Text(Interface.text("+ \(remainingTasks) tareas", "+ \(remainingTasks) tasks", inEnglish: state.english ?? false))
                     .font(.system(size: 11))
                     .foregroundStyle(cardSecondary)
                     .lineLimit(1)
                     .frame(width: 66, alignment: .trailing)
-                    .accessibilityLabel("\(remainingTasks) tareas más en NoteHub")
+                    .accessibilityLabel(Interface.text("\(remainingTasks) tareas más en NoteHub", "\(remainingTasks) more tasks in NoteHub", inEnglish: state.english ?? false))
             }
         }
         .padding(.vertical, compact ? 8 : 12)
@@ -119,7 +120,7 @@ struct ReminderLiveActivity: Widget {
                         if let task = context.state.checklist.first(where: { !$0.done }) {
                             Toggle(isOn: task.done, intent: CheckReminderIntent(reminderId: context.state.targetId ?? context.attributes.id, taskId: task.id, done: !task.done)) { Text(task.text) }
                                 .toggleStyle(ReminderTaskToggleStyle())
-                        } else { Text(context.state.checklist.isEmpty && (context.state.completed ?? 0) == 0 ? "Recordatorio" : "Tareas completadas").font(.caption) }
+                        } else { Text(context.state.checklist.isEmpty && (context.state.completed ?? 0) == 0 ? Interface.text("Recordatorio", "Reminder", inEnglish: context.state.english ?? false) : Interface.text("Tareas completadas", "Tasks completed", inEnglish: context.state.english ?? false)).font(.caption) }
                     }
                 }
             } compactLeading: {
@@ -254,5 +255,137 @@ private struct WidgetBodyLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         subviews.first?.place(at: bounds.origin, anchor: .topLeading,
                              proposal: .init(width: bounds.width, height: maximumHeight))
+    }
+}
+
+/// The set to do now, on the same card as events and reminders.
+struct WorkoutLiveActivity: Widget {
+    private let cardBackground = Color(red: 0.98, green: 0.96, blue: 0.89)
+    private let headerBackground = Color(red: 0.86, green: 0.82, blue: 0.73)
+    private let cardLabel = Color(red: 0.49, green: 0.48, blue: 0.44)
+    private let cardText = Color(red: 0.15, green: 0.15, blue: 0.14)
+    private let cardSecondary = Color(red: 0.36, green: 0.36, blue: 0.34)
+    private let accent = Color(red: 0.19, green: 0.36, blue: 0.33)
+
+    private func weight(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0...1)).locale(Locale(identifier: "es_ES"))) }
+    private func effort(_ step: WorkoutStep) -> String { step.weight > 0 ? "\(weight(step.weight)) kg × \(step.reps)" : "\(step.reps) reps" }
+    private func elapsed(_ startedAt: Double) -> some View {
+        Text(Date(timeIntervalSince1970: startedAt), style: .timer).monospacedDigit()
+    }
+    private func restEnd(_ context: ActivityViewContext<WorkoutAttributes>) -> Date? {
+        guard !context.isStale, let end = context.state.restUntil, end > Date().timeIntervalSince1970 else { return nil }
+        return Date(timeIntervalSince1970: end)
+    }
+    /// The exercise pictures ship once, inside the app that contains this extension (App.app/PlugIns/NoteHubLive.appex).
+    private func picture(_ name: String?, size: CGFloat) -> UIImage? {
+        guard let name else { return nil }
+        let app = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
+        guard let full = UIImage(contentsOfFile: app.appendingPathComponent("public/exercises/\(name)").path) else { return nil }
+        // iOS leaves a Live Activity blank when an image is larger than the space it is shown in.
+        let scale = size * 3 / max(full.size.width, full.size.height, 1)
+        return full.preparingThumbnail(of: CGSize(width: full.size.width * scale, height: full.size.height * scale))
+    }
+    @ViewBuilder private func figure(_ step: WorkoutStep?, size: CGFloat) -> some View {
+        Group {
+            if step == nil {
+                Image(systemName: "checkmark").font(.system(size: size * 0.42, weight: .bold)).foregroundStyle(accent)
+            } else if let picture = picture(step?.figure, size: size) {
+                Image(uiImage: picture).resizable().scaledToFit().padding(size * 0.08)
+            } else {
+                Image(systemName: "dumbbell.fill").font(.system(size: size * 0.36)).foregroundStyle(cardSecondary)
+            }
+        }
+        .frame(width: size, height: size)
+        .background(Color.white)
+        .clipShape(Circle())
+        .accessibilityHidden(true)
+    }
+    private func check(_ step: WorkoutStep, workoutId: String, english: Bool, size: CGFloat) -> some View {
+        Button(intent: CompleteSetIntent(workoutId: workoutId, setId: step.id)) {
+            Image(systemName: "checkmark").font(.system(size: size * 0.4, weight: .bold)).foregroundStyle(.white)
+                .frame(width: size, height: size).background(accent, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Interface.text("Completar serie \(step.number)", "Complete set \(step.number)", inEnglish: english))
+    }
+    private func body(_ context: ActivityViewContext<WorkoutAttributes>) -> some View {
+        HStack(spacing: 13) {
+            if let step = context.state.step {
+                figure(context.state.step, size: 58)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(step.exercise).font(.system(size: 16)).foregroundStyle(cardText).lineLimit(1)
+                    Text(effort(step)).font(.system(size: 25, weight: .semibold)).monospacedDigit().foregroundStyle(cardText).lineLimit(1).minimumScaleFactor(0.7)
+                    HStack(spacing: 5) {
+                        Text(Interface.text("Serie \(step.number) de \(step.total)", "Set \(step.number) of \(step.total)", inEnglish: context.state.english ?? false))
+                        if let end = restEnd(context) {
+                            Text("·")
+                            Image(systemName: "timer").foregroundStyle(accent).accessibilityLabel(Interface.text("Descanso", "Rest", inEnglish: context.state.english ?? false))
+                            Text(timerInterval: Date()...end, countsDown: true).monospacedDigit().fontWeight(.semibold).foregroundStyle(accent).frame(width: 46, alignment: .leading)
+                        }
+                    }
+                    .font(.subheadline).foregroundStyle(cardSecondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                check(step, workoutId: context.attributes.id, english: context.state.english ?? false, size: 48)
+            } else {
+                Image(systemName: "checkmark.circle.fill").font(.system(size: 30)).foregroundStyle(accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Interface.text("Todas las series hechas", "All sets done", inEnglish: context.state.english ?? false)).font(.system(size: 16, weight: .semibold)).foregroundStyle(cardText)
+                    Text(Interface.text("Abre NoteHub para terminar", "Open NoteHub to finish", inEnglish: context.state.english ?? false)).font(.subheadline).foregroundStyle(cardSecondary)
+                }
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+    }
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: WorkoutAttributes.self) { context in
+            VStack(spacing: 0) {
+                HStack(spacing: 6) {
+                    NoteHubMark()
+                    Text(context.state.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(cardText).lineLimit(1).offset(y: 2)
+                    Spacer(minLength: 8)
+                    elapsed(context.attributes.startedAt).font(.system(size: 16, weight: .medium)).foregroundStyle(cardSecondary)
+                        .multilineTextAlignment(.trailing).frame(width: 76, alignment: .trailing).offset(y: 2)
+                }
+                .padding(.horizontal, 16)
+                .frame(height: 40)
+                .background(headerBackground.opacity(0.94))
+                body(context)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(cardBackground.opacity(0.90))
+            .clipShape(ContainerRelativeShape())
+            .overlay { ContainerRelativeShape().stroke(cardLabel, lineWidth: 0.75).padding(0.375) }
+            .activityBackgroundTint(Color.clear)
+            .activitySystemActionForegroundColor(.black)
+        } dynamicIsland: { context in
+            DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) { figure(context.state.step, size: 44) }
+                DynamicIslandExpandedRegion(.trailing) {
+                    if let step = context.state.step { check(step, workoutId: context.attributes.id, english: context.state.english ?? false, size: 44) }
+                }
+                DynamicIslandExpandedRegion(.center) {
+                    VStack(spacing: 1) {
+                        Text(context.state.step?.exercise ?? Interface.text("Todas las series hechas", "All sets done", inEnglish: context.state.english ?? false)).font(.subheadline).lineLimit(1)
+                        if let step = context.state.step { Text(effort(step)).font(.title3.weight(.semibold)).monospacedDigit() }
+                    }
+                }
+                DynamicIslandExpandedRegion(.bottom) {
+                    HStack {
+                        if let step = context.state.step { Text(Interface.text("Serie \(step.number) de \(step.total)", "Set \(step.number) of \(step.total)", inEnglish: context.state.english ?? false)) }
+                        Spacer()
+                        if let end = restEnd(context) { Text(timerInterval: Date()...end, countsDown: true).monospacedDigit().multilineTextAlignment(.trailing).frame(width: 60) }
+                        else { elapsed(context.attributes.startedAt).multilineTextAlignment(.trailing).frame(width: 76) }
+                    }
+                    .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 10)
+                }
+            } compactLeading: { figure(context.state.step, size: 24) } compactTrailing: {
+                if let end = restEnd(context) { Text(timerInterval: Date()...end, countsDown: true).monospacedDigit().font(.caption2).frame(width: 38) }
+                else if let step = context.state.step { Text("\(step.number)/\(step.total)").font(.caption2) }
+                else { Image(systemName: "checkmark") }
+            } minimal: { figure(context.state.step, size: 24) }
+        }
     }
 }

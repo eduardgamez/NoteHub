@@ -1,7 +1,8 @@
+import { t } from '../i18n';
 import type { AIResponse } from './provider';
 
 export async function readProgressStream(response: Response, onProgress?: (text: string) => void): Promise<AIResponse> {
-  if (!response.body) throw new Error('El servidor no ha enviado una respuesta.');
+  if (!response.body) throw new Error(t('El servidor no ha enviado una respuesta.'));
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
@@ -12,7 +13,7 @@ export async function readProgressStream(response: Response, onProgress?: (text:
     const event = JSON.parse(data);
     if (event.type === 'progress' && typeof event.text === 'string') onProgress?.(event.text);
     if (event.type === 'result') result = event.result;
-    if (event.type === 'error') throw new Error(event.error || 'La solicitud de IA ha fallado.');
+    if (event.type === 'error') throw new Error(t(event.error || 'La solicitud de IA ha fallado.'));
   };
   try {
     while (true) {
@@ -22,7 +23,7 @@ export async function readProgressStream(response: Response, onProgress?: (text:
       while ((end = buffer.indexOf('\n\n')) >= 0) { parse(buffer.slice(0, end)); buffer = buffer.slice(end + 2); }
       if (done) { if (buffer.trim()) parse(buffer); break; }
     }
-    if (!result || typeof result.text !== 'string') throw new Error('La conexión terminó antes de recibir la respuesta final.');
+    if (!result || typeof result.text !== 'string') throw new Error(t('La conexión terminó antes de recibir la respuesta final.'));
     return result;
   } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
 }

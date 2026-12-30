@@ -34,7 +34,7 @@ try {
     try { await page.goto('http://127.0.0.1:5187'); break; }
     catch (error) { if (attempt >= 20) throw error; await new Promise((resolve) => setTimeout(resolve, 250)); }
   }
-  await page.locator('.project-tile').first().waitFor();
+  await page.locator('.app-frame').waitFor();
   await page.evaluate(async (shapes) => {
     const { useWorkspace } = await import('/src/store/useWorkspace.ts');
     const { makeBlock } = await import('/src/lib/blockFactory.ts');
