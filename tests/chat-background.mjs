@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 const directory = await mkdtemp(join(tmpdir(), 'notehub-progress-test-'));
 const binary = join(directory, 'codex');
+const log = join(directory, 'turns.log');
 await writeFile(binary, `#!${process.execPath}
 const readline = require('node:readline');
 if (process.argv[2] !== 'app-server') { console.log('Logged in using ChatGPT'); process.exit(0); }
@@ -18,6 +19,7 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
  if (request.method === 'thread/start') result = { thread: { id: 'test-thread' } };
  send({ id: request.id, result });
  if (request.method === 'turn/start') {
+  require('node:fs').appendFileSync(${JSON.stringify(log)}, 'start\\n');
   require('node:assert/strict').equal(request.params.model, 'gpt-6-sol');
   require('node:assert/strict').equal(request.params.effort, 'low');
   const quiet = request.params.input[0].text.includes('quiet-test');
@@ -26,6 +28,7 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
   if (!quiet) setTimeout(() => send({ method: 'item/completed', params: { item: { type: 'agentMessage', phase: 'commentary', text: 'Ahora estoy contrastando los datos.' } } }), 700);
   setTimeout(() => {
    clearInterval(activity);
+   require('node:fs').appendFileSync(${JSON.stringify(log)}, 'end\\n');
    send({ method: 'item/completed', params: { item: { type: 'agentMessage', phase: 'final_answer', text: JSON.stringify({ text: 'Respuesta terminada en segundo plano.', proposals: [] }) } } });
    send({ method: 'turn/completed', params: { turn: { status: 'completed' } } });
   }, 4000);
@@ -67,7 +70,7 @@ try {
  await page.getByRole('button', { name: 'Settings', exact: true }).click();
  await page.getByRole('button', { name: 'NoteHub home', exact: true }).click();
  await page.getByText('Ahora estoy contrastando los datos.', { exact: true }).waitFor();
- assert.equal(await page.getByRole('button', { name: 'Send', exact: true }).isDisabled(), true);
+ assert.equal(await page.getByRole('button', { name: 'Send', exact: true }).count(), 0);
  await page.getByRole('button', { name: 'Settings', exact: true }).click();
  // Let the response finish while the chat panel is unmounted.
  await page.waitForTimeout(4500);
@@ -76,6 +79,17 @@ try {
  assert.equal(await page.getByRole('button', { name: 'Send', exact: true }).isEnabled(), true);
  assert.equal(await page.locator('.chat-progress').count(), 0);
  assert.equal(await page.locator('.message.assistant').count(), 1);
+ // Stopping frees the chat at once and ends the model's process.
+ await page.locator('.home-ai textarea').fill('Otra pregunta');
+ await page.getByRole('button', { name: 'Send', exact: true }).click();
+ await page.getByText('Ahora estoy contrastando los datos.', { exact: true }).waitFor();
+ const starts = (await readFile(log, 'utf8')).match(/start/g).length;
+ await page.getByRole('button', { name: 'Parar respuesta', exact: true }).click();
+ await page.getByRole('button', { name: 'Send', exact: true }).waitFor();
+ assert.equal(await page.locator('.ai-error').count(), 0);
+ await page.waitForTimeout(4500);
+ assert.equal((await readFile(log, 'utf8')).match(/start/g).length, starts);
+ assert.equal((await readFile(log, 'utf8')).trim().endsWith('start'), true, 'the stopped model must not finish');
  await page.locator('.home-ai textarea').fill('quiet-test');
  await page.getByRole('button', { name: 'Send', exact: true }).click();
  await page.getByRole('button', { name: 'Settings', exact: true }).click();
