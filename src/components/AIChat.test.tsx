@@ -71,6 +71,7 @@ describe('memory review in the chat', () => {
     expect(complete.mock.calls[1][1].map((item) => item.type)).toContain('calendar-events');
     await screen.findByText(/Falta 1 evento de lo que me encargaste/);
     expect(useWorkspace.getState().calendarEvents).toEqual([]);
+    expect(screen.getByText('+ Cálculo')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Approve/ }));
     expect(useWorkspace.getState().calendarEvents).toMatchObject([{ title: 'Cálculo', start: missing.payload.start }]);
   });

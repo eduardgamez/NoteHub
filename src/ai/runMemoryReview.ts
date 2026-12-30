@@ -2,7 +2,7 @@ import { useWorkspace } from '../store/useWorkspace';
 import { aiProvider } from './provider';
 import { currentTimeContext } from './currentTime';
 import { getAIPermissions } from './permissions';
-import { eventPreview, hasStandingRequests, missingEvents, standingRequestContext } from './standingRequests';
+import { eventTime, hasStandingRequests, missingEvents, standingRequestContext } from './standingRequests';
 import { REVIEW_MESSAGE_PREFIX, applyMemoryChanges, memoryReviewContext } from './memoryReview';
 
 /** What a proposal to delete a line shows as its result. */
@@ -43,8 +43,8 @@ export async function runMemoryReview(threadId: string, options: { model?: strin
       before: change.line, after: change.value || REMOVED_LINE, payload: { ...change }, status: 'pending' as const, createdAt: Date.now(),
     })));
     if (events.length) state.enqueueProposals(events.map((event) => ({
-      id: crypto.randomUUID(), threadId, kind: 'calendar.create' as const, title: 'Crear evento', description: 'Forma parte de un encargo guardado en tu memoria personal.',
-      after: eventPreview(event), payload: { ...event }, status: 'pending' as const, createdAt: Date.now(),
+      id: crypto.randomUUID(), threadId, kind: 'calendar.create' as const, title: `${event.title} · ${eventTime(event.start, event.end)}`, description: 'Crear evento de un encargo guardado en tu memoria personal.',
+      after: event.title, payload: { ...event }, status: 'pending' as const, createdAt: Date.now(),
     })));
     return true;
   } catch {

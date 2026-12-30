@@ -44,7 +44,8 @@ export function missingEvents(proposals: ProviderProposal[], events: CalendarEve
   });
 }
 
-export function eventPreview({ title, start, end }: { title: string; start: string; end: string }): string {
+/** When a proposed event takes place, in the words the user sees. */
+export function eventTime(start: string, end: string): string {
   const time = (value: string) => new Date(value).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
-  return `${title} · ${new Date(start).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}, ${time(start)}–${time(end)}`;
+  return `${new Date(start).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}, ${time(start)}–${time(end)}`;
 }
