@@ -301,6 +301,7 @@ export const en: Record<string, string> = {
   "Opciones de {0}": "Options for {0}",
   "Opciones de la carpeta {0}": "Options for folder {0}",
   "Volver a proyectos": "Back to projects",
+  "Volver al proyecto": "Back to the project",
   "Nueva carpeta": "New folder",
   "Nuevo documento": "New document",
   "Cerrar documentos": "Close documents",
