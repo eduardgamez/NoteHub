@@ -1,10 +1,11 @@
 import { createClient, type EmailOtpType, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
 import { get, set } from 'idb-keyval';
-import type { SyncOperation } from './syncEngine';
+import type { SyncOperation, SyncPayload } from './syncEngine';
 import type { SyncCursor, WorkspaceStateData } from '../types';
 import { isStarterWorkspace } from '../lib/starterWorkspace';
 import { isNativeIOS } from '../native/bridge';
 import { deviceAuthStorage } from './authDevice';
+import { findUnsentWork, HistoryIndex, historyColumns, type HistoryRow, type UnsentWork } from './reconcile';
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const publishableKey = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? import.meta.env.VITE_SUPABASE_ANON_KEY) as string | undefined;
@@ -15,11 +16,18 @@ let client: SupabaseClient | null = url && publishableKey ? createClient(url, pu
 let channel: RealtimeChannel | null = null;
 let receiver: ((operation: SyncOperation) => void) | null = null;
 let replayHistory: ((operations: SyncOperation[], cursor?: SyncCursor) => void) | null = null;
+let checked: (() => void) | null = null;
 let localReplay: ((operation: SyncOperation) => void) | null = null;
 let snapshotTimer: number | undefined;
 let snapshotSource: (() => WorkspaceStateData) | undefined;
 
 export interface CloudSyncStatus { configured: boolean; connected: boolean; email?: string }
+
+/** `waiting`: there are changes to send or receive, and it is retried without the user doing anything. */
+export type SyncActivity = 'syncing' | 'synced' | 'waiting';
+let activity: SyncActivity = 'syncing';
+const activityListeners = new Set<() => void>();
+function setActivity(next: SyncActivity) { if (activity === next) return; activity = next; activityListeners.forEach((listener) => listener()); }
 
 let queueWrites = Promise.resolve();
 function updateQueue(update: (pending: SyncOperation[]) => SyncOperation[]) {
@@ -51,6 +59,9 @@ async function flushPending() {
     else break;
   }
   await updateQueue((items) => items.filter((item) => !sent.has(item.opId)));
+  const waiting = (await get<SyncOperation[]>(QUEUE_KEY) ?? []).some((item) => !item.userId || item.userId === userId);
+  if (waiting) retryLater(60_000);
+  else if (!syncing) setActivity('synced');
 }
 
 const PAGE = 500;
@@ -95,7 +106,44 @@ let replayedQueue = false;
 async function syncUserId() {
   const userId = await cloudSync.sessionUserId();
   const owner = snapshotSource?.()?.syncUserId;
-  return userId && (!owner || owner === userId) ? userId : undefined;
+  // Until the workspace has an owner, signing in still has to combine it with the account (see hydrate).
+  return userId && (!snapshotSource || owner === userId) ? userId : undefined;
+}
+
+async function downloadPayloads(userId: string, ids: number[]): Promise<SyncOperation[]> {
+  const found = new Map<number, SyncOperation>();
+  for (let offset = 0; offset < ids.length; offset += PAYLOADS) {
+    const { data, error } = await client!.from('workspace_operations').select('id, payload').eq('user_id', userId).in('id', ids.slice(offset, offset + PAYLOADS));
+    if (error) throw error;
+    for (const row of data ?? []) found.set(row.id, row.payload as SyncOperation);
+  }
+  return ids.map((id) => { const payload = found.get(id); if (!payload) throw new Error('Some changes could not be downloaded.'); return payload; });
+}
+async function enqueue(userId: string, payloads: SyncPayload[]) {
+  const source = crypto.randomUUID();
+  const operations = payloads.map((payload) => ({ ...payload, source, timestamp: Date.now(), opId: crypto.randomUUID(), userId }) as SyncOperation);
+  if (operations.length) await updateQueue((pending) => [...pending, ...operations]);
+  return operations;
+}
+/** Compares this device with the account once, in case something here was never queued. */
+async function unsentWork(userId: string): Promise<UnsentWork | undefined> {
+  const local = snapshotSource?.();
+  if (!local || !checked || local.syncCheck === 'done') return undefined;
+  if (isStarterWorkspace(local)) return { edits: [], additions: () => [] };
+  await queueWrites;
+  const history = new HistoryIndex();
+  for (let offset = 0; ; offset += PAGE) {
+    const { data, error } = await client!.from('workspace_operations').select(historyColumns).eq('user_id', userId).order('created_at', { ascending: true }).order('id', { ascending: true }).range(offset, offset + PAGE - 1);
+    if (error) throw error;
+    (data as unknown as HistoryRow[] | null)?.forEach((row) => history.add(row));
+    if (!data || data.length < PAGE) break;
+  }
+  // Only the app for iPhone could be built without the cloud settings, so only there can an edit be missing.
+  const includeEdits = local.syncCheck === 'unsent' || !local.syncCheck && isNativeIOS();
+  const work = await findUnsentWork(local, await cloudSync.loadSnapshot(), history, (ids) => downloadPayloads(userId, ids), includeEdits);
+  // Catching up replays the queue over older versions, and a closed app keeps it.
+  if ((await enqueue(userId, work.edits)).length) replayedQueue = false;
+  return work;
 }
 async function connect(userId: string) {
   if (channel) await client!.removeChannel(channel);
@@ -129,6 +177,11 @@ let syncing: Promise<void> | null = null;
 let wanted: 'catch-up' | 'reconnect' | null = null;
 let retryTimer: number | undefined;
 let failures = 0;
+function retryLater(delay: number) {
+  setActivity('waiting');
+  window.clearTimeout(retryTimer);
+  retryTimer = window.setTimeout(() => void requestSync(true), delay);
+}
 /** Runs one synchronization at a time; requests made meanwhile share the next one. */
 function requestSync(reconnect: boolean): Promise<void> {
   if (!client || !receiver) return Promise.resolve();
@@ -136,35 +189,52 @@ function requestSync(reconnect: boolean): Promise<void> {
   recovering = true;
   window.clearTimeout(retryTimer);
   syncing ??= (async () => {
+    setActivity('syncing');
     try {
       while (wanted) {
         const task = wanted;
         wanted = null;
         recovering = true;
         const userId = await syncUserId();
-        if (!userId) { buffered = []; recovering = false; continue; }
+        if (!userId) { buffered = []; recovering = false; setActivity('waiting'); continue; }
         if (task === 'reconnect') await connect(userId);
+        const unsent = await unsentWork(userId);
         await catchUp(userId);
+        if (unsent) {
+          (await enqueue(userId, unsent.additions(snapshotSource!()))).forEach((operation) => localReplay?.(operation));
+          checked?.();
+        }
         failures = 0;
         if (snapshotSource) cloudSync.scheduleSnapshot(snapshotSource());
+        setActivity('synced');
         await flush();
       }
     } catch (error) {
       console.warn('Workspace recovery is waiting for a connection.', error);
-      retryTimer = window.setTimeout(() => void requestSync(true), Math.min(60_000, 2000 * 2 ** failures++));
+      retryLater(Math.min(60_000, 2000 * 2 ** failures++));
     } finally { syncing = null; }
   })();
   return syncing;
 }
 
 const sameContent = (a: WorkspaceStateData, b: WorkspaceStateData) => (Object.keys({ ...a, ...b }) as (keyof WorkspaceStateData)[])
-  .every((key) => key === 'syncCursor' || key === 'syncHistoryReady' || a[key] === b[key]);
+  .every((key) => key === 'syncCursor' || key === 'syncHistoryReady' || key === 'syncCheck' || a[key] === b[key]);
 let uploaded: { userId: string; data: WorkspaceStateData } | undefined;
 
+const linkError = (code: string) => Object.assign(new Error(code), { code });
+
+async function savedUser(): Promise<{ id?: string; email?: string } | undefined> {
+  // A sign-in link in the address may be about to change the account.
+  if (!client || !url || /[?#&](access_token|code|token_hash)=/.test(window.location.href)) return undefined;
+  const key = `sb-${new URL(url).hostname.split('.')[0]}-auth-token`;
+  const saved = isNativeIOS() ? await deviceAuthStorage.peek(key) : localStorage.getItem(key);
+  return saved ? (JSON.parse(saved) as { user?: { id?: string; email?: string } }).user : undefined;
+}
+
 export const cloudSync = {
-  configured: Boolean(client),
-  async start(onOperation: (operation: SyncOperation) => void, getSnapshot?: () => WorkspaceStateData, onLocalReplay?: (operation: SyncOperation) => void, onHistory?: (operations: SyncOperation[], cursor?: SyncCursor) => void) {
-    snapshotSource = getSnapshot;
+  get configured() { return Boolean(client); },
+  async start(onOperation: (operation: SyncOperation) => void, getSnapshot?: () => WorkspaceStateData, onLocalReplay?: (operation: SyncOperation) => void, onHistory?: (operations: SyncOperation[], cursor?: SyncCursor) => void, onChecked?: () => void) {
+    snapshotSource = getSnapshot; checked = onChecked ?? null;
     receiver = onOperation; localReplay = onLocalReplay ?? null; replayHistory = onHistory ?? null;
     if (!client) return () => undefined;
     window.addEventListener('online', () => void requestSync(true));
@@ -176,12 +246,16 @@ export const cloudSync = {
     if (!client) return;
     // Queue before requesting authentication: an offline auth request must not lose the edit.
     await queue({ ...operation, userId: operation.userId ?? await cloudSync.sessionUserId() });
-    if (navigator.onLine) await flush().catch(() => {});
+    if (navigator.onLine) await flush().catch(() => retryLater(60_000)); else setActivity('waiting');
   },
+  activity: () => activity,
+  onActivity(listener: () => void) { activityListeners.add(listener); return () => { activityListeners.delete(listener); }; },
   async status(): Promise<CloudSyncStatus> {
     if (!client) return { configured: false, connected: false };
     const { data: { session } } = await client.auth.getSession();
-    return { configured: true, connected: Boolean(session), email: session?.user.email };
+    // Without a connection an expired session cannot be renewed, but the device is still signed in.
+    const user = session?.user ?? await savedUser().catch(() => undefined);
+    return { configured: true, connected: Boolean(user), email: user?.email };
   },
   async sessionUserId(): Promise<string | undefined> {
     if (!client) return undefined;
@@ -189,13 +263,7 @@ export const cloudSync = {
     return data.session?.user.id;
   },
   /** Who the session saved on this device belongs to, without contacting the server. */
-  async savedSessionUserId(): Promise<string | undefined> {
-    // A sign-in link in the address may be about to change the account.
-    if (!client || !url || /[?#&](access_token|code|token_hash)=/.test(window.location.href)) return undefined;
-    const key = `sb-${new URL(url).hostname.split('.')[0]}-auth-token`;
-    const saved = isNativeIOS() ? await deviceAuthStorage.peek(key) : localStorage.getItem(key);
-    return saved ? (JSON.parse(saved) as { user?: { id?: string } }).user?.id : undefined;
-  },
+  async savedSessionUserId(): Promise<string | undefined> { return (await savedUser())?.id; },
   async accessToken(): Promise<string | undefined> {
     if (!client) return undefined;
     const { data } = await client.auth.getSession();
@@ -215,11 +283,11 @@ export const cloudSync = {
     if (!client || !url) throw new Error('Supabase is not configured.');
     let confirmation: URL;
     try { confirmation = new URL(link.trim()); }
-    catch { throw new Error('Paste the complete link from the email.'); }
-    if (confirmation.origin !== new URL(url).origin || confirmation.pathname !== '/auth/v1/verify') throw new Error('This is not a NoteHub sign-in link.');
+    catch { throw linkError('link_incomplete'); }
+    if (confirmation.origin !== new URL(url).origin || confirmation.pathname !== '/auth/v1/verify') throw linkError('link_foreign');
     const token_hash = confirmation.searchParams.get('token_hash') ?? confirmation.searchParams.get('token');
     const type = confirmation.searchParams.get('type');
-    if (!token_hash || !type || !['email', 'signup', 'magiclink'].includes(type)) throw new Error('This email link is incomplete.');
+    if (!token_hash || !type || !['email', 'signup', 'magiclink'].includes(type)) throw linkError('link_incomplete');
     const { error } = await client.auth.verifyOtp({ token_hash, type: type as EmailOtpType });
     if (error) throw error;
   },
@@ -255,7 +323,8 @@ export const cloudSync = {
     snapshotTimer = window.setTimeout(async () => {
       if (!client) return;
       const userId = await cloudSync.sessionUserId(); if (!userId) return;
-      if (data.syncUserId && data.syncUserId !== userId) return;
+      // A workspace without an owner has not been combined with the account yet and must not replace its copy.
+      if (data.syncUserId !== userId) return;
       if (uploaded?.userId === userId && sameContent(uploaded.data, data)) return;
       const { error } = await client.from('workspace_snapshots').upsert({ user_id: userId, data, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
       if (!error) uploaded = { userId, data };

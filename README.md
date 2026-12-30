@@ -86,10 +86,10 @@ Sync uses your own [Supabase](https://supabase.com) project.
    ```
 
 3. In Supabase, set the address of your web app as the **Site URL** under Authentication.
-4. In NoteHub, open **Settings → Sync**, select **Sign in with an email** and enter your address. Copy the link from the email without opening it, and paste it into NoteHub.
-5. Save a password in the same section. On your other devices, sign in with that email and password.
+4. In NoteHub, open **Settings → Account**, select **Sign in** and then **Sign in with an email** and enter your address. Copy the link from the email without opening it, and paste it into NoteHub.
+5. Save a password with **Change password** in the same section. On your other devices, sign in with that email and password.
 
-The first device uploads its notes. If the account already has notes, signing in loads them on the new device. Changes made offline are sent when the connection returns.
+The first device uploads its notes. If the account already has notes, signing in loads them on the new device and adds what that device already had. Changes made offline are sent when the connection returns.
 
 ## Publish your own copy
 
