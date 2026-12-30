@@ -1,3 +1,4 @@
+import { SlidingSet } from '../SlidingSet';
 import { language, t } from '../../i18n';
 import { useNotificationNavigation } from '../../native/navigation';
 import { EditableTaskList } from './EditableTaskList';
@@ -240,7 +241,7 @@ export function CalendarView() {
       {narrow && <div className="page-actions"><button type="button" className="round-button" aria-label={t('Buscar')} onClick={() => navigate('search')}><Search size={21} /></button><button type="button" className="round-button" aria-label={t('Ajustes')} onClick={() => navigate('settings')}><Settings size={21} /></button><button type="button" className="round-button primary calendar-create" aria-label={t('Crear')} onClick={startCreating}><Plus size={22} /></button></div>}
     </header>
     <div className="calendar-controls">
-      <div className="segmented">{modes.map(([id, label]) => <button type="button" key={id} className={mode === id ? 'active' : ''} aria-pressed={mode === id} onClick={() => setMode(id)}>{label}</button>)}</div>
+      <SlidingSet className="segmented">{modes.map(([id, label]) => <button type="button" key={id} className={mode === id ? 'active' : ''} aria-pressed={mode === id} onClick={() => setMode(id)}>{label}</button>)}</SlidingSet>
       <button type="button" className="round-button" aria-label={t('Anterior')} onClick={() => move(-1)}><ChevronLeft size={20} /></button><button type="button" className="round-button" aria-label={t('Siguiente')} onClick={() => move(1)}><ChevronRight size={20} /></button>
       {!narrow && <button type="button" className="round-button primary calendar-create" aria-label={t('Crear')} title={t('Crear evento o recordatorio')} onClick={startCreating}><Plus size={21} /></button>}
     </div>
@@ -289,7 +290,7 @@ export function CalendarView() {
     </form>}
 
     {creating && <div className="modal-backdrop" onMouseDown={() => setCreating(false)}><form className={`reminder-popover reminder-editor calendar-creation ${creationKind === 'event' ? 'event-editor' : ''}`} role="dialog" aria-label={t('Crear en el calendario')} onSubmit={createItem} onMouseDown={(event) => event.stopPropagation()}>
-      <div className="creation-head"><div className="segmented create-kind"><button type="button" className={creationKind === 'event' ? 'active' : ''} onClick={() => setCreationKind('event')}>{t('Evento')}</button><button type="button" className={creationKind === 'reminder' ? 'active' : ''} onClick={() => setCreationKind('reminder')}>{t('Recordatorio')}</button></div><button type="button" className="reminder-close" aria-label={t('Cerrar creación')} onClick={() => setCreating(false)}><X size={14} /></button></div>
+      <div className="creation-head"><SlidingSet className="segmented create-kind"><button type="button" className={creationKind === 'event' ? 'active' : ''} onClick={() => setCreationKind('event')}>{t('Evento')}</button><button type="button" className={creationKind === 'reminder' ? 'active' : ''} onClick={() => setCreationKind('reminder')}>{t('Recordatorio')}</button></SlidingSet><button type="button" className="reminder-close" aria-label={t('Cerrar creación')} onClick={() => setCreating(false)}><X size={14} /></button></div>
       <div className="reminder-title-line"><textarea aria-label={t('Título')} autoFocus value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} placeholder={t('Título')} rows={1} ref={fitTextarea} onInput={(event) => fitTextarea(event.currentTarget)} required /></div>
       {(creationKind === 'event' ? ['start', 'end'] as const : ['start'] as const).map((field) => {
         const label = creationKind === 'reminder' ? t('momento') : field === 'start' ? t('inicio') : t('fin');

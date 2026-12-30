@@ -153,7 +153,6 @@ export const en: Record<string, string> = {
   "Adjuntar imágenes, PDF, documentos o texto": "Attach images, PDF, documents or text",
   "Parar respuesta": "Stop answer",
   "Enviar": "Send",
-  "Hoy": "Today",
   "Proyectos": "Projects",
   "Gimnasio": "Gym",
   "Buscar": "Search",

@@ -1,3 +1,4 @@
+import { SlidingSet } from '../SlidingSet';
 import { keepAboveKeyboard } from '../../native/keyboard';
 import { locale, t } from '../../i18n';
 import { useEffect, useMemo, useState, useRef } from 'react';
@@ -75,9 +76,9 @@ export function GymView() {
     <div className="gym-column">
       {!session && <header className="gym-top">
         <h1>{t('Gimnasio')}</h1>
-        <nav className="gym-nav" aria-label={t('Secciones del gimnasio')}>
+        <SlidingSet as="nav" className="gym-nav" aria-label={t('Secciones del gimnasio')}>
           {tabs.map(([id, label]) => <button key={id} className={tab === id ? 'active' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => { setTab(id); setDetail(null); }}>{label}{id === 'entrenar' && active && <i />}</button>)}
-        </nav>
+        </SlidingSet>
       </header>}
 
       {session && <ActiveWorkout names={names} exercises={exercises} workouts={workouts} best={best} onFinish={finish} onMinimize={() => setExpanded(false)} onExercise={(id) => { setExpanded(false); setTab('ejercicios'); setDetail(id); }} onCreate={createExercise} />}
@@ -329,7 +330,7 @@ function ExerciseDetail({ exercise, workouts, onBack }: { exercise: Exercise; wo
     </div>
     <ExerciseDemo exercise={exercise} />
     {history.length ? <>
-      <div className="gym-figures">{metrics.map(([id, label]) => <button key={id} className={metric === id ? 'active' : ''} aria-pressed={metric === id} onClick={() => setMetric(id)}><span>{label}</span><strong>{num(Math.max(...history.map((entry) => entry[id])))}<small> kg</small></strong></button>)}</div>
+      <SlidingSet className="gym-figures">{metrics.map(([id, label]) => <button key={id} className={metric === id ? 'active' : ''} aria-pressed={metric === id} onClick={() => setMetric(id)}><span>{label}</span><strong>{num(Math.max(...history.map((entry) => entry[id])))}<small> kg</small></strong></button>)}</SlidingSet>
       <LineChart values={charted.map((entry) => entry[metric])} />
       <div className="gym-chart-range"><span>{day(charted[0].workout.startedAt)}</span><span>{day(charted.at(-1)!.workout.startedAt)}</span></div>
       {history.map((entry) => <div className="gym-entry-line" key={entry.workout.id}><span>{day(entry.workout.startedAt)}</span><small>{entry.sets.map((set) => `${num(set.weight)}×${set.reps}`).join(' · ')}</small></div>)}

@@ -7,8 +7,9 @@ import { clock } from '../gym/format';
 import { isProjectView, navigate } from '../lib/navigate';
 import { useWorkspace } from '../store/useWorkspace';
 import type { AppView } from '../types';
+import { SlidingSet } from './SlidingSet';
 
-const tabs = [['calendar', t('Hoy'), Calendar], ['projects', t('Proyectos'), Folder], ['gym', t('Gimnasio'), Dumbbell]] as const;
+const tabs = [['calendar', t('Calendario'), Calendar], ['projects', t('Proyectos'), Folder], ['gym', t('Gimnasio'), Dumbbell]] as const;
 const tools = [['search', t('Buscar'), Search], ['profile', t('Memoria'), Brain], ['settings', t('Ajustes'), Settings]] as const;
 const useTabs = () => { const gymOn = useGymOn(); return gymOn ? tabs : tabs.filter(([id]) => id !== 'gym'); };
 const current = (view: AppView): AppView => isProjectView(view) ? 'projects' : view;
@@ -52,7 +53,7 @@ export function AppDock() {
   return <div className="app-dock">
     {workout && <button className="app-dock-workout" onClick={() => { setExpanded(true); navigate('gym'); }}><Dumbbell size={18} /><span>{workout.title}</span><strong><WorkoutClock /></strong></button>}
     <div>
-      <nav className="app-tabs" aria-label={t('Principal')}>{shownTabs.map(([id, label, Icon]) => <button key={id} className={active === id ? 'active' : ''} aria-current={active === id ? 'page' : undefined} onClick={() => navigate(id)}><Icon size={22} /><span>{label}</span></button>)}</nav>
+      <SlidingSet as="nav" className="app-tabs" aria-label={t('Principal')}>{shownTabs.map(([id, label, Icon]) => <button key={id} className={active === id ? 'active' : ''} aria-current={active === id ? 'page' : undefined} onClick={() => navigate(id)}><Icon size={22} /><span>{label}</span></button>)}</SlidingSet>
       <button className="app-dock-ai ai-panel-opener" aria-label={t('Abrir la IA')} onClick={() => setAiOpen(true)}><Sparkles size={23} /></button>
     </div>
   </div>;
