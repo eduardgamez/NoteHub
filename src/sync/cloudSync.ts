@@ -243,7 +243,9 @@ export const cloudSync = {
   async loadSnapshot(): Promise<WorkspaceStateData | null> {
     if (!client) return null;
     const userId = await cloudSync.sessionUserId(); if (!userId) return null;
-    const { data } = await client.from('workspace_snapshots').select('data').eq('user_id', userId).maybeSingle();
+    const { data, error } = await client.from('workspace_snapshots').select('data').eq('user_id', userId).maybeSingle();
+    // Having no cloud copy and failing to read it are different: only the first may start from scratch.
+    if (error) throw error;
     return (data?.data as WorkspaceStateData | undefined) ?? null;
   },
   scheduleSnapshot(data: WorkspaceStateData) {

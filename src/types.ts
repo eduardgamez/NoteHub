@@ -139,8 +139,9 @@ export type ProfileField = 'classes' | 'routines' | 'events' | 'style' | 'backgr
 export interface AssistantState { weeksAhead?: number; cleanupEveryDays?: number; askedWeeksAhead?: boolean; askedCleanup?: boolean; lastCleanupAt?: number; lastQuestionAt?: number; suggested?: string[] }
 export interface PersonalProfile { answers: Partial<Record<ProfileField, string>>; notes: string; updatedAt: number; /** When the AI last reviewed the whole memory. */ lastReviewAt?: number; assistant?: AssistantState }
 export interface ProfileUpdate { field: ProfileField | 'notes'; value: string; replace?: Array<{ field: ProfileField | 'notes'; value: string }> }
-export interface ChatSession { id: string; scope: string; title: string; createdAt: number; updatedAt: number; model?: string; profileSummary?: string; profileReadAt?: number }
-export type ProposalKind = 'context.update' | 'calendar.create' | 'calendar.update' | 'calendar.delete' | 'calendar.cleanup.delete' | 'task.create' | 'task.update' | 'task.delete' | 'file.update' | 'file.block.create' | 'file.block.delete' | 'file.create' | 'profile.update';
+export interface ChatSession { id: string; scope: string; title: string; createdAt: number; updatedAt: number; model?: string; profileSummary?: string; profileReadAt?: number; /** Condensed older part of a very long chat, up to and including the message summaryUntil. */ summary?: string; summaryUntil?: string }
+export type ProposalKind = 'context.update' | 'calendar.create' | 'calendar.update' | 'calendar.delete' | 'calendar.cleanup.delete' | 'task.create' | 'task.update' | 'task.delete' | 'file.update' | 'file.block.create' | 'file.block.delete' | 'file.create' | 'profile.update'
+  | 'gym.routine.save' | 'gym.routine.delete' | 'gym.workout.save' | 'gym.workout.delete' | 'gym.exercise.create' | 'gym.session.save' | 'gym.session.finish' | 'gym.session.delete';
 export interface PendingProposal {
   id: string;
   threadId: string;

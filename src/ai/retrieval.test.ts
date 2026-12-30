@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { seedWorkspace } from '../data/seed';
 import { readWorkspaceBlocks, readWorkspaceFiles, readWorkspaceSection, retrieveWorkspaceContext, workspaceFileMap } from './retrieval';
 import { saveInkTranscript } from './inkTranscript';
@@ -64,16 +64,24 @@ describe('workspace retrieval', () => {
 
 describe('complete calendar access in every chat', () => {
   const data = structuredClone(seedWorkspace);
+  beforeAll(() => { vi.useFakeTimers({ now: new Date('2026-12-30T12:00:00Z') }); });
+  afterAll(() => { vi.useRealTimers(); });
   data.calendarEvents = Array.from({ length: 75 }, (_, index) => ({ id: `event-${index}`, title: index === 0 ? 'Exam' : `Meeting ${index}`, start: '2026-10-01T09:00:00Z', end: '2026-10-01T10:00:00Z', color: 'green' as const, projectId: index % 2 ? 'other-project' : undefined, notes: 'Notas del evento', checklist: [{ id: 'item', text: 'Traer apuntes', done: false }] }));
   data.tasks = Array.from({ length: 75 }, (_, index) => ({ id: `task-${index}`, title: index === 0 ? 'Exam reminder' : `Reminder ${index}`, done: index % 2 === 0, reminder: true, projectId: 'other-project', due: index % 2 ? undefined : '2000-10-01T08:00:00Z', checklist: [] }));
 
-  it('returns all events and reminders without project, match or 40-item filtering', () => {
-    const calendar = readWorkspaceSection(data, 'calendar', 'Exam', { projectId: 'university' });
+  it('lists everything recent and says what older entries it leaves for calendar-past', () => {
+    const listed = readWorkspaceSection(data, 'calendar', 'Exam', { projectId: 'university' });
+    expect(listed.filter((item) => item.type === 'calendar-event').map((item) => item.id)).toEqual(['event-0']);
+    expect(listed.at(-1)).toMatchObject({ id: 'calendar-past-omitted', type: 'tool-status' });
+    // Nothing is out of reach: both parts together are the whole calendar.
+    const calendar = [...listed, ...readWorkspaceSection(data, 'calendar-past', 'Exam', { projectId: 'university' })];
     expect(calendar.filter((item) => item.type === 'calendar-event')).toHaveLength(75);
     expect(calendar.filter((item) => item.type === 'task')).toHaveLength(75);
     expect(calendar.find((item) => item.id === 'event-74')?.content).toContain('Traer apuntes');
     expect(calendar.find((item) => item.id === 'task-74')?.content).toContain('Done');
-    expect(readWorkspaceSection(data, 'calendar', 'Exam')).toEqual(calendar);
+    expect(readWorkspaceSection(data, 'calendar', 'Exam')).toEqual(listed);
+    const few = { ...data, calendarEvents: data.calendarEvents.slice(0, 20), tasks: [] };
+    expect(readWorkspaceSection(few, 'calendar', 'Exam')).toHaveLength(20);
   });
 
   it('returns every reminder including undated and completed items when reading tasks', () => {

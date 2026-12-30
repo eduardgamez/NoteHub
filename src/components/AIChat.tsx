@@ -14,11 +14,15 @@ import type { ChatAttachment, ChatMessageRecord, PendingProposal, ProfileUpdate,
 import { getAIPermissions } from '../ai/permissions';
 import { currentTimeContext } from '../ai/currentTime';
 import { updatedEvent, updatedTask } from '../ai/calendarUpdate';
+import { noteSearchContext } from '../ai/noteSearchContext';
+import { chatWindow, needsSummary, summarizeChat } from '../ai/chatContext';
 import { validBlockContent } from '../ai/blockContent';
 import { getInkTranscript } from '../ai/inkTranscript';
 import { isUserLine, needsDailyReview } from '../ai/memoryReview';
 import { askPending } from '../ai/askPending';
 import { assistantContext, validSettings, withSuggestion } from '../ai/assistantSettings';
+import { GymProposalError, isGymKind, prepareGymProposal, queryGym } from '../ai/gymAccess';
+import { useGymDraft } from '../gym/draft';
 import { eventTime } from '../ai/standingRequests';
 import { REMOVED_LINE, mayRetryReview, runMemoryReview } from '../ai/runMemoryReview';
 import { profileDetails, profileSummary, validProfileUpdates } from '../ai/personalProfile';
@@ -247,14 +251,16 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
     const progress = (message: string) => chatProgress(sendingThreadId, message);
     const signal = chatRunSignal(sendingThreadId);
     try {
-      const conversation = (reuseLastMessage ? sendingMessages : [...sendingMessages, userMessage]).slice(-20);
+      const allMessages = reuseLastMessage ? sendingMessages : [...sendingMessages, userMessage];
+      const { messages: conversation, context: olderConversation } = chatWindow(allMessages, useWorkspace.getState().chatSessions[sendingThreadId]);
       const permissions = getAIPermissions();
       const access = global ? { permissions } : { projectId: project?.id, currentNoteId: note?.id, selectedBlockIds: state.selectedIds, permissions };
       const context: AIContextItem[] = [
         currentTimeContext(new Date()),
-        ...attachmentContext(conversation),
-        { id: 'personal-profile-summary', type: 'personal-profile-summary', content: personalSummary || '(empty profile)' },
-        ...(!greetingOnly ? [{ id: 'personal-profile', type: 'personal-profile', content: profileDetails(profileAtSend) }] : []),
+        ...olderConversation,
+        ...attachmentContext(allMessages),
+        // The complete profile already contains the summary, so only one of them is sent.
+        ...(greetingOnly ? [{ id: 'personal-profile-summary', type: 'personal-profile-summary', content: personalSummary || '(empty profile)' }] : [{ id: 'personal-profile', type: 'personal-profile', content: profileDetails(profileAtSend) }]),
         ...(!greetingOnly && permissions.inspectCalendar ? [assistantContext(profileAtSend.assistant, new Date())] : []),
         ...(!greetingOnly ? [workspaceFileMap(data, access), ...(!global && note ? [{ id: note.id, type: 'current-file', content: `Open file: ${note.title}; project: ${project?.title ?? note.projectId}` }] : [])] : []),
       ];
@@ -273,7 +279,12 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
       const attemptedFileReads = new Set<string>();
       const readBlockIds = new Set<string>();
       const readInkIds = new Set<string>();
+      const searchedNotes = new Set<string>();
+      const openedAttachments = new Set<string>();
+      const foundBlockIds = new Set<string>();
       const readWorkspaceSections = new Set<string>(greetingOnly ? [] : ['profile']);
+      const askedGymQueries = new Set<string>();
+      const readWorkoutIds = new Set<string>();
       let readRecoveryAttempts = 0;
       const sourceLinks = new Map<string, { title: string; url: string }>();
       const profileUpdates: ProfileUpdate[] = [];
@@ -281,6 +292,12 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
       const searchOnRequest = providerId === 'gemini' || providerId === 'claude';
       let webEnabled = !searchOnRequest && !greetingOnly;
       if (providerId === 'claude' && !greetingOnly) context.push({ id: 'web-search-status', type: 'tool-status', content: 'Web search is off in this step. Only if the request needs current public information, return "searchWeb":true with an empty text and the next step will enable it.' });
+      const prepareGym = (proposals: AIResponse['proposals']) => proposals?.map((proposal) => {
+        if (!isGymKind(proposal.kind)) return proposal;
+        if (!permissions.inspectGym) throw new GymProposalError('Gym access is disabled in Settings.');
+        if (!readWorkspaceSections.has('gym')) throw new GymProposalError('Read the gym section first with readWorkspace:["gym"].');
+        return prepareGymProposal(useWorkspace.getState(), proposal, { active: useGymDraft.getState().workout, readWorkoutIds });
+      });
       let response: AIResponse | undefined;
       for (let round = 0; round < 6; round++) {
         signal?.throwIfAborted();
@@ -292,17 +309,28 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
         const searchRequested = searchOnRequest && !greetingOnly && !webEnabled && response.searchWeb === true;
         if (searchRequested) webEnabled = true;
         const noteForRegion = (id: string) => Object.values(data.notes).find((item) => id.startsWith(`${item.id}:`))?.id;
-        const requiresOutline = [...(response.readBlocks ?? []), ...(response.readInk ?? [])].map(noteForRegion).filter((id): id is string => typeof id === 'string' && !readIds.has(id));
+        const requiresOutline = [...(response.readBlocks ?? []), ...(response.readInk ?? [])].filter((id) => !foundBlockIds.has(id)).map(noteForRegion).filter((id): id is string => typeof id === 'string' && !readIds.has(id));
         const requestedFiles = [...new Set([...(response.readFiles ?? []), ...requiresOutline])].filter((id) => !attemptedFileReads.has(id) && Boolean(data.notes[id]));
         const selectedRegions = new Set(selectedBlockIds.flatMap((id) => [id, `${id}:ink`]));
-        const mayReadRegion = (id: string) => { const noteId = noteForRegion(id); return selectedRegions.has(id) || Boolean(noteId && readIds.has(noteId)); };
+        const mayReadRegion = (id: string) => { const noteId = noteForRegion(id); return selectedRegions.has(id) || foundBlockIds.has(id) || Boolean(noteId && readIds.has(noteId)); };
         const requestedBlocks = (response.readBlocks ?? []).filter((id) => !readBlockIds.has(id) && mayReadRegion(id));
         const requestedInk = (response.readInk ?? []).filter((id) => !readInkIds.has(id) && mayReadRegion(id));
         const requestedSections = (response.readWorkspace ?? []).filter((section) => !readWorkspaceSections.has(section));
-        if (!requestedFiles.length && !requestedBlocks.length && !requestedInk.length && !requestedSections.length && !searchRequested) {
-          if ((response.readFiles?.length || response.readBlocks?.length || response.readInk?.length || response.readWorkspace?.length) && !response.text?.trim()) {
+        const attachmentIds = (response.readAttachments ?? []).filter((id) => !openedAttachments.has(id) && context.some((item) => item.id === id && item.type === 'attachment-closed'));
+        const noteQueries = (response.searchNotes ?? []).filter((query) => !searchedNotes.has(query));
+        const gymQueries = (response.gymQueries ?? []).filter((query) => !askedGymQueries.has(JSON.stringify(query)));
+        if (gymQueries.length && !readWorkspaceSections.has('gym') && !requestedSections.includes('gym')) requestedSections.push('gym');
+        if (!requestedFiles.length && !requestedBlocks.length && !requestedInk.length && !requestedSections.length && !gymQueries.length && !noteQueries.length && !attachmentIds.length && !searchRequested) {
+          if ((response.readFiles?.length || response.readBlocks?.length || response.readInk?.length || response.readWorkspace?.length || response.gymQueries?.length || response.searchNotes?.length || response.readAttachments?.length) && !response.text?.trim()) {
             if (++readRecoveryAttempts > 2 || round === 5) throw new Error('La IA está repitiendo solicitudes de lectura. No ha completado la revisión; vuelve a intentarlo.');
-            context.push({ id: `read-status-${round}`, type: 'tool-status', content: `No new content was read by this request. Sections already supplied: ${[...readWorkspaceSections].join(', ')}. File outlines already supplied: ${[...readIds].join(', ')}. Block contents already supplied: ${[...readBlockIds].join(', ')}. Inspect the context already provided instead of requesting it again. Any requested ID absent from the supplied accessible file map is unavailable; do not invent it. Now answer the user using the available evidence, noting any missing information, or request different accessible content if genuinely needed. Do not claim a complete review of unread content.` });
+            context.push({ id: `read-status-${round}`, type: 'tool-status', content: `No new content was read by this request. Sections already supplied: ${[...readWorkspaceSections].join(', ')}. File outlines already supplied: ${[...readIds].join(', ')}. Block contents already supplied: ${[...readBlockIds].join(', ')}. Gym queries already answered: ${askedGymQueries.size}. Note searches already done: ${[...searchedNotes].join(', ')}. Inspect the context already provided instead of requesting it again. Any requested ID absent from the supplied accessible file map is unavailable; do not invent it. Now answer the user using the available evidence, noting any missing information, or request different accessible content if genuinely needed. Do not claim a complete review of unread content.` });
+            continue;
+          }
+          try { response.proposals = prepareGym(response.proposals); }
+          catch (problem) {
+            if (!(problem instanceof GymProposalError)) throw problem;
+            if (round === 5) throw new Error('La IA no ha podido preparar bien el cambio del gimnasio. Vuelve a intentarlo.', { cause: problem });
+            context.push({ id: `gym-proposal-${round}`, type: 'tool-status', content: `Your gym proposals were not accepted: ${problem.message} Nothing has been shown to the user. Correct this and return the full answer again with all its proposals, or ask the user for what is missing.` });
             continue;
           }
           break;
@@ -311,20 +339,38 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
         const files = readWorkspaceFiles(data, requestedFiles, access);
         const workspaceSections = requestedSections.flatMap((section) => section === 'profile'
           ? [{ id: 'personal-profile', type: 'personal-profile', content: profileDetails(useWorkspace.getState().personalProfile) }]
-          : readWorkspaceSection(data, section, content, access));
+          : readWorkspaceSection(section === 'gym' ? useWorkspace.getState() : data, section, content, { ...access, activeWorkout: useGymDraft.getState().workout }));
+        if (gymQueries.length) {
+          const answers = permissions.inspectGym ? queryGym(useWorkspace.getState(), gymQueries) : { items: [{ id: 'gym', type: 'tool-status', content: 'Gym access is disabled in Settings.' }], workoutIds: [] };
+          workspaceSections.push(...answers.items);
+          gymQueries.forEach((query) => askedGymQueries.add(JSON.stringify(query)));
+          answers.workoutIds.forEach((id) => readWorkoutIds.add(id));
+        }
         const linkedInkBlocks = requestedInk.map((id) => id.endsWith(':ink') ? id.slice(0, -4) : '').filter((id) => Object.values(data.notes).some((item) => item.blocks.some((block) => `${item.id}:${block.id}` === id)));
         const contentBlockIds = [...new Set([...requestedBlocks, ...linkedInkBlocks])];
         const blocks = readWorkspaceBlocks(data, contentBlockIds, access);
         const blockVisuals = (await Promise.all(contentBlockIds.map((id) => renderWorkspaceBlockVisual(data, id, access, note?.blocks.some((block) => `${note.id}:${block.id}` === id) && page ? readDocumentLayout(page) : undefined)))).filter((item): item is NonNullable<typeof item> => item !== null);
         const ink = requestedInk.map((id) => renderWorkspaceInk(data, id, access)).filter((item): item is NonNullable<typeof item> => item !== null);
-        if (!files.length && !workspaceSections.length && !blocks.length && !blockVisuals.length && !ink.length && !searchRequested) context.push({ id: `unavailable-read-${round}`, type: 'tool-status', content: 'The requested content is unavailable or access is disabled. Explain that limitation; use accessible context or request a different accessible section. Do not repeat this request or claim to have read it.' });
+        if (!files.length && !workspaceSections.length && !blocks.length && !blockVisuals.length && !ink.length && !noteQueries.length && !attachmentIds.length && !searchRequested) context.push({ id: `unavailable-read-${round}`, type: 'tool-status', content: 'The requested content is unavailable or access is disabled. Explain that limitation; use accessible context or request a different accessible section. Do not repeat this request or claim to have read it.' });
         const transcripts = cachedTranscripts(data, [...blockVisuals, ...ink.filter((item) => !linkedInkBlocks.includes(item.id.slice(0, -4)))]);
         requestedFiles.forEach((id) => attemptedFileReads.add(id));
         files.forEach((item) => readIds.add(item.id));
         blocks.forEach((item) => readBlockIds.add(item.id));
         requestedInk.forEach((id) => readInkIds.add(id));
         requestedSections.forEach((section) => readWorkspaceSections.add(section));
-        context.push(...files, ...workspaceSections, ...blocks, ...blockVisuals, ...ink, ...transcripts);
+        if (attachmentIds.length) {
+          attachmentIds.forEach((id) => openedAttachments.add(id));
+          context.push(...attachmentContext(allMessages.map((message) => ({ ...message, attachments: message.attachments?.filter((item) => attachmentIds.includes(item.id)) })), openedAttachments));
+        }
+        if (noteQueries.length) {
+          const { item, blockIds } = noteSearchContext(data, noteQueries, access);
+          noteQueries.forEach((query) => searchedNotes.add(query));
+          blockIds.forEach((id) => foundBlockIds.add(id));
+          context.push(item);
+        }
+        // Calendar and tasks overlap: the same entry is sent once.
+        const supplied = new Set(context.map((item) => `${item.type}:${item.id}`));
+        context.push(...files, ...workspaceSections.filter((item) => { if (item.type !== 'calendar-event' && item.type !== 'task') return true; const key = `${item.type}:${item.id}`; if (supplied.has(key)) return false; supplied.add(key); return true; }), ...blocks, ...blockVisuals, ...ink, ...transcripts);
         if (searchRequested) context.push({ id: 'web-search-ready', type: 'tool-status', content: 'Web search is now available. Use it if current public information is needed.' });
       }
       if (!response) throw new Error('The assistant could not respond.');
@@ -387,6 +433,13 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
           return { ...proposal, ...(block ? { before: block.type === 'image' ? `[Image] ${block.caption ?? ''}` : block.content.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160) || `[${block.type} block]`, after: 'Block deleted' } : {}), id: crypto.randomUUID(), threadId: sendingThreadId, status: 'pending' as const, createdAt: Date.now() };
         }));
         if (textSelection && useWorkspace.getState().aiTextSelection === textSelection) state.setAiTextSelection(null);
+        const chat = useWorkspace.getState();
+        if (needsSummary(chat.chatThreads[sendingThreadId] ?? [], chat.chatSessions[sendingThreadId])) {
+          progress('Resumiendo la parte antigua del chat');
+          const condensed = await summarizeChat(chat.chatThreads[sendingThreadId], chat.chatSessions[sendingThreadId], { model: providerId === 'gemini' ? selectedModel || undefined : subscription ? selectedCodexModel || undefined : undefined, effort: subscription ? codexEffort || undefined : undefined, signal });
+          signal?.throwIfAborted();
+          if (condensed) state.setChatSummary(sendingThreadId, condensed.summary, condensed.summaryUntil);
+        }
         // The answer is already on screen. The review is a request of its own because, mixed with the answer, a short
         // message or a low effort left it undone; the chat stays busy because the server may take one request at a time.
         const requested = response.reviewMemory === true;
@@ -440,7 +493,7 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
   }
 
   function changedTargetError(proposal: PendingProposal): ChatRunError {
-    return { threadId, proposalId: proposal.id, message: proposal.kind === 'profile.update' ? 'Ese texto de tu memoria personal ha cambiado desde la propuesta. Recházala y vuelve a pedir el cambio.' : CHANGED_TARGET_MESSAGE };
+    return { threadId, proposalId: proposal.id, message: isGymKind(proposal.kind) ? 'Esto ha cambiado en el gimnasio desde la propuesta. Recházala y vuelve a pedir el cambio.' : proposal.kind === 'profile.update' ? 'Ese texto de tu memoria personal ha cambiado desde la propuesta. Recházala y vuelve a pedir el cambio.' : CHANGED_TARGET_MESSAGE };
   }
 
   function resolveAll(resolution: 'approved' | 'rejected') {
@@ -508,10 +561,10 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
       {messages.length === 0 && !compact && <div className="message assistant"><div className="ai-avatar"><Sparkles size={13} /></div><div>{greeting}</div></div>}
       {messages.map((message, index) => <div key={message.id} className={`message ${message.role}${message.role === 'user' && index > lastAnswerIndex ? ' unanswered' : ''}`}>{message.role === 'user' && index > lastAnswerIndex && <div className="chat-message-actions">{unansweredCount > 1 && <button type="button" disabled={thinking} aria-label="Eliminar mensaje" title="Eliminar este mensaje" onClick={() => removeUnanswered(message.id)}><Trash2 size={14} /></button>}<button type="button" disabled={thinking} aria-label="Reintentar desde este mensaje" title="Reenviar hasta este mensaje y eliminar los posteriores" onClick={() => retryMessage(message.id)}><RotateCcw size={14} /></button></div>}{message.role === 'assistant' && !compact && <div className="ai-avatar"><Sparkles size={13} /></div>}<div className="message-body">{message.role === 'assistant' ? <Suspense fallback={null}><AIMessageContent content={message.content} /></Suspense> : <>{message.content}{message.attachments?.length ? <div className="chat-message-attachments">{message.attachments.map((attachment) => <div key={attachment.id}><Paperclip size={13} /><span>{attachment.name}</span>{attachment.images[0] && <img src={attachment.images[0]} alt={attachment.name} />}</div>)}</div> : null}</>}{message.sources && message.sources.length > 0 && <div className="message-sources">Sources: {message.sources.map((source, index) => <a key={`${source.url}:${index}`} href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a>)}</div>}</div></div>)}
       {thinking && <div className="message assistant">{!compact && <div className="ai-avatar"><Sparkles size={13} /></div>}<div className="chat-progress" role="status" aria-live="polite"><p>{run?.progress.at(-1) && `${run.progress.at(-1)!.replace(/[\s.…]+$/, '')}\u00a0`}<span className="typing"><i /><i /><i /></span></p></div></div>}
-      {error?.threadId === threadId && <div className="ai-error"><Settings size={16} /><span>{error.message}</span>{error.proposalId && state.pendingProposals.find((item) => item.id === error.proposalId)?.kind !== 'profile.update' && <button onClick={() => reviewChangedDeletion(error.proposalId!)}>Revisar datos actuales</button>}{error.retryContent && !error.settings && <button onClick={() => void send(error.retryContent, true)}>Reintentar</button>}{error.settings && <button onClick={() => state.setActiveView('settings')}>Open settings</button>}{error.quota && <>{compact && <button onClick={() => setModelMenuOpen(true)}>Cambiar modelo</button>}<a href="https://ai.dev/rate-limit" target="_blank" rel="noopener noreferrer">Ver cuota</a></>}</div>}
+      {error?.threadId === threadId && <div className="ai-error"><Settings size={16} /><span>{error.message}</span>{CALENDAR_TARGET_KINDS.includes(state.pendingProposals.find((item) => item.id === error.proposalId)?.kind ?? '') && <button onClick={() => reviewChangedDeletion(error.proposalId!)}>Revisar datos actuales</button>}{error.retryContent && !error.settings && <button onClick={() => void send(error.retryContent, true)}>Reintentar</button>}{error.settings && <button onClick={() => state.setActiveView('settings')}>Open settings</button>}{error.quota && <>{compact && <button onClick={() => setModelMenuOpen(true)}>Cambiar modelo</button>}<a href="https://ai.dev/rate-limit" target="_blank" rel="noopener noreferrer">Ver cuota</a></>}</div>}
       {pending.length > 0 && <div className="proposal-queue"><div className="proposal-heading"><span>First proposal</span><span>{pending.length} pending</span></div>
         <div className="proposal"><strong>{pending[0].title}</strong><p>{pending[0].description}</p>{pending[0].before && <div className="diff-row removed">− {pending[0].before}</div>}<div className="diff-row added">+ {pending[0].after}</div>
-          <div className="proposal-actions"><button onClick={() => { state.resolveProposal(pending[0].id, 'rejected'); if (error?.proposalId === pending[0].id) setError(null); }}>Reject</button>{!['file.block.delete', ...CALENDAR_TARGET_KINDS].includes(pending[0].kind) && pending[0].payload.value !== '' && <button onClick={() => modify(pending[0].id, pending[0].after)}><Pencil size={13} /> Modify</button>}<button className="primary" onClick={() => { state.resolveProposal(pending[0].id, 'approved'); if ([...CALENDAR_TARGET_KINDS, 'profile.update'].includes(pending[0].kind) && useWorkspace.getState().pendingProposals.find((item) => item.id === pending[0].id)?.status === 'pending') setError(changedTargetError(pending[0])); else if (error?.proposalId === pending[0].id) setError(null); }}><Check size={14} /> Approve</button></div>
+          <div className="proposal-actions"><button onClick={() => { state.resolveProposal(pending[0].id, 'rejected'); if (error?.proposalId === pending[0].id) setError(null); }}>Reject</button>{!['file.block.delete', ...CALENDAR_TARGET_KINDS].includes(pending[0].kind) && !isGymKind(pending[0].kind) && pending[0].payload.value !== '' && <button onClick={() => modify(pending[0].id, pending[0].after)}><Pencil size={13} /> Modify</button>}<button className="primary" onClick={() => { state.resolveProposal(pending[0].id, 'approved'); if ((isGymKind(pending[0].kind) || [...CALENDAR_TARGET_KINDS, 'profile.update'].includes(pending[0].kind)) && useWorkspace.getState().pendingProposals.find((item) => item.id === pending[0].id)?.status === 'pending') setError(changedTargetError(pending[0])); else if (error?.proposalId === pending[0].id) setError(null); }}><Check size={14} /> Approve</button></div>
         </div>{pending.length > 1 && <><div className="proposal-rest"><span>Next</span><ul>{pending.slice(1).map((proposal) => <li key={proposal.id}>{proposal.title}</li>)}</ul></div>
           <div className="proposal-actions proposal-all"><button onClick={() => resolveAll('rejected')}><X size={14} /> Reject all</button><button onClick={() => resolveAll('approved')}><CheckCheck size={14} /> Approve all ({pending.length})</button></div></>}</div>}
       {global && messages.length === 0 && !compact && <div className="prompt-suggestions"><button onClick={() => void send('When is my next exam?')}><CalendarDays size={15} />When is my next exam?</button><button onClick={() => void send('What did I train last week?')}><Dumbbell size={15} />What did I train last week?</button><button onClick={() => void send('Summarize my recent university notes')}><FileText size={15} />Summarize recent notes</button></div>}

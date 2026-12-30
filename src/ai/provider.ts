@@ -19,7 +19,7 @@ export interface ProviderProposal {
   after: string;
   payload: Record<string, unknown>;
 }
-export interface AIResponse { text: string; progress?: string; proposals?: ProviderProposal[]; profileUpdates?: ProfileUpdate[]; readFiles?: string[]; readBlocks?: string[]; readInk?: string[]; readWorkspace?: Array<'calendar' | 'tasks' | 'gym' | 'context' | 'profile'>; searchWeb?: boolean; reviewMemory?: boolean; memoryChanges?: MemoryChange[]; settings?: Pick<AssistantState, 'weeksAhead' | 'cleanupEveryDays'>; suggested?: string; model?: string; sources?: Array<{ title: string; url: string }> }
+export interface AIResponse { text: string; progress?: string; proposals?: ProviderProposal[]; profileUpdates?: ProfileUpdate[]; readFiles?: string[]; readBlocks?: string[]; readInk?: string[]; readWorkspace?: Array<'calendar' | 'calendar-past' | 'tasks' | 'tasks-past' | 'gym' | 'context' | 'profile'>; readAttachments?: string[]; searchNotes?: string[]; gymQueries?: Array<Record<string, unknown>>; searchWeb?: boolean; reviewMemory?: boolean; memoryChanges?: MemoryChange[]; settings?: Pick<AssistantState, 'weeksAhead' | 'cleanupEveryDays'>; suggested?: string; model?: string; sources?: Array<{ title: string; url: string }> }
 export interface GeminiModelOption { id: string; label: string; profile: 'fast' | 'reasoning' }
 export interface CodexModelOption { id: string; label: string; default: boolean; defaultReasoningEffort: string; supportedReasoningEfforts: Array<{ reasoningEffort: string; description: string }> }
 export interface ProviderStatus { openai: boolean; anthropic: boolean; gemini: boolean; codex: boolean; claude: boolean; codexInstalled?: boolean; claudeInstalled?: boolean; claudeProblem?: string | null; models?: Record<ProviderId, string> }
@@ -28,11 +28,11 @@ export interface CodexLoginState { status: 'idle' | 'pending' | 'complete' | 'fa
 export interface AIProvider {
   id: string;
   name: string;
-  complete(messages: AIMessage[], context: AIContextItem[], options?: { global?: boolean; web?: boolean; purpose?: 'transcribe' | 'memory-review'; model?: string; thinking?: 'standard' | 'extended'; effort?: string; onProgress?: (text: string) => void; signal?: AbortSignal }): Promise<AIResponse>;
+  complete(messages: AIMessage[], context: AIContextItem[], options?: { global?: boolean; web?: boolean; purpose?: 'transcribe' | 'memory-review' | 'summarize'; model?: string; thinking?: 'standard' | 'extended'; effort?: string; onProgress?: (text: string) => void; signal?: AbortSignal }): Promise<AIResponse>;
 }
 
 /** What this version of the app can carry out; the server only offers the model what the app understands. */
-const AI_FEATURES = ['calendar-update'];
+export const AI_FEATURES = ['calendar-update', 'note-search'];
 
 export class AIConfigurationError extends Error {}
 export class AIUnavailableError extends Error {}
@@ -42,7 +42,7 @@ export class ServerAIProvider implements AIProvider {
   id = 'notehub-server';
   name = 'NoteHub secure server';
 
-  async complete(messages: AIMessage[], context: AIContextItem[], options?: { global?: boolean; web?: boolean; purpose?: 'transcribe' | 'memory-review'; model?: string; thinking?: 'standard' | 'extended'; effort?: string; onProgress?: (text: string) => void; signal?: AbortSignal }): Promise<AIResponse> {
+  async complete(messages: AIMessage[], context: AIContextItem[], options?: { global?: boolean; web?: boolean; purpose?: 'transcribe' | 'memory-review' | 'summarize'; model?: string; thinking?: 'standard' | 'extended'; effort?: string; onProgress?: (text: string) => void; signal?: AbortSignal }): Promise<AIResponse> {
     const accessToken = await cloudSync.accessToken();
     const provider = getActiveProvider();
     const providerKey = isSubscriptionProvider(provider) ? undefined : await getProviderKey(provider);
