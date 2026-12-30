@@ -28,7 +28,7 @@ export function translate(text: string, to: Language = language): string {
   return Object.hasOwn(en, core) ? text.replace(core, () => en[core]) : text;
 }
 
-/** t('Hoy') or t`Abrir ${title}`: interface text, written in Spanish and shown in the chosen language. */
+/** t('Calendario') or t`Abrir ${title}`: interface text, written in Spanish and shown in the chosen language. */
 export function t(text: string | TemplateStringsArray, ...values: unknown[]): string {
   if (typeof text === 'string') return translate(text);
   const pattern = translate(text.reduce((all, part, index) => `${all}{${index - 1}}${part}`));

@@ -1,9 +1,9 @@
 import { t } from '../i18n';
 import { useState } from 'react';
-import { ChevronRight, FileText, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ChevronRight, FileText, Pencil, Trash2 } from 'lucide-react';
 import { useWorkspace } from '../store/useWorkspace';
 import type { Project } from '../types';
-import { PageHeader } from './PageHeader';
+import { TabHeader } from './PageHeader';
 
 export function ProjectsView() {
   const allProjects = useWorkspace((state) => state.projects);
@@ -24,10 +24,9 @@ export function ProjectsView() {
   function save(project: Project, change: Partial<Project>) { const next = { ...project, ...change }; if (next.title !== project.title || next.emoji !== project.emoji) updateProject(next); }
 
   return <main className="page projects-view"><div className="page-column">
-    <PageHeader title={t('Proyectos')}>
+    <TabHeader title={t('Proyectos')} subtitle={documents.length === 1 ? t('1 documento') : t`${documents.length} documentos`} addLabel={t('Nuevo proyecto')} onAdd={() => { setAdding(true); setEditing(false); }}>
       <button type="button" className={`round-button ${editing ? 'active' : ''}`} aria-label={editing ? t('Terminar de editar') : t('Editar proyectos')} aria-pressed={editing} onClick={() => { setEditing(!editing); setAdding(false); }}>{editing ? <strong>{t('Listo')}</strong> : <Pencil size={20} />}</button>
-      <button type="button" className="round-button primary" aria-label={t('Nuevo proyecto')} onClick={() => { setAdding(true); setEditing(false); }}><Plus size={22} /></button>
-    </PageHeader>
+    </TabHeader>
     <div className="project-list">
       {projects.map((project) => editing ? <div className="project-item editing" key={project.id}>
         <input className="project-emoji-input" aria-label={t`Símbolo de ${project.title}`} defaultValue={project.emoji} maxLength={8} onFocus={(event) => event.target.select()} onBlur={(event) => save(project, { emoji: event.target.value.trim() || project.emoji })} />

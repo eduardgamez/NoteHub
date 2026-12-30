@@ -153,7 +153,6 @@ export const en: Record<string, string> = {
   "Adjuntar imágenes, PDF, documentos o texto": "Attach images, PDF, documents or text",
   "Parar respuesta": "Stop answer",
   "Enviar": "Send",
-  "Hoy": "Today",
   "Proyectos": "Projects",
   "Gimnasio": "Gym",
   "Buscar": "Search",
@@ -541,6 +540,11 @@ export const en: Record<string, string> = {
   "Usar contraseña": "Use password",
   "Solo en este dispositivo": "On this device only",
   "Calendario de entrenamientos": "Workout calendar",
+  "1 entreno esta semana": "1 workout this week",
+  "{0} entrenos esta semana": "{0} workouts this week",
+  "Sin entrenos esta semana": "No workouts this week",
+  "1 documento": "1 document",
+  "{0} documentos": "{0} documents",
   "entreno": "workout",
   "entrenos": "workouts",
   "Mes anterior": "Previous month",
@@ -598,7 +602,7 @@ export const en: Record<string, string> = {
   "Claude está preparando la respuesta…": "Claude is preparing the answer…",
   "Claude sigue preparando la respuesta…": "Claude is still preparing the answer…",
   "Objetivos": "Goals",
-  "Si lo desactivas, desaparece de la app, pero tus datos se conservan.": "If you turn it off, it disappears from the app, but your data is kept.",
+  "Si lo desactivas, se oculta la sección de gimnasio. Tus entrenamientos se conservan.": "Turning it off hides the gym section. Your workouts are kept.",
   "Mostrar el gimnasio": "Show the gym",
 };
 
