@@ -7,6 +7,22 @@ export const DEFAULT_REST = 0;
 const newestFirst = (workouts: Workout[]) => [...workouts].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 
 export function completedSets(workout: Workout) { return workout.exercises.flatMap((log) => log.sets).filter((set) => set.completed); }
+
+/** Marks a set as done at a moment, or as not done. */
+export function tickSet(set: WorkoutSet, completed: boolean, at = Date.now()): WorkoutSet {
+  const next = { ...set, completed };
+  if (completed) next.completedAt = new Date(at).toISOString(); else delete next.completedAt;
+  return next;
+}
+const doneTimes = (workout: Workout) => completedSets(workout).flatMap((set) => set.completedAt ? [{ id: set.id, at: new Date(set.completedAt).getTime() }] : []).sort((a, b) => a.at - b.at);
+/** When the latest set was ticked, in any exercise. */
+export function lastSetAt(workout: Workout) { return doneTimes(workout).at(-1)?.at; }
+/** Seconds from the set done just before to each set. Follows the clock, not the list, so alternating exercises counts right. */
+export function restsBefore(workout: Workout) {
+  const times = doneTimes(workout);
+  return new Map(times.slice(1).map((set, index) => [set.id, Math.round((set.at - times[index].at) / 1000)]));
+}
+
 export function workoutVolume(workout: Workout) { return workout.exercises.reduce((total, log) => total + log.sets.reduce((sum, set) => set.completed ? sum + setVolume(log.exerciseId, set, workout.bodyweight) : sum, 0), 0); }
 export function workoutMinutes(workout: Workout, now = Date.now()) {
   return Math.max(0, Math.round(((workout.endedAt ? new Date(workout.endedAt).getTime() : now) - new Date(workout.startedAt).getTime()) / 60000));

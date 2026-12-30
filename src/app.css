@@ -526,6 +526,15 @@ h1, h2, h3 { text-wrap: balance; }
 .gym-session-bar > strong { font-size: 23px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .gym-session-bar > span { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-size: 14.5px; text-overflow: ellipsis; white-space: nowrap; }
 .gym-session-bar .gym-pill { margin-right: 12px; }
+.gym-session-time { flex: 1; min-width: 0; }
+.gym-session-time strong { display: block; font-size: 21px; font-weight: 600; line-height: 24px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.gym-session-time span { display: block; overflow: hidden; color: var(--muted); font-size: 13px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.gym-since { flex: none; display: flex; align-items: center; gap: 4px; color: var(--on-soft); font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.gym-rest { display: inline-flex; align-items: center; gap: 2px; color: var(--muted); font-size: 12px; font-weight: 500; line-height: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gym-rest svg { flex: none; }
+.gym-entry-set { white-space: nowrap; }
+/* The rest sits on the line between two sets, so the table keeps its height. */
+.gym-set > .gym-rest { position: absolute; z-index: 1; top: -7px; left: 4px; width: 50px; justify-content: center; pointer-events: none; }
 .gym-session-head { display: flex; align-items: center; gap: 8px; }
 .gym-session-head input { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0 !important; background: transparent; color: var(--text); font-size: 28px; font-weight: 650; letter-spacing: -.03em; }
 .gym-exercise { margin-top: 28px; }

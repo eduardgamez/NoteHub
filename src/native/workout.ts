@@ -2,7 +2,7 @@ import { t } from '../i18n';
 import { exerciseFigure } from '../gym/figures';
 import { allExercises } from '../gym/catalog';
 import { useGymDraft } from '../gym/draft';
-import { DEFAULT_REST } from '../gym/workout';
+import { DEFAULT_REST, tickSet } from '../gym/workout';
 import type { Exercise, Workout } from '../types';
 import { nativeBridge, type NativeAction } from './bridge';
 
@@ -23,7 +23,7 @@ export function applyWorkoutAction(action: NativeAction, now = Date.now()) {
   if (!workout || action.targetId !== `workout:${workout.id}`) return;
   const log = workout.exercises.find((item) => item.sets.some((set) => set.id === action.itemId));
   if (!log || log.sets.find((set) => set.id === action.itemId)!.completed) return;
-  setWorkout({ ...workout, exercises: workout.exercises.map((item) => item === log ? { ...log, sets: log.sets.map((set) => set.id === action.itemId ? { ...set, completed: true } : set) } : item) });
+  setWorkout({ ...workout, exercises: workout.exercises.map((item) => item === log ? { ...log, sets: log.sets.map((set) => set.id === action.itemId ? tickSet(set, true, action.at ? action.at * 1000 : now) : set) } : item) });
   const total = log.restSeconds ?? DEFAULT_REST;
   rest(Math.round(total - (now / 1000 - (action.at ?? now / 1000))), total);
 }

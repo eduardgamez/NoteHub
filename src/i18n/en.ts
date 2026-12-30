@@ -385,6 +385,8 @@ export const en: Record<string, string> = {
   "Nombre del entrenamiento": "Workout name",
   "Opciones del ejercicio": "Exercise options",
   "Descanso": "Rest",
+  "Tiempo desde la última serie": "Time since the last set",
+  "Descanso antes de esta serie": "Rest before this set",
   "Descanso del ejercicio": "Exercise rest",
   "No": "No",
   "Subir": "Move up",
