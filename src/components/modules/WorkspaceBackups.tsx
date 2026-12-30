@@ -3,11 +3,9 @@ import { useEffect, useState } from 'react';
 import { Download } from 'lucide-react';
 import { workspaceDataFrom, useWorkspace } from '../../store/useWorkspace';
 import { workspaceBackups, type WorkspaceBackup } from '../../lib/storage';
+import { saveFile } from '../../lib/saveFile';
 import type { WorkspaceStateData } from '../../types';
-function download(data: WorkspaceStateData, stamp: number) {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
-  const link = document.createElement('a'); link.href = url; link.download = `NoteHub-${new Date(stamp).toISOString().replace(/[:.]/g, '-')}.json`; link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
+const download = (data: WorkspaceStateData, stamp: number) => saveFile(`NoteHub-${new Date(stamp).toISOString().replace(/[:.]/g, '-')}.json`, 'application/json', JSON.stringify(data, null, 2));
 export function WorkspaceBackups() {
   const [backups, setBackups] = useState<WorkspaceBackup[]>([]);
   useEffect(() => { void workspaceBackups().then(setBackups); }, []);

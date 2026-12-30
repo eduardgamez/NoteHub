@@ -4,7 +4,7 @@ import { TabHeader } from '../PageHeader';
 import { monday } from '../../lib/dates';
 import { keepAboveKeyboard } from '../../native/keyboard';
 import { locale, t } from '../../i18n';
-import { Fragment, useEffect, useMemo, useState, useRef } from 'react';
+import { Fragment, useEffect, useMemo, useState, useRef, type ReactNode } from 'react';
 import { ArrowUp, Check, ChevronDown, ChevronLeft, MoreHorizontal, Plus, Search, Timer, Trophy, X } from 'lucide-react';
 import { useWorkspace } from '../../store/useWorkspace';
 import { useGymDraft } from '../../gym/draft';
@@ -16,6 +16,7 @@ import {
   DEFAULT_REST, bestWeights, completedSets, exerciseHistory, exerciseLog, finishedWorkout, lastSetAt, newWorkout, previousSets,
   recordCounts, recordList, restsBefore, routineFromWorkout, savedSet, tickSet, weeklyTotals, workoutMinutes, workoutVolume,
 } from '../../gym/workout';
+import { WorkoutTransfer } from './WorkoutTransfer';
 import { ExerciseDemo, ExerciseFigure } from './ExerciseFigure';
 import type { Exercise, Routine, Workout, WorkoutExerciseLog, WorkoutSet, WorkoutSetType } from '../../types';
 
@@ -25,11 +26,18 @@ const tabs: Array<[Tab, string]> = [['entrenar', t('Entrenar')], ['historial', t
 const day = (iso: string) => new Date(iso).toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' });
 const hour = (iso: string) => new Date(iso).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
 // On body weight exercises the weight is what was added, so none at all is not "0 kg".
-const setText = (id: string, set: WorkoutSet) => bodyShare(id) == null ? `${num(set.weight)} kg × ${set.reps}` : set.weight ? `+${num(set.weight)} kg × ${set.reps}` : `${set.reps} ${t('reps')}`;
-const setShort = (id: string, set: WorkoutSet) => `${bodyShare(id) == null ? num(set.weight) : set.weight ? `+${num(set.weight)}` : ''}×${set.reps}`;
+// Time and distance come from other apps; they stand in for the repetitions a set does not have.
+const effort = (set: WorkoutSet) => set.reps || !set.metrics ? '' : [set.metrics.duration_seconds && clock(set.metrics.duration_seconds), set.metrics.distance_km && `${num(set.metrics.distance_km)} km`].filter(Boolean).join(' · ');
+const setText = (id: string, set: WorkoutSet) => effort(set) ? `${set.weight ? `${num(set.weight)} kg · ` : ''}${effort(set)}` : bodyShare(id) == null ? `${num(set.weight)} kg × ${set.reps}` : set.weight ? `+${num(set.weight)} kg × ${set.reps}` : `${set.reps} ${t('reps')}`;
+const setShort = (id: string, set: WorkoutSet) => effort(set) || `${bodyShare(id) == null ? num(set.weight) : set.weight ? `+${num(set.weight)}` : ''}×${set.reps}`;
 const typeMark: Record<WorkoutSetType, string> = { warmup: 'C', failure: 'F', drop: 'D' };
 const typeNames: Array<[WorkoutSetType | undefined, string]> = [[undefined, t('Normal')], ['warmup', t('Calentamiento')], ['failure', t('Al fallo')], ['drop', t('Drop set')]];
 const restOptions = [0, 30, 45, 60, 90, 120, 150, 180, 240, 300];
+/** "A", "B"… for the exercises of a superset; nothing for one that is alone. */
+function supersetLetter(workout: Workout, log: WorkoutExerciseLog) {
+  if (log.superset == null || workout.exercises.filter((item) => item.superset === log.superset).length < 2) return '';
+  return String.fromCharCode(65 + [...new Set(workout.exercises.flatMap((item) => item.superset ?? []))].indexOf(log.superset) % 26);
+}
 const setCount = (count: number) => `${count} ${count === 1 ? t('serie') : t('series')}`;
 // A cleared number falls back to 0; without this, typing after it reads "097.5".
 const numberFrom = (input: HTMLInputElement) => { if (/^0+\d/.test(input.value)) input.value = input.value.replace(/^0+(?=\d)/, ''); return Number(input.value); };
@@ -112,7 +120,7 @@ export function GymView() {
         {!active && <button className="gym-start" onClick={() => start(newWorkout(undefined, workouts))}><Plus size={18} />{t('Entrenamiento vacío')}</button>}
       </>}
 
-      {!shown && tab === 'historial' && <History workouts={workouts} names={names} opened={opened} onOpen={setOpened} onExercise={(id) => { setTab('ejercicios'); setDetail(id); }} onToggle={(id) => setOpened(opened === id ? null : id)}
+      {!shown && tab === 'historial' && <History workouts={workouts} transfer={<WorkoutTransfer exercises={exercises} names={names} workouts={workouts} pick={(onPick, onClose) => <ExercisePicker single exercises={exercises} exclude={[]} onCreate={createExercise} onClose={onClose} onAdd={([id]) => onPick(id)} />} />} names={names} opened={opened} onOpen={setOpened} onExercise={(id) => { setTab('ejercicios'); setDetail(id); }} onToggle={(id) => setOpened(opened === id ? null : id)}
         onEdit={setCorrecting}
         onRepeat={(workout) => start({ ...newWorkout(routineFromWorkout(workout), workouts), title: workout.title, routineId: workout.routineId })}
         onRoutine={(workout) => setEditing(routineFromWorkout(workout))}
@@ -192,7 +200,7 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
   const removeSet = (exerciseIndex: number, index: number) => changeLog(exerciseIndex, (entry) => ({ ...entry, sets: entry.sets.filter((_, i) => i !== index) }));
   function toggle(exerciseIndex: number, setIndex: number) {
     const log = active.exercises[exerciseIndex], set = log.sets[setIndex];
-    if (!set.completed && !set.reps) { document.getElementById(`reps-${set.id}`)?.focus(); return; }
+    if (!set.completed && !set.reps && !set.metrics) { document.getElementById(`reps-${set.id}`)?.focus(); return; }
     // Filling in a finished workout says nothing about when the set was done.
     const next = finished ? { ...set, completed: !set.completed } : tickSet(set, !set.completed);
     changeLog(exerciseIndex, (entry) => ({ ...entry, sets: entry.sets.map((item, index) => index === setIndex ? next : item) }));
@@ -204,7 +212,7 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
       const last = previous.get(log.exerciseId) ?? [];
       const record = best.get(log.exerciseId);
       const share = bodyShare(log.exerciseId);
-      const title = <><ExerciseFigure exercise={names.get(log.exerciseId)} />{exerciseName(names, log.exerciseId)}</>;
+      const title = <><ExerciseFigure exercise={names.get(log.exerciseId)} />{exerciseName(names, log.exerciseId)}{supersetLetter(active, log) && <small className="gym-superset">{t`Superserie ${supersetLetter(active, log)}`}</small>}</>;
       let position = 0;
       return <section className="gym-exercise" key={log.exerciseId}>
         <div className="gym-exercise-head">
@@ -234,8 +242,8 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
               onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { weight: value, edited: true }); }} />{before && before.weight !== set.weight && <small title={t('La vez anterior')}>{num(before.weight)}</small>}</span>
             <span className="gym-cell"><input id={`reps-${set.id}`} aria-label={t`Repeticiones serie ${index + 1}`} type="number" inputMode="numeric" min="0" step="1" value={set.reps} onFocus={(event) => event.target.select()}
               onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { reps: Math.min(999, Math.floor(value)), edited: true }); }} />{before && before.reps !== set.reps && <small title={t('La vez anterior')}>{before.reps}</small>}</span>
-            <span className="gym-cell"><input aria-label={t`RIR serie ${index + 1}`} type="number" inputMode="numeric" min="0" max="10" step="1" value={set.rir ?? ''} onFocus={(event) => event.target.select()}
-              onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { rir: event.target.value === '' ? undefined : Math.min(10, Math.floor(value)), edited: true }); }} />{before?.rir != null && before.rir !== set.rir && <small title={t('La vez anterior')}>{before.rir}</small>}</span>
+            <span className="gym-cell"><input aria-label={t`RIR serie ${index + 1}`} type="number" inputMode="decimal" min="0" max="10" step=".5" value={set.rir ?? ''} onFocus={(event) => event.target.select()}
+              onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { rir: event.target.value === '' ? undefined : Math.min(10, Math.round(value * 2) / 2), edited: true }); }} />{before?.rir != null && before.rir !== set.rir && <small title={t('La vez anterior')}>{before.rir}</small>}</span>
             {finished && set.completed
               ? <button className="gym-icon gym-set-remove" aria-label={t`Eliminar serie ${index + 1}`} onClick={() => removeSet(exerciseIndex, index)}><X size={17} /></button>
               : <button className="gym-check" role="checkbox" aria-checked={set.completed} aria-label={t`Completar serie ${index + 1}`} onClick={() => toggle(exerciseIndex, index)}>{isRecord ? <Trophy size={17} /> : <Check size={18} />}</button>}
@@ -282,7 +290,7 @@ function WorkoutCorrection({ saved, names, exercises, workouts, onClose, onSave,
   const changed = draft !== saved || start !== initial.start || minutes !== initial.minutes;
 
   function save() {
-    const empty = draft.exercises.flatMap((log) => log.sets).find((set) => set.completed && !set.reps);
+    const empty = draft.exercises.flatMap((log) => log.sets).find((set) => set.completed && !set.reps && !set.metrics);
     if (empty) { document.getElementById(`reps-${empty.id}`)?.focus(); return; }
     // Untouched times keep their seconds, and moving the start keeps how long it lasted.
     const startedAt = start === initial.start ? saved.startedAt : new Date(start).toISOString();
@@ -308,8 +316,8 @@ function WorkoutCorrection({ saved, names, exercises, workouts, onClose, onSave,
   </>;
 }
 
-function History({ workouts, names, opened, onToggle, onOpen, onExercise, onEdit, onRepeat, onRoutine, onDelete }: {
-  workouts: Workout[]; names: ExerciseMap; opened: string | null; onToggle: (id: string) => void; onOpen: (id: string) => void; onExercise: (id: string) => void;
+function History({ workouts, transfer, names, opened, onToggle, onOpen, onExercise, onEdit, onRepeat, onRoutine, onDelete }: {
+  workouts: Workout[]; transfer: ReactNode; names: ExerciseMap; opened: string | null; onToggle: (id: string) => void; onOpen: (id: string) => void; onExercise: (id: string) => void;
   onEdit: (workout: Workout) => void; onRepeat: (workout: Workout) => void; onRoutine: (workout: Workout) => void; onDelete: (workout: Workout) => void;
 }) {
   const sorted = useMemo(() => [...workouts].sort((a, b) => b.startedAt.localeCompare(a.startedAt)), [workouts]);
@@ -317,7 +325,7 @@ function History({ workouts, names, opened, onToggle, onOpen, onExercise, onEdit
   const weeks = useMemo(() => weeklyTotals(workouts), [workouts]);
   const bests = useMemo(() => recordList(workouts), [workouts]);
   const [allRecords, setAllRecords] = useState(false);
-  if (!sorted.length) return <p className="gym-empty">{t('Sin entrenamientos')}</p>;
+  if (!sorted.length) return <><p className="gym-empty">{t('Sin entrenamientos')}</p>{transfer}</>;
   const top = Math.max(1, ...weeks.map((week) => week.volume || week.sessions));
   const week = weeks.at(-1)!;
   return <>
@@ -330,7 +338,7 @@ function History({ workouts, names, opened, onToggle, onOpen, onExercise, onEdit
       {bests.slice(0, allRecords ? undefined : 3).map((record) => <button type="button" key={record.exerciseId} onClick={() => onExercise(record.exerciseId)}><ExerciseFigure exercise={names.get(record.exerciseId)} /><span><strong>{exerciseName(names, record.exerciseId)}</strong><small>{day(record.date)}</small></span><b>{setText(record.exerciseId, record.set)}</b></button>)}
       {bests.length > 3 && <button type="button" className="gym-text" onClick={() => setAllRecords(!allRecords)}>{allRecords ? t('Ver menos') : t`Ver los ${bests.length}`}</button>}
     </section>}
-    <h2 className="gym-heading">{t('Entrenamientos')}</h2>
+    <div className="gym-history-head"><h2 className="gym-heading">{t('Entrenamientos')}</h2>{transfer}</div>
     {sorted.map((workout) => {
       const open = opened === workout.id;
       const prs = records.get(workout.id) ?? 0;
@@ -346,7 +354,7 @@ function History({ workouts, names, opened, onToggle, onOpen, onExercise, onEdit
           const bestSet = done.reduce((a, b) => b.weight > a.weight || b.weight === a.weight && b.reps > a.reps ? b : a);
           return <div className="gym-entry-line" key={log.exerciseId}>
             <ExerciseFigure exercise={names.get(log.exerciseId)} />
-            <span>{open ? exerciseName(names, log.exerciseId) : `${done.length} × ${exerciseName(names, log.exerciseId)}`}</span>
+            <span>{open ? exerciseName(names, log.exerciseId) : `${done.length} × ${exerciseName(names, log.exerciseId)}`}{open && supersetLetter(workout, log) && <small className="gym-superset">{t`Superserie ${supersetLetter(workout, log)}`}</small>}</span>
             <small>{open ? done.map((set, index) => <Fragment key={set.id}>{index > 0 && (rests?.has(set.id) ? <> <RestMark seconds={rests.get(set.id)!} /> </> : ' · ')}<span className="gym-entry-set">{set.type ? `${typeMark[set.type]} ` : ''}{setShort(log.exerciseId, set)}</span></Fragment>) : setText(log.exerciseId, bestSet)}</small>
           </div>;
         })}
@@ -393,17 +401,17 @@ function useSheetKeyboard() {
   return body;
 }
 
-function ExercisePicker({ exercises, exclude, onAdd, onClose, onCreate }: { exercises: Exercise[]; exclude: string[]; onAdd: (ids: string[]) => void; onClose: () => void; onCreate: (name: string, category: string) => Exercise }) {
+function ExercisePicker({ single, exercises, exclude, onAdd, onClose, onCreate }: { /** Picking one is enough and closes the sheet. */ single?: boolean; exercises: Exercise[]; exclude: string[]; onAdd: (ids: string[]) => void; onClose: () => void; onCreate: (name: string, category: string) => Exercise }) {
   const [selected, setSelected] = useState<string[]>([]);
   const body = useSheetKeyboard();
   // Captured first so Escape closes only this sheet when it sits above the routine editor.
   useEffect(() => { const close = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopImmediatePropagation(); onClose(); } }; window.addEventListener('keydown', close, true); return () => window.removeEventListener('keydown', close, true); }, [onClose]);
   return <div className="modal-backdrop gym-backdrop" onMouseDown={(event) => { event.stopPropagation(); onClose(); }}>
-    <div className="gym-sheet" role="dialog" aria-label={t('Añadir ejercicios')} onMouseDown={(event) => event.stopPropagation()}>
+    <div className="gym-sheet" role="dialog" aria-label={single ? t('Elegir ejercicio') : t('Añadir ejercicios')} onMouseDown={(event) => event.stopPropagation()}>
       <div className="gym-sheet-body" ref={body}>
-        <ExerciseList exercises={exercises} exclude={exclude} selected={selected} onCreate={onCreate} onPick={(exercise) => setSelected(selected.includes(exercise.id) ? selected.filter((id) => id !== exercise.id) : [...selected, exercise.id])} />
+        <ExerciseList exercises={exercises} exclude={exclude} selected={selected} onCreate={onCreate} onPick={(exercise) => single ? onAdd([exercise.id]) : setSelected(selected.includes(exercise.id) ? selected.filter((id) => id !== exercise.id) : [...selected, exercise.id])} />
       </div>
-      <div className="gym-sheet-foot"><button type="button" className="gym-text" onClick={onClose}>{t('Cancelar')}</button><button type="button" className="gym-pill" disabled={!selected.length} onClick={() => onAdd(selected)}>{t('Añadir')}{selected.length ? ` ${selected.length}` : ''}</button></div>
+      <div className="gym-sheet-foot"><button type="button" className="gym-text" onClick={onClose}>{t('Cancelar')}</button>{!single && <button type="button" className="gym-pill" disabled={!selected.length} onClick={() => onAdd(selected)}>{t('Añadir')}{selected.length ? ` ${selected.length}` : ''}</button>}</div>
     </div>
   </div>;
 }
