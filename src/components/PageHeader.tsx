@@ -1,3 +1,4 @@
+import { BrandMark } from './BrandMark';
 import { t } from '../i18n';
 import type { ReactNode } from 'react';
 import { ChevronLeft, Plus, Settings } from 'lucide-react';
@@ -16,7 +17,7 @@ export function PageHeader({ title, onBack, backLabel = t('Volver'), children }:
 export function TabHeader({ title, subtitle, addLabel, onAdd, children }: { title: string; subtitle: string; addLabel?: string; onAdd?: () => void; children?: ReactNode }) {
   const narrow = useNarrow();
   return <header className="page-header tab-header">
-    {narrow && <button type="button" className="brand-button" aria-label={t('Ir a hoy')} onClick={goHome}><span className="brand-mark">N</span></button>}
+    {narrow && <button type="button" className="brand-button" aria-label={t('Ir a hoy')} onClick={goHome}><BrandMark /></button>}
     <div className="tab-title"><h1>{title}</h1><p>{subtitle}</p></div>
     <div className="page-actions">
       {children}
