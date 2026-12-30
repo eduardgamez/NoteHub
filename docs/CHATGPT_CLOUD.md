@@ -20,6 +20,14 @@ After the VM has generated `/var/lib/notehub/credentials/host-id`, complete Note
 
 The VM returned an actual ChatGPT response with gpt-6-sol on 2026-10-01. Its protected OAuth connection is owned by notehub with mode 0600. The public API endpoint is `https://notehub.35.207.0.156.sslip.io`. The address is ephemeral: stopping and restarting the VM may change it; do not stop it without updating DNS/API settings. The user's ChatGPT plan limits still apply. A small shared server can accommodate light use, but cannot share the owner's personal ChatGPT allowance with other users.
 
+## Updating the broker
+
+Changes under `server/` (or the `src/` files it imports) do not reach the VM by themselves. With the owner's approval, from an up-to-date `main` checkout on the Mac:
+
+    npm run server:deploy
+
+It bundles `server/index.ts`, uploads it over one IAP SSH connection, keeps a timestamped copy beside `/opt/notehub/server.mjs`, restarts `notehub.service` and checks `/api/health`. If the new version does not start, it restores the copy by itself and exits with an error. If the bundle is identical it does not restart anything. `npm run server:deploy -- --check` only builds and validates, without contacting Google Cloud. It never touches `/etc/notehub.env`, credentials, Caddy or the VM itself. Run one update at a time; there is no need to inspect the old bundle or repeat the steps by hand.
+
 Official references:
 
 - https://developers.openai.com/siwc/token-sharing-open-source/sign-in
