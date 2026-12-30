@@ -291,3 +291,18 @@ describe('double tap', () => {
     expect(screen.queryByRole('dialog', { name: 'Crear en el calendario' })).toBeNull();
   });
 });
+
+describe('focus when creating', () => {
+  it('goes to the title with a pointer, but touch screens keep the keyboard down', () => {
+    const original = window.matchMedia;
+    for (const touch of [false, true]) {
+      window.matchMedia = ((query: string) => ({ matches: touch && query.includes('pointer: coarse') })) as unknown as typeof window.matchMedia;
+      render(<CalendarView />);
+      fireEvent.click(screen.getByRole('button', { name: 'Crear' }));
+      const title = within(screen.getByRole('dialog', { name: 'Crear en el calendario' })).getByLabelText('Título');
+      if (touch) expect(document.body).toHaveFocus(); else expect(title).toHaveFocus();
+      cleanup();
+    }
+    window.matchMedia = original;
+  });
+});
