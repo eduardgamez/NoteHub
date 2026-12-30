@@ -1,4 +1,6 @@
 const CACHE = 'notehub-shell-v5';
+// Kept across versions: the animations only change by getting a new name.
+const FIGURES = 'notehub-exercises-v1';
 const ROOT = new URL('./', self.registration.scope).pathname;
 const CORE = [ROOT, `${ROOT}manifest.webmanifest`, `${ROOT}notehub-mark.svg`, `${ROOT}notehub-192.png`, `${ROOT}notehub-512.png`];
 
@@ -20,6 +22,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   const path = new URL(event.request.url).pathname;
-  if (!path.startsWith(`${ROOT}assets/`) && !CORE.includes(path)) return;
-  event.respondWith(caches.match(event.request).then((cached) => cached ?? fetch(event.request).then((response) => { if (response.ok) { const copy = response.clone(); caches.open(CACHE).then((cache) => cache.put(event.request, copy)); } return response; })));
+  const figure = path.startsWith(`${ROOT}exercises/`);
+  if (!figure && !path.startsWith(`${ROOT}assets/`) && !CORE.includes(path)) return;
+  event.respondWith(caches.match(event.request).then((cached) => cached ?? fetch(event.request).then((response) => { if (response.ok) { const copy = response.clone(); caches.open(figure ? FIGURES : CACHE).then((cache) => cache.put(event.request, copy)); } return response; })));
 });

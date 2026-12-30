@@ -14,8 +14,8 @@ const groups: Record<string, Array<[string, string]>> = {
   'Antebrazo': [['Curl de muñeca', 'Barra'], ['Paseo del granjero', 'Mancuernas']],
 };
 
-const slug = (name: string) => `x-${name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
-export const exerciseCatalog: Exercise[] = Object.entries(groups).flatMap(([category, items]) => items.map(([name, equipment]) => ({ id: slug(name), name, category, equipment })));
+export const exerciseId = (name: string) => `x-${name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
+export const exerciseCatalog: Exercise[] = Object.entries(groups).flatMap(([category, items]) => items.map(([name, equipment]) => ({ id: exerciseId(name), name, category, equipment })));
 
 const spanish: Record<string, string> = { Chest: 'Pecho', Back: 'Espalda', Shoulders: 'Hombros', Calves: 'Gemelos', Legs: 'Piernas', Arms: 'Brazos', Dumbbells: 'Mancuernas', Machine: 'Máquina', Barbell: 'Barra', Cable: 'Polea' };
 export const gymLabel = (value: string) => spanish[value] ?? value;

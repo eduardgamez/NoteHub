@@ -107,8 +107,10 @@ src/python/         replaceable worker runtime adapter
 src/store/          state and mutation boundary
 src/sync/           local and Supabase operation transports
 supabase/            database migration and RLS policies
-public/             PWA assets, service worker, Pyodide worker
+public/             PWA assets, service worker, Pyodide worker, exercise animations
 tests/              Playwright product smoke test
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for boundaries, data flow, conflict behavior, security, and known limitations.
+
+The exercise animations in `public/exercises` come from [open-exercises-3d](https://github.com/yupipi93/open-exercises-3d) and keep their own licence, CC BY-SA 4.0: see [CREDITS.md](public/exercises/CREDITS.md).
