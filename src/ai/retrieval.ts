@@ -1,7 +1,8 @@
 import { reminderDate, reminderDone, isAllDayReminder } from '../lib/reminderTime';
 import { localDateText } from './currentTime';
 import type { AIContextItem } from './provider';
-import type { CanvasBlock, Note, WorkspaceStateData } from '../types';
+import { gymOverview } from './gymAccess';
+import type { CanvasBlock, Note, Workout, WorkspaceStateData } from '../types';
 import type { AIPermissions } from './permissions';
 import { projectStroke, type DocumentLayout } from '../lib/documentInk';
 import { getInkTranscript } from './inkTranscript';
@@ -78,7 +79,7 @@ const omittedNote = (section: string, count: number): AIContextItem => ({ id: `$
 // Without this the AI keeps believing the first note and asks for the same entries again.
 const suppliedNote = (section: string, count: number): AIContextItem => ({ id: `${section}-supplied`, type: 'tool-status', content: `The ${count} older entries of ${section} have now been supplied in full. Together with the first list they are everything there is: do not request ${section} again, answer now.` });
 
-export function readWorkspaceSection(data: WorkspaceStateData, section: WorkspaceSection, query: string, options: { projectId?: string; permissions?: AIPermissions } = {}): AIContextItem[] {
+export function readWorkspaceSection(data: WorkspaceStateData, section: WorkspaceSection, query: string, options: { projectId?: string; permissions?: AIPermissions; activeWorkout?: Workout | null } = {}): AIContextItem[] {
   const queryTerms = terms(query);
   const checklistText = (items: Array<{ text: string; done: boolean }> = []) => items.length ? ` · checklist: ${items.map((item) => `${item.done ? '✓' : '○'} ${item.text}`).join('; ')}` : '';
   const taskItem = (task: WorkspaceStateData['tasks'][number]): AIContextItem => ({ id: task.id, type: 'task', content: `${task.reminder ? 'Reminder' : 'Task'} · ${reminderDone(task) ? 'Done' : 'Open'}: ${task.title}${task.due ? ` · due ${localDateText(task.due)}${isAllDayReminder(task) ? ' (todo el día, sin hora)' : ''}` : ''}${task.projectId ? ` · project=${task.projectId}` : ''}${checklistText(task.checklist)}` });
@@ -102,7 +103,7 @@ export function readWorkspaceSection(data: WorkspaceStateData, section: Workspac
     if (old.length) result.push((section === 'tasks' ? omittedNote : suppliedNote)('tasks-past', old.length));
   }
   if (section === 'gym' && options.permissions?.inspectGym !== false) {
-    data.workouts.slice(-20).forEach((workout) => result.push({ id: workout.id, type: 'workout', content: `${workout.title} ${localDateText(workout.startedAt)}: ${workout.exercises.map((entry) => `${data.exercises.find((exercise) => exercise.id === entry.exerciseId)?.name ?? entry.exerciseId}: ${entry.sets.map((set) => `${set.weight}kg×${set.reps} RIR${set.rir ?? '?'}`).join(', ')}`).join('; ')}` }));
+    result.push(gymOverview(data, options.activeWorkout));
   }
   if (section === 'context' && options.permissions?.readProjectContext !== false) {
     data.projects.filter((project) => inProject(project.id)).forEach((project) => project.context.forEach((item) => result.push({ id: `project:${project.id}:${item.id}`, type: 'project-context', content: `${project.title} · ${item.label}: ${item.value}` })));

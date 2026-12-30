@@ -22,6 +22,7 @@ import { syncEngine } from './sync/syncEngine';
 export function App() {
   const hydrate = useWorkspace((state) => state.hydrate);
   const hydrated = useWorkspace((state) => state.hydrated);
+  const cloudUnavailable = useWorkspace((state) => state.cloudUnavailable);
   const applyRemote = useWorkspace((state) => state.applyRemote);
   const aiOpen = useWorkspace((state) => state.aiOpen);
   const setAiOpen = useWorkspace((state) => state.setAiOpen);
@@ -47,7 +48,7 @@ export function App() {
     return () => window.removeEventListener('resize', fitPanels);
   }, [aiOpen, sidebarOpen]);
 
-  if (!hydrated) return <div className="loading-screen"><div className="brand-mark">N</div><span>Opening...</span></div>;
+  if (!hydrated) return <div className="loading-screen"><div className="brand-mark">N</div><span role="status">{cloudUnavailable ? 'Your notes could not be downloaded. Check your connection; NoteHub will keep trying.' : 'Opening...'}</span></div>;
 
   const projectView = activeView === 'note' || activeView === 'project' || activeView === 'context';
   const hasActiveDocument = notes[activeNoteId]?.projectId === activeProjectId;
