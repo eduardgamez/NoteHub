@@ -1,7 +1,8 @@
 import { BrandMark } from './components/BrandMark';
 import { t } from './i18n';
 import { useEffect } from 'react';
-import { Files, Sparkles } from 'lucide-react';
+import { Files } from 'lucide-react';
+import { AIMark } from './components/AIMark';
 import { AIPanel } from './components/AIPanel';
 import { AppDock, AppRail } from './components/AppNav';
 import { CanvasWorkspace } from './components/CanvasWorkspace';
@@ -88,7 +89,7 @@ export function App() {
           : activeView === 'context' ? <ContextView key={activeProjectId} />
           : hasActiveDocument ? <CanvasWorkspace /> : <div className="project-empty"><h1>{t('Proyecto vacío')}</h1><p>{t('Crea la primera nota con el botón de documento.')}</p></div>}
         {toggles && !sidebarOpen && <button type="button" className="project-sidebar-toggle" onClick={() => setSidebarOpen(true)} aria-label={t('Abrir documentos')} title={t('Abrir documentos')}><Files size={20} /></button>}
-        {!aiOpen && (!narrow || toggles) && <button type="button" className={`ai-panel-toggle ai-panel-opener ${projectView ? '' : 'low'}`} onClick={() => setAiOpen(true)} aria-label={t('Abrir la IA')} title={t('Abrir la IA')}><Sparkles size={20} /></button>}
+        {!aiOpen && (!narrow || toggles) && <button type="button" className={`ai-panel-toggle ai-panel-opener ${projectView ? '' : 'low'}`} onClick={() => setAiOpen(true)} aria-label={t('Abrir la IA')} title={t('Abrir la IA')}><AIMark size={19} /></button>}
       </section>
       {narrow && (ai.mounted || showSidebar) && <div className="panel-shade" data-closing={!aiOpen && !(sidebarOpen && showSidebar) || undefined} />}
       {ai.mounted && <AIPanel closing={ai.closing} />}

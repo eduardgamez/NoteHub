@@ -1,7 +1,8 @@
 import { t } from '../i18n';
 import { memo, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { AlignLeft, Bold, Check, ChevronDown, CircleCheck, Code2, Copy, GripVertical, Highlighter, Italic, Link, List, LoaderCircle, Pencil, Play, Scissors, Sparkles, Trash2, Underline } from 'lucide-react';
+import { AlignLeft, Bold, Check, ChevronDown, CircleCheck, Code2, Copy, GripVertical, Highlighter, Italic, Link, List, LoaderCircle, Pencil, Play, Scissors, Trash2, Underline } from 'lucide-react';
+import { AIMark } from './AIMark';
 import { useWorkspace } from '../store/useWorkspace';
 import { captureTextSelection } from '../ai/textSelection';
 import type { AITextSelection, CanvasBlock } from '../types';
@@ -267,7 +268,7 @@ export const BlockCard = memo(function BlockCard({ block, zoom, selected, active
       <button className="drag-handle" title={t('Arrastrar bloque')} onPointerDown={(event) => startAction(event, 'drag')} onPointerMove={moveAction} onPointerUp={endAction}><GripVertical size={16} /></button>
       <span className="block-kind">{{ text: t('Texto'), code: block.language === 'c' ? 'C' : block.language ?? 'Python', checklist: t('Tareas'), image: t('Imagen'), table: t('Tabla'), list: t('Lista'), drawing: t('Dibujo') }[block.type]}</span>
       <div className="block-actions">
-        <button title={t('Preguntar a la IA')} onClick={() => onAskAI()}><Sparkles size={14} /></button>
+        <button title={t('Preguntar a la IA')} onClick={() => onAskAI()}><AIMark size={14} /></button>
         <button title={t('Seleccionar varios')} onClick={() => selectBlock(block.id, true)}><CircleCheck size={14} /></button>
         <button title={t('Duplicar')} onClick={duplicate}><Copy size={14} /></button>
         {!block.isTitle && <button title={t('Eliminar')} onClick={() => { if (!selected) selectBlock(block.id); removeSelectedBlocks(); }}><Trash2 size={14} /></button>}
@@ -277,7 +278,7 @@ export const BlockCard = memo(function BlockCard({ block, zoom, selected, active
 
     {formatPosition && createPortal(<div className="text-selection-tools" ref={formatToolsRef} style={formatPosition} onPointerDown={(event) => { event.stopPropagation(); if (event.target === event.currentTarget || event.target instanceof Element && event.target.classList.contains('rich-formatbar')) event.preventDefault(); }}>
         <button type="button" className="format-bubble" title={t('Editar texto seleccionado')} aria-label={t('Editar texto seleccionado')} aria-expanded={formatOpen} onPointerDown={(event) => event.preventDefault()} onClick={() => { setFormatOpen(!formatOpen); setColorPickerOpen(false); }}><Pencil size={15} /></button>
-        <button type="button" className="format-bubble selection-ai-bubble" title={t('Enviar selección a la IA')} aria-label={t('Enviar selección a la IA')} onPointerDown={(event) => event.preventDefault()} onClick={askAIAboutSelection}><Sparkles size={15} /></button>
+        <button type="button" className="format-bubble selection-ai-bubble" title={t('Enviar selección a la IA')} aria-label={t('Enviar selección a la IA')} onPointerDown={(event) => event.preventDefault()} onClick={askAIAboutSelection}><AIMark size={15} /></button>
         {formatOpen && (selectionMode !== 'rich' ? <div className={`rich-formatbar code-selection-formatbar ${selectionMode === 'readonly' ? 'readonly-selection-formatbar' : ''}`}>
           <button title={t('Copiar')} onMouseDown={(event) => { event.preventDefault(); format('copy'); }}><Copy size={13} /></button>
           {selectionMode === 'code' && <button title={t('Cortar')} onMouseDown={(event) => { event.preventDefault(); format('cut'); }}><Scissors size={13} /></button>}

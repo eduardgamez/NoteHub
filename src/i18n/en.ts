@@ -6,6 +6,7 @@ export const en: Record<string, string> = {
   "Crea la primera nota con el botón de documento.": "Create the first note with the document button.",
   "Abrir documentos": "Open documents",
   "Abrir la IA": "Open AI",
+  "IA": "AI",
   "¿Con cuántas semanas de antelación quieres que te prepare los eventos que se repiten? Si no me dices nada, serán {0}.": "How many weeks ahead should I prepare your repeating events? If you don’t say, it will be {0}.",
   "evento": "event",
   "eventos": "events",
