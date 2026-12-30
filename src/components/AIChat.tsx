@@ -15,6 +15,7 @@ import { getAIPermissions } from '../ai/permissions';
 import { currentTimeContext } from '../ai/currentTime';
 import { updatedEvent, updatedTask } from '../ai/calendarUpdate';
 import { noteSearchContext } from '../ai/noteSearchContext';
+import { chatWindow, needsSummary, summarizeChat } from '../ai/chatContext';
 import { validBlockContent } from '../ai/blockContent';
 import { getInkTranscript } from '../ai/inkTranscript';
 import { isUserLine, needsDailyReview } from '../ai/memoryReview';
@@ -246,14 +247,16 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
     const progress = (message: string) => chatProgress(sendingThreadId, message);
     const signal = chatRunSignal(sendingThreadId);
     try {
-      const conversation = (reuseLastMessage ? sendingMessages : [...sendingMessages, userMessage]).slice(-20);
+      const allMessages = reuseLastMessage ? sendingMessages : [...sendingMessages, userMessage];
+      const { messages: conversation, context: olderConversation } = chatWindow(allMessages, useWorkspace.getState().chatSessions[sendingThreadId]);
       const permissions = getAIPermissions();
       const access = global ? { permissions } : { projectId: project?.id, currentNoteId: note?.id, selectedBlockIds: state.selectedIds, permissions };
       const context: AIContextItem[] = [
         currentTimeContext(new Date()),
-        ...attachmentContext(conversation),
-        { id: 'personal-profile-summary', type: 'personal-profile-summary', content: personalSummary || '(empty profile)' },
-        ...(!greetingOnly ? [{ id: 'personal-profile', type: 'personal-profile', content: profileDetails(profileAtSend) }] : []),
+        ...olderConversation,
+        ...attachmentContext(allMessages),
+        // The complete profile already contains the summary, so only one of them is sent.
+        ...(greetingOnly ? [{ id: 'personal-profile-summary', type: 'personal-profile-summary', content: personalSummary || '(empty profile)' }] : [{ id: 'personal-profile', type: 'personal-profile', content: profileDetails(profileAtSend) }]),
         ...(!greetingOnly ? [workspaceFileMap(data, access), ...(!global && note ? [{ id: note.id, type: 'current-file', content: `Open file: ${note.title}; project: ${project?.title ?? note.projectId}` }] : [])] : []),
       ];
       const page = document.querySelector<HTMLElement>('.document-page');
@@ -272,6 +275,7 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
       const readBlockIds = new Set<string>();
       const readInkIds = new Set<string>();
       const searchedNotes = new Set<string>();
+      const openedAttachments = new Set<string>();
       const foundBlockIds = new Set<string>();
       const readWorkspaceSections = new Set<string>(greetingOnly ? [] : ['profile']);
       let readRecoveryAttempts = 0;
@@ -299,9 +303,10 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
         const requestedBlocks = (response.readBlocks ?? []).filter((id) => !readBlockIds.has(id) && mayReadRegion(id));
         const requestedInk = (response.readInk ?? []).filter((id) => !readInkIds.has(id) && mayReadRegion(id));
         const requestedSections = (response.readWorkspace ?? []).filter((section) => !readWorkspaceSections.has(section));
+        const attachmentIds = (response.readAttachments ?? []).filter((id) => !openedAttachments.has(id) && context.some((item) => item.id === id && item.type === 'attachment-closed'));
         const noteQueries = (response.searchNotes ?? []).filter((query) => !searchedNotes.has(query));
-        if (!requestedFiles.length && !requestedBlocks.length && !requestedInk.length && !requestedSections.length && !noteQueries.length && !searchRequested) {
-          if ((response.searchNotes?.length || response.readFiles?.length || response.readBlocks?.length || response.readInk?.length || response.readWorkspace?.length) && !response.text?.trim()) {
+        if (!requestedFiles.length && !requestedBlocks.length && !requestedInk.length && !requestedSections.length && !noteQueries.length && !attachmentIds.length && !searchRequested) {
+          if ((response.searchNotes?.length || response.readAttachments?.length || response.readFiles?.length || response.readBlocks?.length || response.readInk?.length || response.readWorkspace?.length) && !response.text?.trim()) {
             if (++readRecoveryAttempts > 2 || round === 5) throw new Error('La IA está repitiendo solicitudes de lectura. No ha completado la revisión; vuelve a intentarlo.');
             context.push({ id: `read-status-${round}`, type: 'tool-status', content: `No new content was read by this request. Sections already supplied: ${[...readWorkspaceSections].join(', ')}. File outlines already supplied: ${[...readIds].join(', ')}. Block contents already supplied: ${[...readBlockIds].join(', ')}. Note searches already done: ${[...searchedNotes].join(', ')}. Inspect the context already provided instead of requesting it again. Any requested ID absent from the supplied accessible file map is unavailable; do not invent it. Now answer the user using the available evidence, noting any missing information, or request different accessible content if genuinely needed. Do not claim a complete review of unread content.` });
             continue;
@@ -318,20 +323,26 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
         const blocks = readWorkspaceBlocks(data, contentBlockIds, access);
         const blockVisuals = (await Promise.all(contentBlockIds.map((id) => renderWorkspaceBlockVisual(data, id, access, note?.blocks.some((block) => `${note.id}:${block.id}` === id) && page ? readDocumentLayout(page) : undefined)))).filter((item): item is NonNullable<typeof item> => item !== null);
         const ink = requestedInk.map((id) => renderWorkspaceInk(data, id, access)).filter((item): item is NonNullable<typeof item> => item !== null);
-        if (!files.length && !workspaceSections.length && !blocks.length && !blockVisuals.length && !ink.length && !noteQueries.length && !searchRequested) context.push({ id: `unavailable-read-${round}`, type: 'tool-status', content: 'The requested content is unavailable or access is disabled. Explain that limitation; use accessible context or request a different accessible section. Do not repeat this request or claim to have read it.' });
+        if (!files.length && !workspaceSections.length && !blocks.length && !blockVisuals.length && !ink.length && !noteQueries.length && !attachmentIds.length && !searchRequested) context.push({ id: `unavailable-read-${round}`, type: 'tool-status', content: 'The requested content is unavailable or access is disabled. Explain that limitation; use accessible context or request a different accessible section. Do not repeat this request or claim to have read it.' });
         const transcripts = cachedTranscripts(data, [...blockVisuals, ...ink.filter((item) => !linkedInkBlocks.includes(item.id.slice(0, -4)))]);
         requestedFiles.forEach((id) => attemptedFileReads.add(id));
         files.forEach((item) => readIds.add(item.id));
         blocks.forEach((item) => readBlockIds.add(item.id));
         requestedInk.forEach((id) => readInkIds.add(id));
         requestedSections.forEach((section) => readWorkspaceSections.add(section));
+        if (attachmentIds.length) {
+          attachmentIds.forEach((id) => openedAttachments.add(id));
+          context.push(...attachmentContext(allMessages.map((message) => ({ ...message, attachments: message.attachments?.filter((item) => attachmentIds.includes(item.id)) })), openedAttachments));
+        }
         if (noteQueries.length) {
           const { item, blockIds } = noteSearchContext(data, noteQueries, access);
           noteQueries.forEach((query) => searchedNotes.add(query));
           blockIds.forEach((id) => foundBlockIds.add(id));
           context.push(item);
         }
-        context.push(...files, ...workspaceSections, ...blocks, ...blockVisuals, ...ink, ...transcripts);
+        // Calendar and tasks overlap: the same entry is sent once.
+        const supplied = new Set(context.map((item) => `${item.type}:${item.id}`));
+        context.push(...files, ...workspaceSections.filter((item) => { const key = `${item.type}:${item.id}`; if (supplied.has(key)) return false; supplied.add(key); return true; }), ...blocks, ...blockVisuals, ...ink, ...transcripts);
         if (searchRequested) context.push({ id: 'web-search-ready', type: 'tool-status', content: 'Web search is now available. Use it if current public information is needed.' });
       }
       if (!response) throw new Error('The assistant could not respond.');
@@ -393,6 +404,13 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
           return { ...proposal, ...(block ? { before: block.type === 'image' ? `[Image] ${block.caption ?? ''}` : block.content.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160) || `[${block.type} block]`, after: 'Block deleted' } : {}), id: crypto.randomUUID(), threadId: sendingThreadId, status: 'pending' as const, createdAt: Date.now() };
         }));
         if (textSelection && useWorkspace.getState().aiTextSelection === textSelection) state.setAiTextSelection(null);
+        const chat = useWorkspace.getState();
+        if (needsSummary(chat.chatThreads[sendingThreadId] ?? [], chat.chatSessions[sendingThreadId])) {
+          progress('Resumiendo la parte antigua del chat');
+          const condensed = await summarizeChat(chat.chatThreads[sendingThreadId], chat.chatSessions[sendingThreadId], { model: providerId === 'gemini' ? selectedModel || undefined : subscription ? selectedCodexModel || undefined : undefined, effort: subscription ? codexEffort || undefined : undefined, signal });
+          signal?.throwIfAborted();
+          if (condensed) state.setChatSummary(sendingThreadId, condensed.summary, condensed.summaryUntil);
+        }
         // The answer is already on screen. The review is a request of its own because, mixed with the answer, a short
         // message or a low effort left it undone; the chat stays busy because the server may take one request at a time.
         const requested = response.reviewMemory === true;
