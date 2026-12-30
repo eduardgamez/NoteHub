@@ -35,7 +35,7 @@ export function App() {
   useEffect(() => watchOutsideTapBlur(), []);
   useEffect(() => watchPanelDismiss((panel) => { const state = useWorkspace.getState(); if (panel === 'sidebar') state.setSidebarOpen(false); else state.setAiOpen(false); }), []);
   useEffect(() => watchChatLifecycle(() => useWorkspace.setState({ activeChatIds: {}, aiTextSelection: null })), []);
-  useEffect(() => hydrated ? syncEngine.subscribe(applyRemote, () => workspaceDataFrom(useWorkspace.getState()), () => useWorkspace.getState().finishSyncRecovery()) : undefined, [applyRemote, hydrated]);
+  useEffect(() => hydrated ? syncEngine.subscribe(applyRemote, () => workspaceDataFrom(useWorkspace.getState()), (cursor) => useWorkspace.getState().finishSyncRecovery(cursor)) : undefined, [applyRemote, hydrated]);
 
   useEffect(() => {
     const fitPanels = () => {

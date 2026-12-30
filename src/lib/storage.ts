@@ -16,6 +16,10 @@ export async function preserveWorkspace(data: WorkspaceStateData): Promise<void>
   if (backups[0] && JSON.stringify(backups[0].data) === JSON.stringify(data)) return;
   await set(BACKUPS_KEY, [{ savedAt: Date.now(), data }, ...backups].slice(0, 8));
 }
+/** Backs up before any later save, without making the caller wait for it. */
+export function preserveInBackground(data: WorkspaceStateData): void {
+  writes = writes.catch(() => {}).then(() => preserveWorkspace(data)).catch(() => {});
+}
 export function saveWorkspace(data: WorkspaceStateData): Promise<void> {
   const write = writes.catch(() => {}).then(async () => {
     const previous = await loadWorkspace();

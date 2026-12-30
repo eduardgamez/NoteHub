@@ -5,7 +5,7 @@ import { seedWorkspace } from '../data/seed';
 import { useWorkspace } from '../store/useWorkspace';
 import { AIChat } from './AIChat';
 
-vi.mock('../lib/storage', () => ({ loadWorkspace: vi.fn(), preserveWorkspace: vi.fn(), scheduleSave: vi.fn() }));
+vi.mock('../lib/storage', () => ({ loadWorkspace: vi.fn(), preserveInBackground: vi.fn(), scheduleSave: vi.fn() }));
 vi.mock('../sync/syncEngine', () => ({ syncEngine: { publish: vi.fn(), subscribe: vi.fn() } }));
 vi.mock('../ai/provider', async (original) => ({
   ...await original<typeof import('../ai/provider')>(),
