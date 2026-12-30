@@ -90,6 +90,7 @@ try {
   await page.screenshot({ path: '/tmp/s-dark.png' });
   await drag('.theme-setting[role]', 'Español', 'English');
   await page.locator('.app-tabs').getByRole('button', { name: 'Calendar', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Settings' }).waitFor(); assert.equal(await page.locator('.theme-setting[role] button.active').innerText(), 'English');
   assert.deepEqual(errors, []);
   console.log('Sliding sets passed.');
 } finally { await browser?.close(); server.kill('SIGTERM'); }

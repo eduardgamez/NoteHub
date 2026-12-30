@@ -1,10 +1,11 @@
 import { useWorkspace } from '../store/useWorkspace';
 import { gymIsOn } from '../gym/section';
+import { keptPlace } from './keptPlace';
 import type { AppView } from '../types';
 
 type Tab = 'calendar' | 'projects' | 'gym';
 const tabOf = (view: AppView): Tab | undefined => isProjectView(view) ? 'projects' : view === 'calendar' || view === 'projects' || view === 'gym' ? view : undefined;
-let lastTab: Tab = 'calendar';
+let lastTab: Tab = keptPlace?.tab ?? 'calendar';
 /** The tab from which settings, memory or search were opened. */
 export const tabBehind = (): Tab => lastTab === 'gym' && !gymIsOn() ? 'calendar' : lastTab;
 
