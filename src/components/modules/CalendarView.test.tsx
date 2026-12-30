@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { seedWorkspace } from '../../data/seed';
 import { useWorkspace } from '../../store/useWorkspace';
 import { syncEngine } from '../../sync/syncEngine';
+import { DayAgenda } from './CalendarAgenda';
 import { CalendarView } from './CalendarView';
 
 vi.mock('../../lib/storage', () => ({ loadWorkspace: vi.fn(), scheduleSave: vi.fn() }));
@@ -250,5 +251,22 @@ describe('dates', () => {
     fireEvent.change(within(dialog).getByLabelText('Día de inicio'), { target: { value: '2030-05-10' } });
     expect(within(dialog).getByLabelText('Día de fin')).toHaveValue('2030-05-10');
     expect(within(dialog).getByLabelText('Hora de fin')).toHaveValue('11:00');
+  });
+});
+
+describe('hours of the day view', () => {
+  it('has the 24 hours and the current time, with all-day reminders outside what scrolls', () => {
+    const today = new Date(), due = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, '0'), String(today.getDate()).padStart(2, '0')].join('-');
+    useWorkspace.setState({ tasks: [{ id: 'all-day', title: 'Birthday', done: false, reminder: true, due, checklist: [] }] });
+    const props = { day: today, now: today, events: useWorkspace.getState().calendarEvents, tasks: useWorkspace.getState().tasks, onOpenEvent: vi.fn(), onOpenTask: vi.fn(), onUpdateEvent: vi.fn(), onUpdateTask: vi.fn(), scroller: { current: null } };
+    const { container, rerender } = render(<DayAgenda {...props} />);
+    const scroller = container.querySelector<HTMLElement>('.agenda-hours')!;
+    expect(scroller.querySelectorAll('[data-hour]')).toHaveLength(25);
+    expect(scroller.querySelectorAll('.agenda-now')).toHaveLength(1);
+    expect(within(scroller.querySelector<HTMLElement>('[data-hour="10"]')!).getByText('Study session')).toBeInTheDocument();
+    expect(within(scroller).queryByText('Birthday')).toBeNull();
+    expect(screen.getByText('Birthday')).toBeInTheDocument();
+    rerender(<DayAgenda {...props} events={[]} tasks={[]} />);
+    expect(container.querySelectorAll('[data-hour]')).toHaveLength(25);
   });
 });

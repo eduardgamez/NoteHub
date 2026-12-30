@@ -287,12 +287,22 @@ h1, h2, h3 { text-wrap: balance; }
 .month-day > span { height: 5px; display: flex; gap: 3px; }
 .month-day > span i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 .month-day > span .amber, .month-day > span .reminder { background: #dd8a3f; }.month-day > span .purple { background: #8576d6; }.month-day > span .blue { background: #5b8fd0; }
-.agenda-hours { position: relative; margin-top: 12px; }
-.agenda-hours > div:not(.agenda-now) { height: 46px; display: flex; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
-.agenda-hours > div:not(.agenda-now)::after { content: ''; flex: 1; height: 1px; background: var(--line); }
-.agenda-hours > div > span { width: 46px; margin-top: -8px; }
-.agenda-hours .covered { visibility: hidden; }
-.agenda-hours .agenda-now { position: absolute; left: 0; right: 0; }.agenda-hours .agenda-now span { width: auto; margin: 0; }
+.agenda-all-day { flex: none; max-height: 30%; overflow-y: auto; border-bottom: 1px solid var(--line); }
+.agenda-all-day .agenda-item { padding: 8px 0; border: 0; }
+/* The day view keeps its header still: only the hours scroll, with the usual bounce. */
+.narrow .calendar-view.mode-day { padding-bottom: 0; overflow: hidden; }
+.agenda-hours { flex: 1; min-height: 0; margin: 0 -16px; padding: 12px 16px calc(120px + var(--safe-b)); overflow: hidden auto; scrollbar-width: none; overscroll-behavior: contain; }
+.agenda-hours::-webkit-scrollbar { display: none; }
+.agenda-hour { position: relative; min-height: 46px; }
+.agenda-hour:last-child { min-height: 0; }
+.agenda-hour.filled { display: flow-root; padding-bottom: 20px; }
+.agenda-hour-label { height: 8px; display: flex; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.agenda-hour-label::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.agenda-hour-label span { width: 46px; margin-top: -8px; }
+.agenda-hour-label .covered { visibility: hidden; }
+.agenda-hour .agenda-item { padding: 8px 0 12px; border: 0; }
+.agenda-hour .agenda-now:not(.to-scale) { margin: 14px 0; }
+.agenda-hour .agenda-now.to-scale { position: absolute; left: 0; right: 0; }
 .month-agenda h2 { margin: 18px 0 2px; }
 
 /* ---- Event and reminder windows ---- */
@@ -726,8 +736,8 @@ h1, h2, h3 { text-wrap: balance; }
 /* ---- Phones ---- */
 .narrow .page:not(.calendar-view, .project-page) { padding: 12px 16px calc(130px + var(--safe-b)); }
 /* iOS only bounces what can scroll: one spare pixel gives every page the same pull, also when its content fits. */
-.narrow .page:not(.mode-week, .gym-session) { position: relative; }
-.narrow .page:not(.mode-week, .gym-session)::before { content: ''; position: absolute; top: 0; left: 0; width: 1px; height: calc(100% + 1px); pointer-events: none; }
+.narrow .page:not(.mode-day, .mode-week, .gym-session) { position: relative; }
+.narrow .page:not(.mode-day, .mode-week, .gym-session)::before { content: ''; position: absolute; top: 0; left: 0; width: 1px; height: calc(100% + 1px); pointer-events: none; }
 .narrow .gym-app.page { padding-bottom: 0; }
 .narrow .gym-column::after { height: calc(130px + var(--safe-b)); }
 .narrow .gym-session.page { padding-top: 0; }
