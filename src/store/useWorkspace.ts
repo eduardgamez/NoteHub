@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useGymDraft } from '../gym/draft';
 import { completedSets, finishedWorkout } from '../gym/workout';
 import { isGymKind, type GymPayload } from '../ai/gymAccess';
@@ -298,7 +299,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     const descendants = folderTreeIds(state.folders, id);
     const sourceFolders = state.folders.filter((folder) => descendants.has(folder.id));
     const ids = new Map(sourceFolders.map((folder) => [folder.id, crypto.randomUUID()]));
-    const copies = sourceFolders.map((folder) => ({ ...structuredClone(folder), id: ids.get(folder.id)!, title: folder.id === id ? `${folder.title} (copia)` : folder.title, parentId: folder.id === id ? folder.parentId : ids.get(folder.parentId!) }));
+    const copies = sourceFolders.map((folder) => ({ ...structuredClone(folder), id: ids.get(folder.id)!, title: folder.id === id ? t`${folder.title} (copia)` : folder.title, parentId: folder.id === id ? folder.parentId : ids.get(folder.parentId!) }));
     const noteCopies = Object.values(state.notes).filter((note) => note.folderId && descendants.has(note.folderId)).map((note) => copiedNote(note, note.title, ids.get(note.folderId!)));
     set((current) => ({ folders: [...current.folders, ...copies], notes: { ...current.notes, ...Object.fromEntries(noteCopies.map((note) => [note.id, note])) } }));
     persist(get());
@@ -325,7 +326,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     set((state) => ({ notes: { ...state.notes, [id]: renamed } }));
     persist(get()); syncEngine.publish({ kind: 'note.upsert', note: renamed });
   },
-  duplicateNote(id) { const note = get().notes[id]; if (note) get().addNote(copiedNote(note, `${note.title} (copia)`)); },
+  duplicateNote(id) { const note = get().notes[id]; if (note) get().addNote(copiedNote(note, t`${note.title} (copia)`)); },
   removeNote(id) {
     if (!get().notes[id]) return;
     set((state) => {

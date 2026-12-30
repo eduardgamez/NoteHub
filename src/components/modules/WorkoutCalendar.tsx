@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { capital, format, monthDays, sameDay, weekdays } from '../../lib/dates';
@@ -16,13 +17,13 @@ export function WorkoutCalendar({ workouts, opened, onOpen }: { workouts: Workou
   const shown = days.slice(0, days[35].getMonth() === cursor.getMonth() ? 42 : days[28].getMonth() === cursor.getMonth() ? 35 : 28);
   const total = shown.filter((day) => day.getMonth() === cursor.getMonth()).reduce((sum, day) => sum + (byDay.get(day.toDateString())?.length ?? 0), 0);
   const move = (months: number) => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + months, 1));
-  return <section className="gym-calendar" aria-label="Calendario de entrenamientos">
-    <header><h2>{capital(format(cursor, { month: 'long', year: 'numeric' }))}</h2><small>{total} {total === 1 ? 'entreno' : 'entrenos'}</small>
-      <button type="button" className="round-button" aria-label="Mes anterior" onClick={() => move(-1)}><ChevronLeft size={20} /></button>
-      <button type="button" className="round-button" aria-label="Mes siguiente" disabled={cursor.getFullYear() === today.getFullYear() && cursor.getMonth() >= today.getMonth()} onClick={() => move(1)}><ChevronRight size={20} /></button>
+  return <section className="gym-calendar" aria-label={t('Calendario de entrenamientos')}>
+    <header><h2>{capital(format(cursor, { month: 'long', year: 'numeric' }))}</h2><small>{total} {total === 1 ? t('entreno') : t('entrenos')}</small>
+      <button type="button" className="round-button" aria-label={t('Mes anterior')} onClick={() => move(-1)}><ChevronLeft size={20} /></button>
+      <button type="button" className="round-button" aria-label={t('Mes siguiente')} disabled={cursor.getFullYear() === today.getFullYear() && cursor.getMonth() >= today.getMonth()} onClick={() => move(1)}><ChevronRight size={20} /></button>
     </header>
     <div>
-      {weekdays.map((day) => <span className="gym-calendar-weekday" key={day}>{day}</span>)}
+      {weekdays.map((day, index) => <span className="gym-calendar-weekday" key={index}>{day}</span>)}
       {shown.map((day) => {
         if (day.getMonth() !== cursor.getMonth()) return <span key={day.toDateString()} />;
         const done = byDay.get(day.toDateString());

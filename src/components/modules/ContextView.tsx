@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { navigate } from '../../lib/navigate';
@@ -26,12 +27,12 @@ export function ContextView() {
   }
 
   return <main className="page context-view"><div className="page-column">
-    <PageHeader title="Lo que sabe la IA" onBack={() => navigate('project')} />
-    <p className="page-intro">Datos de {project.title} que la IA tiene en cuenta en este proyecto.</p>
-    {folders.length > 0 && <div className="context-scopes" role="group" aria-label="Proyecto o carpeta"><button type="button" aria-pressed={!folder} onClick={() => setScope('')}>Todo el proyecto</button>
+    <PageHeader title={t('Lo que sabe la IA')} onBack={() => navigate('project')} />
+    <p className="page-intro">{t('Datos de')} {project.title} {t('que la IA tiene en cuenta en este proyecto.')}</p>
+    {folders.length > 0 && <div className="context-scopes" role="group" aria-label={t('Proyecto o carpeta')}><button type="button" aria-pressed={!folder} onClick={() => setScope('')}>{t('Todo el proyecto')}</button>
       {folders.map((item) => <button type="button" aria-pressed={folder?.id === item.id} onClick={() => setScope(item.id)} key={item.id}>{item.title}</button>)}</div>}
-    <div className="context-fields">{items.map((item) => <div className="context-field" key={item.id}><input className="context-label" value={item.label} aria-label="Dato" onChange={(event) => save({ ...item, label: event.target.value })} /><input value={item.value} aria-label={`Valor de ${item.label}`} onChange={(event) => save({ ...item, value: event.target.value })} /><button type="button" className="round-button danger" aria-label={`Eliminar ${item.label}`} onClick={() => folder ? removeFolderContextItem(folder.id, item.id) : removeContextItem(project.id, item.id)}><Trash2 size={17} /></button></div>)}
-      {!items.length && <p className="empty-note">Todavía no hay datos.</p>}</div>
-    <form className="context-add" onSubmit={add}><input placeholder="Dato, por ejemplo Examen" aria-label="Dato nuevo" value={draft.label} onChange={(event) => setDraft({ ...draft, label: event.target.value })} /><input placeholder="Valor, por ejemplo 21 de enero" aria-label="Valor nuevo" value={draft.value} onChange={(event) => setDraft({ ...draft, value: event.target.value })} /><button className="soft-button"><Plus size={17} /> Añadir</button></form>
+    <div className="context-fields">{items.map((item) => <div className="context-field" key={item.id}><input className="context-label" value={item.label} aria-label={t('Dato')} onChange={(event) => save({ ...item, label: event.target.value })} /><input value={item.value} aria-label={t`Valor de ${item.label}`} onChange={(event) => save({ ...item, value: event.target.value })} /><button type="button" className="round-button danger" aria-label={t`Eliminar ${item.label}`} onClick={() => folder ? removeFolderContextItem(folder.id, item.id) : removeContextItem(project.id, item.id)}><Trash2 size={17} /></button></div>)}
+      {!items.length && <p className="empty-note">{t('Todavía no hay datos.')}</p>}</div>
+    <form className="context-add" onSubmit={add}><input placeholder={t('Dato, por ejemplo Examen')} aria-label={t('Dato nuevo')} value={draft.label} onChange={(event) => setDraft({ ...draft, label: event.target.value })} /><input placeholder={t('Valor, por ejemplo 21 de enero')} aria-label={t('Valor nuevo')} value={draft.value} onChange={(event) => setDraft({ ...draft, value: event.target.value })} /><button className="soft-button"><Plus size={17} /> {t('Añadir')}</button></form>
   </div></main>;
 }

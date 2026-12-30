@@ -1,3 +1,4 @@
+import { language } from '../i18n';
 import { openNotification } from './navigation';
 import { applyNativeAction } from './actions';
 import { useEffect } from 'react';
@@ -40,7 +41,7 @@ export function NativeRuntime() {
           }
           const state = useWorkspace.getState();
           if (!lastSynced || state.tasks !== lastSynced.tasks || state.calendarEvents !== lastSynced.calendarEvents || Date.now() - syncedAt > 15 * 60000) {
-            await nativeBridge.sync({ items: nativeItems(state.tasks, state.calendarEvents) });
+            await nativeBridge.sync({ items: nativeItems(state.tasks, state.calendarEvents), language });
             lastSynced = state; syncedAt = Date.now();
           } else { await nativeBridge.refreshActivity(); }
           // Last, so a failure here never holds back the reminders.

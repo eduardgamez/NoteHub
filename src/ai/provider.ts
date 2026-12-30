@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { apiUrl } from '../native/bridge';
 import { readProgressStream } from './progressStream';
 import type { AssistantState, ProfileUpdate, ProposalKind } from '../types';
@@ -53,7 +54,7 @@ export class ServerAIProvider implements AIProvider {
     if (response.ok && response.headers.get('content-type')?.includes('text/event-stream')) return readProgressStream(response, options?.onProgress);
     const result = await response.json().catch(() => ({ error: 'The AI server returned an invalid response.' }));
     if (!response.ok) {
-      const message = typeof result.error === 'string' ? result.error : 'AI request failed.';
+      const message = typeof result.error === 'string' ? t(result.error) : t('La solicitud de IA ha fallado.');
       if (provider === 'gemini' && (response.status === 429 || /"code"\s*:\s*429|current quota|RESOURCE_EXHAUSTED/i.test(message))) throw new AIQuotaError(message);
       if (response.status === 503 && result.code === 'MODEL_BUSY') throw new AIUnavailableError(message);
       if (result.code === 'CLAUDE_UNAVAILABLE') throw new Error(message);

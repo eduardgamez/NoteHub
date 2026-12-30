@@ -3,6 +3,15 @@ import ActivityKit
 import AppIntents
 import UserNotifications
 
+/// The interface language, chosen in the app. The widgets run in another process and receive it in their state.
+enum Interface {
+    static var english: Bool {
+        get { UserDefaults.standard.bool(forKey: "notehub.english") }
+        set { UserDefaults.standard.set(newValue, forKey: "notehub.english") }
+    }
+    static func text(_ spanish: String, _ english: String, inEnglish: Bool? = nil) -> String { (inEnglish ?? Self.english) ? english : spanish }
+}
+
 struct ReminderItem: Codable, Hashable, Identifiable {
     var id: String
     var title: String
@@ -15,7 +24,7 @@ struct ReminderTask: Codable, Hashable, Identifiable { var id: String; var text:
 struct ReminderAction: Codable { var id = UUID().uuidString; var targetId: String; var kind: String; var itemId: String?; var done: Bool?; var at: Double? = nil }
 struct ReminderAttributes: ActivityAttributes {
     // `checklist` holds only the tasks still shown; `completed` counts the ones already hidden.
-    struct ContentState: Codable, Hashable { var title: String; var checklist: [ReminderTask]; var kind: String? = nil; var targetId: String? = nil; var due: Double? = nil; var end: Double? = nil; var completed: Int? = nil }
+    struct ContentState: Codable, Hashable { var title: String; var checklist: [ReminderTask]; var kind: String? = nil; var targetId: String? = nil; var due: Double? = nil; var end: Double? = nil; var completed: Int? = nil; var english: Bool? = nil }
     var id: String
 }
 
@@ -98,12 +107,12 @@ struct ReminderAttributes: ActivityAttributes {
         let content = UNMutableNotificationContent()
         // iOS does not show a notice with neither title nor body.
         let title = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        content.title = title.isEmpty ? (item.kind == "event" ? "Evento" : "Recordatorio") : item.title
+        content.title = title.isEmpty ? (item.kind == "event" ? Interface.text("Evento", "Event") : Interface.text("Recordatorio", "Reminder")) : item.title
         content.sound = .default
         content.userInfo = ["targetId": item.id, "due": item.due]
         if item.kind == "event" {
             content.body = item.checklist.filter { !$0.done }.prefix(3).map(\.text).joined(separator: " · ")
-            if content.body.isEmpty { content.body = "Tu evento empieza ahora" }
+            if content.body.isEmpty { content.body = Interface.text("Tu evento empieza ahora", "Your event starts now") }
             content.categoryIdentifier = item.id
         } else {
             content.categoryIdentifier = "notehub-reminder"
@@ -156,7 +165,7 @@ struct ReminderAttributes: ActivityAttributes {
         let shown = shownTasks(of: item, now: now)
         // A higher score keeps the reminder above the event on the Lock Screen and in the Dynamic Island.
         return ActivityContent(state: .init(title: item.title, checklist: Array(shown.prefix(8)), kind: item.kind,
-                                    targetId: item.id, due: item.due, end: item.end, completed: item.checklist.count - shown.count),
+                                    targetId: item.id, due: item.due, end: item.end, completed: item.checklist.count - shown.count, english: Interface.english),
                         staleDate: item.end.map { Date(timeIntervalSince1970: $0) },
                         relevanceScore: item.kind == "event" ? 50 : 100)
     }
@@ -311,7 +320,7 @@ struct WorkoutStep: Codable, Hashable { var id: String; var exerciseId: String; 
 /// What the app hands over: every set still to do, so the widget moves on by itself while the app sleeps.
 struct WorkoutSession: Codable { var id: String; var title: String; var startedAt: Double; var restUntil: Double?; var sets: [WorkoutStep]; var images: [String: String] }
 struct WorkoutAttributes: ActivityAttributes {
-    struct ContentState: Codable, Hashable { var title: String; var step: WorkoutStep?; var restUntil: Double?; var image: String? }
+    struct ContentState: Codable, Hashable { var title: String; var step: WorkoutStep?; var restUntil: Double?; var image: String?; var english: Bool? = nil }
     var id: String
     var startedAt: Double
 }
@@ -355,7 +364,7 @@ struct WorkoutAttributes: ActivityAttributes {
         let step = workout.sets.first
         let rest = workout.restUntil.flatMap { $0 > Date().timeIntervalSince1970 ? $0 : nil }
         // It goes stale when the rest ends, which redraws it without the countdown.
-        return ActivityContent(state: .init(title: workout.title, step: step, restUntil: rest, image: step.flatMap { workout.images[$0.exerciseId] }),
+        return ActivityContent(state: .init(title: workout.title, step: step, restUntil: rest, image: step.flatMap { workout.images[$0.exerciseId] }, english: Interface.english),
                                staleDate: rest.map { Date(timeIntervalSince1970: $0) }, relevanceScore: 75)
     }
 

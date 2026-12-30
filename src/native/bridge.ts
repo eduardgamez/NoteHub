@@ -1,3 +1,4 @@
+import { t, type Language } from '../i18n';
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { isAllDayReminder, reminderDate } from '../lib/reminderTime';
 import type { CalendarEvent, ChecklistEntry, Task } from '../types';
@@ -16,7 +17,7 @@ interface NativeBridge {
   addListener(event: 'notificationOpened' | 'permissionChanged' | 'actionsChanged', listener: () => void): Promise<PluginListenerHandle>;
   permission(options: { request: boolean }): Promise<{ enabled: boolean }>;
   openSettings(): Promise<void>;
-  sync(options: { items: NativeItem[] }): Promise<{ scheduled: number }>;
+  sync(options: { items: NativeItem[]; language: Language }): Promise<{ scheduled: number }>;
   refreshActivity(): Promise<void>;
   syncWorkout(options: { workout?: NativeWorkout }): Promise<void>;
   pendingActions(): Promise<{ actions: NativeAction[] }>;
@@ -51,7 +52,7 @@ export function apiUrl(path: string): string {
   }
   const origin = savedOrigin ?? configuredOrigin;
   if (!origin) {
-    if (isNativeIOS() || window.location.hostname.endsWith('.github.io')) throw new Error('Configura el Servidor de IA en Ajustes con una dirección HTTPS. La web publicada necesita un servidor de IA accesible.');
+    if (isNativeIOS() || window.location.hostname.endsWith('.github.io')) throw new Error(t('Configura el Servidor de IA en Ajustes con una dirección HTTPS. La web publicada necesita un servidor de IA accesible.'));
     return path;
   }
   return `${origin.replace(/\/$/, '')}${path}`;

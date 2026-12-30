@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { Exercise, Routine, Workout, WorkoutExerciseLog, WorkoutSet } from '../types';
 
 export const DEFAULT_REST = 90;
@@ -21,7 +22,7 @@ export function exerciseLog(exerciseId: string, sets: number, repRange: string, 
   return { exerciseId, ...(restSeconds != null ? { restSeconds } : {}), sets: Array.from({ length: Math.min(20, Math.max(1, sets)) }, (_, index) => ({ id: crypto.randomUUID(), weight: last[index]?.weight ?? last.at(-1)?.weight ?? 0, reps: last[index]?.reps ?? (Number.parseInt(repRange) || 8), rir: last[index]?.rir ?? 2, completed: false, ...(last[index]?.type ? { type: last[index].type } : {}) })) };
 }
 export function newWorkout(routine: Routine | undefined, workouts: Workout[]): Workout {
-  return { id: crypto.randomUUID(), title: routine?.name ?? 'Entrenamiento libre', routineId: routine?.id, startedAt: new Date().toISOString(), exercises: routine?.exercises.map((item) => exerciseLog(item.exerciseId, item.targetSets, item.repRange, workouts, item.restSeconds)) ?? [] };
+  return { id: crypto.randomUUID(), title: routine?.name ?? t('Entrenamiento libre'), routineId: routine?.id, startedAt: new Date().toISOString(), exercises: routine?.exercises.map((item) => exerciseLog(item.exerciseId, item.targetSets, item.repRange, workouts, item.restSeconds)) ?? [] };
 }
 export function personalRecords(exercises: Exercise[], workouts: Workout[]) {
   const best = bestWeights(workouts);

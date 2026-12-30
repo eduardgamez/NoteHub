@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { isNativeIOS } from '../native/bridge';
 import { useEffect, useState } from 'react';
 import { Download, RefreshCw, X } from 'lucide-react';
@@ -43,5 +44,5 @@ export function PWAStatus() {
   }, []);
 
   if (dismissed || (!installPrompt && !waiting)) return null;
-  return <div className="pwa-toast">{waiting ? <RefreshCw size={16} /> : <Download size={16} />}<div><strong>{waiting ? 'Hay una versión nueva' : 'Instalar NoteHub'}</strong><small>{waiting ? 'Actualiza para usarla.' : 'Úsalo como una app, también sin conexión.'}</small></div><button onClick={() => { if (waiting) waiting.postMessage({ type: 'SKIP_WAITING' }); else void installPrompt?.prompt(); }}>{waiting ? 'Actualizar' : 'Instalar'}</button><button className="dismiss" aria-label="Cerrar aviso" onClick={() => setDismissed(true)}><X size={14} /></button></div>;
+  return <div className="pwa-toast">{waiting ? <RefreshCw size={16} /> : <Download size={16} />}<div><strong>{waiting ? t('Hay una versión nueva') : t('Instalar NoteHub')}</strong><small>{waiting ? t('Actualiza para usarla.') : t('Úsalo como una app, también sin conexión.')}</small></div><button onClick={() => { if (waiting) waiting.postMessage({ type: 'SKIP_WAITING' }); else void installPrompt?.prompt(); }}>{waiting ? t('Actualizar') : t('Instalar')}</button><button className="dismiss" aria-label={t('Cerrar aviso')} onClick={() => setDismissed(true)}><X size={14} /></button></div>;
 }

@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { memo, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { AlignLeft, Bold, Check, ChevronDown, CircleCheck, Code2, Copy, GripVertical, Highlighter, Italic, Link, List, LoaderCircle, Pencil, Play, Scissors, Sparkles, Trash2, Underline } from 'lucide-react';
@@ -263,57 +264,57 @@ export const BlockCard = memo(function BlockCard({ block, zoom, selected, active
     data-block-id={block.id}
   >
     <div className="block-chrome">
-      <button className="drag-handle" title="Arrastrar bloque" onPointerDown={(event) => startAction(event, 'drag')} onPointerMove={moveAction} onPointerUp={endAction}><GripVertical size={16} /></button>
-      <span className="block-kind">{{ text: 'Texto', code: block.language === 'c' ? 'C' : block.language ?? 'Python', checklist: 'Tareas', image: 'Imagen', table: 'Tabla', list: 'Lista', drawing: 'Dibujo' }[block.type]}</span>
+      <button className="drag-handle" title={t('Arrastrar bloque')} onPointerDown={(event) => startAction(event, 'drag')} onPointerMove={moveAction} onPointerUp={endAction}><GripVertical size={16} /></button>
+      <span className="block-kind">{{ text: t('Texto'), code: block.language === 'c' ? 'C' : block.language ?? 'Python', checklist: t('Tareas'), image: t('Imagen'), table: t('Tabla'), list: t('Lista'), drawing: t('Dibujo') }[block.type]}</span>
       <div className="block-actions">
-        <button title="Preguntar a la IA" onClick={() => onAskAI()}><Sparkles size={14} /></button>
-        <button title="Seleccionar varios" onClick={() => selectBlock(block.id, true)}><CircleCheck size={14} /></button>
-        <button title="Duplicar" onClick={duplicate}><Copy size={14} /></button>
-        {!block.isTitle && <button title="Eliminar" onClick={() => { if (!selected) selectBlock(block.id); removeSelectedBlocks(); }}><Trash2 size={14} /></button>}
-        <button type="button" className="reorder-handle" title="Mover bloque" aria-label="Mover bloque" onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId); onReorderStart(block.id, event.clientX, event.clientY); }} onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) onReorderMove(block.id, event.clientX, event.clientY); }} onPointerUp={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) { onReorderEnd(block.id); event.currentTarget.releasePointerCapture(event.pointerId); } }} onPointerCancel={() => onReorderEnd(block.id, true)}><GripVertical size={15} /></button>
+        <button title={t('Preguntar a la IA')} onClick={() => onAskAI()}><Sparkles size={14} /></button>
+        <button title={t('Seleccionar varios')} onClick={() => selectBlock(block.id, true)}><CircleCheck size={14} /></button>
+        <button title={t('Duplicar')} onClick={duplicate}><Copy size={14} /></button>
+        {!block.isTitle && <button title={t('Eliminar')} onClick={() => { if (!selected) selectBlock(block.id); removeSelectedBlocks(); }}><Trash2 size={14} /></button>}
+        <button type="button" className="reorder-handle" title={t('Mover bloque')} aria-label={t('Mover bloque')} onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId); onReorderStart(block.id, event.clientX, event.clientY); }} onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) onReorderMove(block.id, event.clientX, event.clientY); }} onPointerUp={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) { onReorderEnd(block.id); event.currentTarget.releasePointerCapture(event.pointerId); } }} onPointerCancel={() => onReorderEnd(block.id, true)}><GripVertical size={15} /></button>
       </div>
     </div>
 
     {formatPosition && createPortal(<div className="text-selection-tools" ref={formatToolsRef} style={formatPosition} onPointerDown={(event) => { event.stopPropagation(); if (event.target === event.currentTarget || event.target instanceof Element && event.target.classList.contains('rich-formatbar')) event.preventDefault(); }}>
-        <button type="button" className="format-bubble" title="Editar texto seleccionado" aria-label="Editar texto seleccionado" aria-expanded={formatOpen} onPointerDown={(event) => event.preventDefault()} onClick={() => { setFormatOpen(!formatOpen); setColorPickerOpen(false); }}><Pencil size={15} /></button>
-        <button type="button" className="format-bubble selection-ai-bubble" title="Enviar selección a la IA" aria-label="Enviar selección a la IA" onPointerDown={(event) => event.preventDefault()} onClick={askAIAboutSelection}><Sparkles size={15} /></button>
+        <button type="button" className="format-bubble" title={t('Editar texto seleccionado')} aria-label={t('Editar texto seleccionado')} aria-expanded={formatOpen} onPointerDown={(event) => event.preventDefault()} onClick={() => { setFormatOpen(!formatOpen); setColorPickerOpen(false); }}><Pencil size={15} /></button>
+        <button type="button" className="format-bubble selection-ai-bubble" title={t('Enviar selección a la IA')} aria-label={t('Enviar selección a la IA')} onPointerDown={(event) => event.preventDefault()} onClick={askAIAboutSelection}><Sparkles size={15} /></button>
         {formatOpen && (selectionMode !== 'rich' ? <div className={`rich-formatbar code-selection-formatbar ${selectionMode === 'readonly' ? 'readonly-selection-formatbar' : ''}`}>
-          <button title="Copiar" onMouseDown={(event) => { event.preventDefault(); format('copy'); }}><Copy size={13} /></button>
-          {selectionMode === 'code' && <button title="Cortar" onMouseDown={(event) => { event.preventDefault(); format('cut'); }}><Scissors size={13} /></button>}
+          <button title={t('Copiar')} onMouseDown={(event) => { event.preventDefault(); format('copy'); }}><Copy size={13} /></button>
+          {selectionMode === 'code' && <button title={t('Cortar')} onMouseDown={(event) => { event.preventDefault(); format('cut'); }}><Scissors size={13} /></button>}
         </div> : <div className="rich-formatbar">
-        <label className="font-size-control"><select title="Tamaño del texto" defaultValue="3" onChange={(event) => format('fontSize', event.target.value)}>
+        <label className="font-size-control"><select title={t('Tamaño del texto')} defaultValue="3" onChange={(event) => format('fontSize', event.target.value)}>
           <option value="2">S</option><option value="3">M</option><option value="4">L</option><option value="5">XL</option>
         </select><span aria-hidden="true">T</span><ChevronDown size={12} aria-hidden="true" /></label>
-        <button title="Negrita" onMouseDown={(event) => { event.preventDefault(); format('bold'); }}><Bold size={13} /></button>
-        <button title="Cursiva" onMouseDown={(event) => { event.preventDefault(); format('italic'); }}><Italic size={13} /></button>
-        <button title="Subrayado" aria-pressed={underlineActive} onMouseDown={(event) => { event.preventDefault(); format('underline'); }}><Underline size={13} /></button>
-        <button type="button" title="Color del texto" className="color-tool" aria-expanded={colorPickerOpen} onPointerDown={(event) => event.preventDefault()} onClick={() => setColorPickerOpen(!colorPickerOpen)}><i style={{ background: selectedColor }} /></button>
-        <button title="Resaltar" onMouseDown={(event) => { event.preventDefault(); format('hiliteColor', '#f2e9b9'); }}><Highlighter size={13} /></button>
-        <button title="Alinear a la izquierda" onMouseDown={(event) => { event.preventDefault(); format('justifyLeft'); }}><AlignLeft size={13} /></button>
-        <button title="Lista" onMouseDown={(event) => { event.preventDefault(); format('insertUnorderedList'); }}><List size={13} /></button>
-        <button title="Enlace" onMouseDown={(event) => { event.preventDefault(); editLink(); }}><Link size={13} /></button>
-        <button title="Formato de código" onMouseDown={(event) => { event.preventDefault(); toggleCodeFormatting(); }}><Code2 size={13} /></button>
-        {colorPickerOpen && <div className="text-color-palette" role="group" aria-label="Colores del texto">
+        <button title={t('Negrita')} onMouseDown={(event) => { event.preventDefault(); format('bold'); }}><Bold size={13} /></button>
+        <button title={t('Cursiva')} onMouseDown={(event) => { event.preventDefault(); format('italic'); }}><Italic size={13} /></button>
+        <button title={t('Subrayado')} aria-pressed={underlineActive} onMouseDown={(event) => { event.preventDefault(); format('underline'); }}><Underline size={13} /></button>
+        <button type="button" title={t('Color del texto')} className="color-tool" aria-expanded={colorPickerOpen} onPointerDown={(event) => event.preventDefault()} onClick={() => setColorPickerOpen(!colorPickerOpen)}><i style={{ background: selectedColor }} /></button>
+        <button title={t('Resaltar')} onMouseDown={(event) => { event.preventDefault(); format('hiliteColor', '#f2e9b9'); }}><Highlighter size={13} /></button>
+        <button title={t('Alinear a la izquierda')} onMouseDown={(event) => { event.preventDefault(); format('justifyLeft'); }}><AlignLeft size={13} /></button>
+        <button title={t('Lista')} onMouseDown={(event) => { event.preventDefault(); format('insertUnorderedList'); }}><List size={13} /></button>
+        <button title={t('Enlace')} onMouseDown={(event) => { event.preventDefault(); editLink(); }}><Link size={13} /></button>
+        <button title={t('Formato de código')} onMouseDown={(event) => { event.preventDefault(); toggleCodeFormatting(); }}><Code2 size={13} /></button>
+        {colorPickerOpen && <div className="text-color-palette" role="group" aria-label={t('Colores del texto')}>
           <div className="text-color-swatches">{textColors.map(({ name, value }) => <button key={value} type="button" className={selectedColor === value ? 'selected' : ''} style={{ background: value }} aria-label={name} title={name} onPointerDown={(event) => event.preventDefault()} onClick={() => applyTextColor(value)} />)}</div>
-          <label className="text-color-custom">Otro color <input type="color" aria-label="Otro color del texto" value={selectedColor} onPointerDown={() => { colorDialogRef.current = true; }} onFocus={() => { colorDialogRef.current = true; }} onBlur={() => { requestAnimationFrame(() => { colorDialogRef.current = false; }); }} onChange={(event) => { applyTextColor(event.target.value); requestAnimationFrame(() => { colorDialogRef.current = false; }); }} /></label>
+          <label className="text-color-custom">{t('Otro color')} <input type="color" aria-label={t('Otro color del texto')} value={selectedColor} onPointerDown={() => { colorDialogRef.current = true; }} onFocus={() => { colorDialogRef.current = true; }} onBlur={() => { requestAnimationFrame(() => { colorDialogRef.current = false; }); }} onChange={(event) => { applyTextColor(event.target.value); requestAnimationFrame(() => { colorDialogRef.current = false; }); }} /></label>
         </div>}
         </div>)}
       </div>, document.body)}
     {(block.type === 'text' || block.type === 'list') && <div className={`rich-block ${block.type === 'list' ? 'list-rich-block' : ''}`} contentEditable suppressContentEditableWarning onBlur={(event) => updateContent(event.currentTarget.innerHTML)} dangerouslySetInnerHTML={{ __html: block.content }} />}
 
     {block.type === 'code' && <div className="code-block">
-      <div className="code-header"><span><i className="python-dot" /><select value={block.language ?? 'python'} onChange={(event) => updateCurrent({ language: event.target.value, execution: undefined }, true)}><option value="python">Python</option><option value="c">C</option><option value="javascript">JavaScript</option><option value="typescript">TypeScript</option><option value="sql">SQL</option></select></span>{(block.language ?? 'python') === 'python' && <button onClick={() => void runPython()} disabled={block.execution?.status === 'loading' || block.execution?.status === 'running'}>{block.execution?.status === 'loading' || block.execution?.status === 'running' ? <LoaderCircle className="spin" size={13} /> : <Play size={13} fill="currentColor" />} {block.execution?.status === 'loading' ? 'Cargando Python' : block.execution?.status === 'running' ? 'Ejecutando' : 'Ejecutar'}</button>}</div>
+      <div className="code-header"><span><i className="python-dot" /><select value={block.language ?? 'python'} onChange={(event) => updateCurrent({ language: event.target.value, execution: undefined }, true)}><option value="python">Python</option><option value="c">C</option><option value="javascript">JavaScript</option><option value="typescript">TypeScript</option><option value="sql">SQL</option></select></span>{(block.language ?? 'python') === 'python' && <button onClick={() => void runPython()} disabled={block.execution?.status === 'loading' || block.execution?.status === 'running'}>{block.execution?.status === 'loading' || block.execution?.status === 'running' ? <LoaderCircle className="spin" size={13} /> : <Play size={13} fill="currentColor" />} {block.execution?.status === 'loading' ? t('Cargando Python') : block.execution?.status === 'running' ? t('Ejecutando') : t('Ejecutar')}</button>}</div>
       <pre contentEditable suppressContentEditableWarning spellCheck={false} onBlur={(event) => updateContent(event.currentTarget.textContent ?? '')} dangerouslySetInnerHTML={{ __html: highlightCode(block.content, block.language) }} />
       {(block.language ?? 'python') === 'python' && <CodeOutput block={block} />}
     </div>}
 
-    {block.type === 'image' && <figure className="image-block"><img src={block.content} alt={(block.captionRichText ? block.caption?.replace(/<[^>]+>/g, ' ') : block.caption) || 'Imagen de la nota'} /><figcaption contentEditable suppressContentEditableWarning onBlur={(event) => updateCurrent({ caption: event.currentTarget.innerHTML, captionRichText: true }, true)} dangerouslySetInnerHTML={{ __html: block.caption ? block.captionRichText ? block.caption : escapeHtml(block.caption) : 'Añade un pie de imagen…' }} /></figure>}
+    {block.type === 'image' && <figure className="image-block"><img src={block.content} alt={(block.captionRichText ? block.caption?.replace(/<[^>]+>/g, ' ') : block.caption) || t('Imagen de la nota')} /><figcaption contentEditable suppressContentEditableWarning onBlur={(event) => updateCurrent({ caption: event.currentTarget.innerHTML, captionRichText: true }, true)} dangerouslySetInnerHTML={{ __html: block.caption ? block.captionRichText ? block.caption : escapeHtml(block.caption) : t('Añade un pie de imagen…') }} /></figure>}
 
     {block.type === 'checklist' && <Checklist block={block} onChange={updateContent} />}
     {block.type === 'table' && <TableBlock block={block} zoom={zoom} />}
     {block.type === 'drawing' && <div className="drawing-space" />}
 
-    <button className="resize-handle" aria-label={block.type === 'drawing' ? 'Cambiar altura del dibujo' : 'Cambiar tamaño'} title={block.type === 'drawing' ? 'Arrastra para cambiar la altura' : 'Cambiar tamaño'} onPointerDown={(event) => startAction(event, 'resize')} onPointerMove={moveAction} onPointerUp={endAction} />
+    <button className="resize-handle" aria-label={block.type === 'drawing' ? t('Cambiar altura del dibujo') : t('Cambiar tamaño')} title={block.type === 'drawing' ? t('Arrastra para cambiar la altura') : t('Cambiar tamaño')} onPointerDown={(event) => startAction(event, 'resize')} onPointerMove={moveAction} onPointerUp={endAction} />
   </article>;
 });
 
@@ -338,7 +339,7 @@ function Checklist({ block, onChange }: { block: CanvasBlock; onChange: (value: 
     <div className="checklist-items">{items.map((item) => <div key={item.id} data-item-id={item.id} className={`checklist-item ${item.done ? 'done' : ''}`}>
       <button type="button" role="checkbox" aria-checked={item.done} aria-label={item.text.replace(/<[^>]*>/g, '')} onClick={() => toggle(item.id)} className="check-button">{item.done && <Check size={12} />}</button><span contentEditable suppressContentEditableWarning onBlur={(event) => updateItem(item.id, event.currentTarget.innerHTML)} dangerouslySetInnerHTML={{ __html: block.checklistRichText ? item.text : escapeHtml(item.text) }} />
     </div>)}</div>
-    <button className="add-item" onClick={addItem}>+ Añadir</button>
+    <button className="add-item" onClick={addItem}>{t('+ Añadir')}</button>
   </div>;
 }
 
@@ -437,26 +438,26 @@ function TableBlock({ block, zoom }: { block: CanvasBlock; zoom: number }) {
         {columnWidths?.length && <colgroup>{columnWidths.map((width, index) => <col key={index} style={{ width: `${width}px` }} />)}</colgroup>}
         <tbody>{rows.map((cells, rowIndex) => <tr key={rowIndex} style={{ height: rowHeights?.[rowIndex] }}>{cells.map((cell, columnIndex) => <td key={columnIndex}>
           <div className="table-cell-editor" data-row={rowIndex} data-column={columnIndex} contentEditable suppressContentEditableWarning onFocus={() => setActiveCell({ row: rowIndex, column: columnIndex })} onBlur={(event) => update(rowIndex, columnIndex, event.currentTarget.innerHTML)} dangerouslySetInnerHTML={{ __html: block.tableRichText ? cell : escapeHtml(cell) }} />
-          <span className="table-column-resizer" role="separator" tabIndex={0} aria-label={`Ancho de la columna ${columnIndex + 1}`} title="Arrastra para cambiar el ancho · Mayús: todas" aria-orientation="vertical" aria-valuenow={columnWidths?.[columnIndex]} onPointerDown={(event) => startResize(event, 'column', columnIndex)} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} onKeyDown={(event) => resizeWithKeyboard(event, 'column', columnIndex)} />
-          <span className="table-row-resizer" role="separator" tabIndex={0} aria-label={`Alto de la fila ${rowIndex + 1}`} title="Arrastra para cambiar el alto · Mayús: todas" aria-orientation="horizontal" aria-valuenow={rowHeights?.[rowIndex]} onPointerDown={(event) => startResize(event, 'row', rowIndex)} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} onKeyDown={(event) => resizeWithKeyboard(event, 'row', rowIndex)} />
+          <span className="table-column-resizer" role="separator" tabIndex={0} aria-label={t`Ancho de la columna ${columnIndex + 1}`} title={t('Arrastra para cambiar el ancho · Mayús: todas')} aria-orientation="vertical" aria-valuenow={columnWidths?.[columnIndex]} onPointerDown={(event) => startResize(event, 'column', columnIndex)} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} onKeyDown={(event) => resizeWithKeyboard(event, 'column', columnIndex)} />
+          <span className="table-row-resizer" role="separator" tabIndex={0} aria-label={t`Alto de la fila ${rowIndex + 1}`} title={t('Arrastra para cambiar el alto · Mayús: todas')} aria-orientation="horizontal" aria-valuenow={rowHeights?.[rowIndex]} onPointerDown={(event) => startResize(event, 'row', rowIndex)} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} onKeyDown={(event) => resizeWithKeyboard(event, 'row', rowIndex)} />
         </td>)}</tr>)}</tbody>
       </table></div>
       <div className="table-control table-column-control">
-        <button type="button" aria-label="Añadir columna" title="Añadir columna" onClick={addColumn}>+</button>
+        <button type="button" aria-label={t('Añadir columna')} title={t('Añadir columna')} onClick={addColumn}>+</button>
         <span>Col</span>
-        <button type="button" aria-label="Quitar última columna" title="Quitar última columna" disabled={columnCount === 0} onClick={() => updateStructure(rows.map((cells) => cells.slice(0, -1)), columnWidths?.slice(0, -1), rowHeights, columnCount - 1)}>−</button>
+        <button type="button" aria-label={t('Quitar última columna')} title={t('Quitar última columna')} disabled={columnCount === 0} onClick={() => updateStructure(rows.map((cells) => cells.slice(0, -1)), columnWidths?.slice(0, -1), rowHeights, columnCount - 1)}>−</button>
       </div>
     </div>
-    <div className="table-control table-row-control"><button type="button" onClick={addRow}>+ Fila</button><button type="button" aria-label="Quitar última fila" title="Quitar última fila" disabled={rows.length === 0} onClick={() => updateStructure(rows.slice(0, -1), columnWidths, rowHeights?.slice(0, -1))}>−</button></div>
+    <div className="table-control table-row-control"><button type="button" onClick={addRow}>{t('+ Fila')}</button><button type="button" aria-label={t('Quitar última fila')} title={t('Quitar última fila')} disabled={rows.length === 0} onClick={() => updateStructure(rows.slice(0, -1), columnWidths, rowHeights?.slice(0, -1))}>−</button></div>
   </div>;
 }
 
 function CodeOutput({ block }: { block: CanvasBlock }) {
   const output = block.execution;
-  if (!output || output.status === 'idle') return <div className="code-output"><span>›</span><span>Ejecuta para ver el resultado</span></div>;
-  if (output.status === 'loading' || output.status === 'running') return <div className="code-output running"><LoaderCircle className="spin" size={12} /><span>{output.status === 'loading' ? 'Cargando Python…' : 'Ejecutando…'}</span></div>;
+  if (!output || output.status === 'idle') return <div className="code-output"><span>›</span><span>{t('Ejecuta para ver el resultado')}</span></div>;
+  if (output.status === 'loading' || output.status === 'running') return <div className="code-output running"><LoaderCircle className="spin" size={12} /><span>{output.status === 'loading' ? t('Cargando Python…') : t('Ejecutando…')}</span></div>;
   return <div className={`code-result ${output.status}`}>
-    {output.stdout && <pre>{output.stdout}</pre>}{output.result && <pre>{output.result}</pre>}{output.html && <div className="python-html" dangerouslySetInnerHTML={{ __html: output.html }} />}{output.image && <img src={output.image} alt="Gráfico de Python" />}{output.error && <pre className="traceback">{output.error}</pre>}
+    {output.stdout && <pre>{output.stdout}</pre>}{output.result && <pre>{output.result}</pre>}{output.html && <div className="python-html" dangerouslySetInnerHTML={{ __html: output.html }} />}{output.image && <img src={output.image} alt={t('Gráfico de Python')} />}{output.error && <pre className="traceback">{output.error}</pre>}
     <small>{output.durationMs ? `${(output.durationMs / 1000).toFixed(2)}s` : ''}</small>
   </div>;
 }

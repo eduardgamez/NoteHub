@@ -1,3 +1,4 @@
+import { gymText, locale } from '../i18n';
 import type { Exercise } from '../types';
 
 // Built-in library. An entry is copied into the synced workspace the first time it is used.
@@ -17,10 +18,11 @@ const groups: Record<string, Array<[string, string]>> = {
 export const exerciseId = (name: string) => `x-${name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
 export const exerciseCatalog: Exercise[] = Object.entries(groups).flatMap(([category, items]) => items.map(([name, equipment]) => ({ id: exerciseId(name), name, category, equipment })));
 
-const spanish: Record<string, string> = { Chest: 'Pecho', Back: 'Espalda', Shoulders: 'Hombros', Calves: 'Gemelos', Legs: 'Piernas', Arms: 'Brazos', Dumbbells: 'Mancuernas', Machine: 'Máquina', Barbell: 'Barra', Cable: 'Polea' };
-export const gymLabel = (value: string) => spanish[value] ?? value;
+export const gymLabel = gymText;
+const builtIn = new Set(exerciseCatalog.map((exercise) => exercise.id));
 
+/** Everything the user can choose, with the library's own names in the interface language. */
 export function allExercises(saved: Exercise[]): Exercise[] {
   const ids = new Set(saved.map((exercise) => exercise.id));
-  return [...saved, ...exerciseCatalog.filter((exercise) => !ids.has(exercise.id))].sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  return [...saved, ...exerciseCatalog.filter((exercise) => !ids.has(exercise.id))].map((exercise) => builtIn.has(exercise.id) ? { ...exercise, name: gymText(exercise.name) } : exercise).sort((a, b) => a.name.localeCompare(b.name, locale));
 }

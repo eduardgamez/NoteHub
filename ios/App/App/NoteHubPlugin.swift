@@ -103,6 +103,7 @@ public class NoteHubPlugin: CAPPlugin, CAPBridgedPlugin {
     }
     @objc func sync(_ call: CAPPluginCall) {
         guard let raw = call.getArray("items") else { call.reject("Datos de calendario inválidos"); return }
+        if let language = call.getString("language") { Interface.english = language == "en" }
         // Decode each entry separately: one malformed item must not cancel every other notice.
         let items = raw.compactMap { entry in
             (try? JSONSerialization.data(withJSONObject: entry)).flatMap { try? JSONDecoder().decode(ReminderItem.self, from: $0) }
@@ -122,7 +123,7 @@ public class NoteHubPlugin: CAPPlugin, CAPBridgedPlugin {
                 let upcoming = next.filter { $0.due > Date().timeIntervalSince1970 }.sorted { $0.due < $1.due }.prefix(60)
                 var categories = next.filter { $0.kind == "event" }.map { item in
                     var actions = item.checklist.filter { !$0.done }.prefix(3).map { UNNotificationAction(identifier: "check:\($0.id)", title: "✓ \($0.text)", options: []) }
-                    actions.append(UNNotificationAction(identifier: "delete", title: "Borrar", options: .destructive))
+                    actions.append(UNNotificationAction(identifier: "delete", title: Interface.text("Borrar", "Delete"), options: .destructive))
                     return UNNotificationCategory(identifier: item.id, actions: actions, intentIdentifiers: [])
                 }
                 categories.append(UNNotificationCategory(identifier: "notehub-reminder", actions: [], intentIdentifiers: [], options: .customDismissAction))
@@ -198,9 +199,9 @@ enum NotificationPermission {
                     while let next = presenter.presentedViewController { presenter = next }
                     if presenter is UIAlertController { return }
                     alertShown = true
-                    let alert = UIAlertController(title: "Activa las notificaciones", message: "NoteHub necesita las notificaciones para avisarte de tus recordatorios y eventos. Actívalas en Ajustes del iPhone.", preferredStyle: .alert)
-                    alert.addAction(UIAlertAction(title: "Ahora no", style: .cancel) { _ in alertShown = false })
-                    alert.addAction(UIAlertAction(title: "Abrir Ajustes", style: .default) { _ in alertShown = false; openSettings() })
+                    let alert = UIAlertController(title: Interface.text("Activa las notificaciones", "Turn on notifications"), message: Interface.text("NoteHub necesita las notificaciones para avisarte de tus recordatorios y eventos. Actívalas en Ajustes del iPhone.", "NoteHub needs notifications to tell you about your reminders and events. Turn them on in the iPhone Settings."), preferredStyle: .alert)
+                    alert.addAction(UIAlertAction(title: Interface.text("Ahora no", "Not now"), style: .cancel) { _ in alertShown = false })
+                    alert.addAction(UIAlertAction(title: Interface.text("Abrir Ajustes", "Open Settings"), style: .default) { _ in alertShown = false; openSettings() })
                     presenter.present(alert, animated: true)
                 }
             default:

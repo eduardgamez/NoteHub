@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import { Dumbbell } from 'lucide-react';
 import { exerciseFigure } from '../../gym/figures';
 import type { Exercise } from '../../types';
@@ -16,7 +17,7 @@ export function ExerciseDemo({ exercise }: { exercise: Exercise }) {
   const figure = exerciseFigure(exercise);
   if (!figure) return null;
   return <figure className="gym-demo">
-    <picture><source media={REDUCED} srcSet={figure.still} /><img src={figure.animation} alt={`Movimiento de ${exercise.name}, con los músculos que trabajan en naranja`} /></picture>
+    <picture><source media={REDUCED} srcSet={figure.still} /><img src={figure.animation} alt={t`Movimiento de ${exercise.name}, con los músculos que trabajan en naranja`} /></picture>
     {figure.note && <figcaption>{figure.note}</figcaption>}
     <a href="https://github.com/yupipi93/open-exercises-3d" target="_blank" rel="noreferrer">open-exercises-3d · Z-Anatomy · BodyParts3D · CC BY-SA 4.0</a>
   </figure>;

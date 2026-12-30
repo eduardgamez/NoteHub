@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { exerciseFigure } from '../gym/figures';
 import { useGymDraft } from '../gym/draft';
 import { DEFAULT_REST } from '../gym/workout';
@@ -10,7 +11,7 @@ export interface NativeWorkout { id: string; title: string; startedAt: number; r
 /** Sets still to do, in order. The widget needs all of them to move on by itself with the app asleep. */
 export function pendingSets(workout: Workout, exercises: Exercise[]): NativeSet[] {
   const names = new Map(exercises.map((exercise) => [exercise.id, exercise.name]));
-  return workout.exercises.flatMap((log) => log.sets.map((set, index) => ({ set, id: set.id, exerciseId: log.exerciseId, exercise: names.get(log.exerciseId) ?? 'Ejercicio', number: index + 1, total: log.sets.length, weight: set.weight, reps: set.reps, rest: log.restSeconds ?? DEFAULT_REST })))
+  return workout.exercises.flatMap((log) => log.sets.map((set, index) => ({ set, id: set.id, exerciseId: log.exerciseId, exercise: names.get(log.exerciseId) ?? t('Ejercicio'), number: index + 1, total: log.sets.length, weight: set.weight, reps: set.reps, rest: log.restSeconds ?? DEFAULT_REST })))
     .filter((item) => !item.set.completed && item.reps > 0).map(({ set: _set, ...item }) => item);
 }
 

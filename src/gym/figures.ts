@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { exerciseCatalog, exerciseId } from './catalog';
 import type { Exercise } from '../types';
 
@@ -12,12 +13,12 @@ const starter: Record<string, string> = {
 
 // Where the collection has no exact match, the detail says what differs.
 const notes: Record<string, string> = {
-  'x-jalon-al-pecho': 'En el dibujo el agarre es estrecho y supino. Con agarre ancho, el recorrido es el mismo.',
-  'x-remo-con-mancuerna': 'En el dibujo se hace con las dos manos a la vez.',
-  'x-press-arnold': 'El dibujo no muestra el giro: empieza con las palmas hacia ti y gíralas al subir.',
-  'x-deltoide-posterior-en-maquina': 'En el dibujo se hace en poleas.',
-  'x-hip-thrust': 'En el dibujo se hace con mancuerna.',
-  'x-paseo-del-granjero': 'En el dibujo se abraza un disco. Lleva una mancuerna en cada mano, con los brazos estirados.',
+  'x-jalon-al-pecho': t('En el dibujo el agarre es estrecho y supino. Con agarre ancho, el recorrido es el mismo.'),
+  'x-remo-con-mancuerna': t('En el dibujo se hace con las dos manos a la vez.'),
+  'x-press-arnold': t('El dibujo no muestra el giro: empieza con las palmas hacia ti y gíralas al subir.'),
+  'x-deltoide-posterior-en-maquina': t('En el dibujo se hace en poleas.'),
+  'x-hip-thrust': t('En el dibujo se hace con mancuerna.'),
+  'x-paseo-del-granjero': t('En el dibujo se abraza un disco. Lleva una mancuerna en cada mano, con los brazos estirados.'),
 };
 
 /** Animation of a library exercise, or of one of your own that has the same name. */
