@@ -1,5 +1,5 @@
 // Live check of the personal memory with the Claude Code signed in on this computer and an invented memory.
-// Run: npx tsx tests/memory-live.ts [model] [effort]   (uses a little of the subscription's quota)
+// Run: npx tsx tests/memory-live.ts [model] [effort] [only checks whose name matches this]   (uses a little of the subscription's quota)
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { applyMemoryChanges, isUserLine, memoryReviewContext } from '../src/ai/memoryReview';
@@ -112,8 +112,10 @@ try {
     () => chat('Dato sin utilidad', 'Hoy he comido lentejas y me ha dado sueño. ¿Cuánto es 15% de 80?', aiWritten).then((result) => { assert.equal(result.profileUpdates?.length ?? 0, 0); assert.ok(!result.reviewMemory); }),
   ];
   // The server takes four requests at a time.
+  const only = process.argv[4] ? new RegExp(process.argv[4]) : null;
+  const chosen = checks.filter((check) => !only || only.test(check.toString()));
   const settled: Array<PromiseSettledResult<void>> = [];
-  for (let next = 0; next < checks.length; next += 4) settled.push(...await Promise.allSettled(checks.slice(next, next + 4).map((check) => check())));
+  for (let next = 0; next < chosen.length; next += 4) settled.push(...await Promise.allSettled(chosen.slice(next, next + 4).map((check) => check())));
   const failures = settled.flatMap((item) => item.status === 'rejected' ? [item.reason instanceof Error ? item.reason.message : String(item.reason)] : []);
   if (failures.length) { console.error(`FAILED ${failures.length}/${settled.length}:\n${failures.join('\n---\n')}`); process.exitCode = 1; }
   else console.log('Memory live check passed.');
