@@ -4,7 +4,7 @@ import { TabHeader } from '../PageHeader';
 import { monday } from '../../lib/dates';
 import { keepAboveKeyboard } from '../../native/keyboard';
 import { locale, t } from '../../i18n';
-import { useEffect, useMemo, useState, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState, useRef } from 'react';
 import { ArrowUp, Check, ChevronDown, ChevronLeft, MoreHorizontal, Plus, Timer, Trophy, X } from 'lucide-react';
 import { useWorkspace } from '../../store/useWorkspace';
 import { useGymDraft } from '../../gym/draft';
@@ -57,10 +57,23 @@ export function GymView() {
   const [editing, setEditing] = useState<Routine | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
   const [correcting, setCorrecting] = useState<Workout | null>(null);
-  const shown = session || correcting;
+  const shown = session ? active : correcting;
+  const [peek, setPeek] = useState<{ workout: string; exercise: string } | null>(null);
   const exercises = useMemo(() => allExercises(state.exercises), [state.exercises]);
   const names: ExerciseMap = useMemo(() => new Map(exercises.map((exercise) => [exercise.id, exercise])), [exercises]);
   const best = useMemo(() => bestWeights(workouts), [workouts]);
+
+  // The exercise opened from a workout. The workout stays mounted underneath, so its clocks and what was typed go on.
+  const peeked = peek && peek.workout === shown?.id ? names.get(peek.exercise) : undefined;
+  const page = useRef<HTMLElement>(null), scrolled = useRef(0);
+  const peeking = Boolean(peeked);
+  useLayoutEffect(() => { page.current!.scrollTop = peeking ? 0 : scrolled.current; }, [peeking]);
+  function openExercise(exercise: string) {
+    if (!shown || !names.has(exercise)) return;
+    (document.activeElement as HTMLElement | null)?.blur();
+    scrolled.current = page.current!.scrollTop;
+    setPeek({ workout: shown.id, exercise });
+  }
 
   // Library exercises join the synced workspace once they are part of something saved.
   function keep(ids: string[]) {
@@ -96,9 +109,10 @@ export function GymView() {
   function saveCorrection(workout: Workout) { keep(workout.exercises.map((log) => log.exerciseId)); state.updateWorkout(workout); closeCorrection(workout.id); }
   function saveRoutine(routine: Routine) { keep(routine.exercises.map((item) => item.exerciseId)); state.upsertRoutine(routine); setEditing(null); }
 
-  return <main className={`page gym-app ${session || correcting ? 'gym-session' : ''}`}>
-    <div className="gym-column">
-      {!session && correcting && <WorkoutCorrection key={correcting.id} saved={correcting} names={names} exercises={exercises} workouts={workouts} onCreate={createExercise} onClose={() => closeCorrection(correcting.id)} onSave={saveCorrection}
+  return <main ref={page} className={`page gym-app ${shown ? 'gym-session' : ''}`}>
+    {peeked && <div className="gym-column gym-peek"><ExerciseDetail key={peeked.id} exercise={peeked} workouts={workouts} backLabel={t('Volver al entrenamiento')} onBack={() => setPeek(null)} /></div>}
+    <div className="gym-column" hidden={peeking}>
+      {!session && correcting && <WorkoutCorrection key={correcting.id} saved={correcting} names={names} exercises={exercises} workouts={workouts} onExercise={openExercise} onCreate={createExercise} onClose={() => closeCorrection(correcting.id)} onSave={saveCorrection}
         onRoutine={(workout) => setEditing(routineFromWorkout(workout))}
         onDelete={() => { if (window.confirm(t('¿Eliminar este entrenamiento?'))) { state.removeWorkout(correcting.id); setCorrecting(null); } }} />}
 
@@ -109,7 +123,7 @@ export function GymView() {
         </SlidingSet>
       </div>}
 
-      {session && <ActiveWorkout names={names} exercises={exercises} workouts={workouts} best={best} onFinish={finish} onMinimize={() => setExpanded(false)} onExercise={(id) => { setExpanded(false); setTab('ejercicios'); setDetail(id); }} onCreate={createExercise} />}
+      {session && <ActiveWorkout names={names} exercises={exercises} workouts={workouts} best={best} onFinish={finish} onMinimize={() => setExpanded(false)} onExercise={openExercise} onCreate={createExercise} />}
 
       {!shown && active && <button type="button" className="gym-resume" onClick={() => setExpanded(true)}><span><strong>{active.title}</strong><small>{t('En curso')}</small></span><b>{t('Seguir')}</b></button>}
 
@@ -128,7 +142,7 @@ export function GymView() {
       {!shown && tab === 'historial' && <History workouts={workouts} names={names} onOpen={setCorrecting} onExercise={(id) => { setTab('ejercicios'); setDetail(id); }} />}
 
       {!shown && tab === 'ejercicios' && (detail && names.get(detail)
-        ? <ExerciseDetail exercise={names.get(detail)!} workouts={workouts} onBack={() => setDetail(null)} />
+        ? <ExerciseDetail exercise={names.get(detail)!} workouts={workouts} backLabel={t('Volver a ejercicios')} onBack={() => setDetail(null)} />
         : <ExerciseList exercises={exercises} best={best} onPick={(exercise) => setDetail(exercise.id)} onCreate={createExercise} />)}
     </div>
 
@@ -193,7 +207,7 @@ function BaseWeight({ exercise }: { exercise: Exercise }) {
 /** The exercises, sets and notes of a workout, in progress or already finished. */
 function WorkoutExercises({ workout: active, names, exercises, workouts, best, finished, onChange, onExercise, onCreate, onDone }: {
   workout: Workout; names: ExerciseMap; exercises: Exercise[]; workouts: Workout[]; best: Map<string, number>; finished?: boolean;
-  onChange: (workout: Workout) => void; onExercise?: (id: string) => void; onCreate: (name: string, category: string) => Exercise; onDone?: (log: WorkoutExerciseLog) => void;
+  onChange: (workout: Workout) => void; onExercise: (id: string) => void; onCreate: (name: string, category: string) => Exercise; onDone?: (log: WorkoutExerciseLog) => void;
 }) {
   const [actions, setActions] = useState<string | null>(null);
   const [setMenu, setSetMenu] = useState<string | null>(null);
@@ -231,7 +245,7 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
       let position = 0;
       return <section className="gym-exercise" key={log.exerciseId}>
         <div className="gym-exercise-head">
-          {onExercise ? <button className="gym-exercise-name" onClick={() => onExercise(log.exerciseId)}>{title}</button> : <div className="gym-exercise-name">{title}</div>}
+          <button type="button" className="gym-exercise-name" onClick={() => onExercise(log.exerciseId)}>{title}</button>
           <button className="gym-icon" aria-label={t('Opciones del ejercicio')} aria-expanded={actions === log.exerciseId} onClick={() => setActions(actions === log.exerciseId ? null : log.exerciseId)}><MoreHorizontal size={17} /></button>
         </div>
         {actions === log.exerciseId && <div className="gym-actions">
@@ -286,9 +300,9 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
 const localMinute = (iso: string) => { const date = new Date(iso); return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
 
 /** A finished workout, opened as in a session but with the clock stopped. Volume and records come from the sets, so they follow by themselves. */
-function WorkoutCorrection({ saved, names, exercises, workouts, onClose, onSave, onRoutine, onDelete, onCreate }: {
+function WorkoutCorrection({ saved, names, exercises, workouts, onExercise, onClose, onSave, onRoutine, onDelete, onCreate }: {
   saved: Workout; names: ExerciseMap; exercises: Exercise[]; workouts: Workout[];
-  onClose: () => void; onSave: (workout: Workout) => void; onRoutine: (workout: Workout) => void; onDelete: () => void; onCreate: (name: string, category: string) => Exercise;
+  onExercise: (id: string) => void; onClose: () => void; onSave: (workout: Workout) => void; onRoutine: (workout: Workout) => void; onDelete: () => void; onCreate: (name: string, category: string) => Exercise;
 }) {
   const [draft, setDraft] = useState(saved);
   const [start, setStart] = useState(() => localMinute(saved.startedAt));
@@ -329,7 +343,7 @@ function WorkoutCorrection({ saved, names, exercises, workouts, onClose, onSave,
       <label>{t('Duración (min)')}<input type="number" inputMode="numeric" min="0" max="1440" step="1" placeholder="—" value={minutes} onFocus={(event) => event.target.select()} onChange={(event) => setMinutes(event.target.value === '' ? '' : String(Math.min(1440, Math.max(0, Math.floor(numberFrom(event.target) || 0)))))} /></label>
       {future && <p>{t('La fecha no puede ser futura.')}</p>}
     </div>
-    <WorkoutExercises finished workout={draft} names={names} exercises={exercises} workouts={before} best={best} onChange={setDraft} onCreate={onCreate} />
+    <WorkoutExercises onExercise={onExercise} finished workout={draft} names={names} exercises={exercises} workouts={before} best={best} onChange={setDraft} onCreate={onCreate} />
     <div className="gym-actions gym-finished-actions"><button onClick={() => onRoutine(draft)}>{t('Guardar como rutina')}</button><button className="danger" onClick={onDelete}>{t('Eliminar')}</button></div>
   </>;
 }
@@ -379,7 +393,7 @@ function History({ workouts, names, onOpen, onExercise }: {
 type Metric = 'weight' | 'oneRepMax' | 'volume';
 const metrics: Array<[Metric, string]> = [['weight', t('Peso máx.')], ['oneRepMax', t('1RM est.')], ['volume', t('Volumen')]];
 
-function ExerciseDetail({ exercise, workouts, onBack }: { exercise: Exercise; workouts: Workout[]; onBack: () => void }) {
+function ExerciseDetail({ exercise, workouts, backLabel, onBack }: { exercise: Exercise; workouts: Workout[]; backLabel: string; onBack: () => void }) {
   const [metric, setMetric] = useState<Metric>(bodyShare(exercise.id) ? 'volume' : 'weight');
   // The weight of these exercises is only what is added, so an estimated maximum would mean nothing.
   const shownMetrics = bodyShare(exercise.id) == null ? metrics : metrics.filter(([id]) => id !== 'oneRepMax').map(([id, label]): [Metric, string] => [id, id === 'weight' ? t('Peso añadido') : label]);
@@ -388,7 +402,7 @@ function ExerciseDetail({ exercise, workouts, onBack }: { exercise: Exercise; wo
   const muscles = exerciseMuscles(exercise);
   return <>
     <div className="gym-detail-head">
-      <button className="gym-icon" aria-label={t('Volver a ejercicios')} onClick={onBack}><ChevronLeft size={19} /></button>
+      <button className="gym-icon" aria-label={backLabel} onClick={onBack}><ChevronLeft size={19} /></button>
       <div><h2>{exercise.name}</h2><small>{gymLabel(exercise.category)} · {gymLabel(exercise.equipment)}</small></div>
     </div>
     <ExerciseDemo exercise={exercise} />
