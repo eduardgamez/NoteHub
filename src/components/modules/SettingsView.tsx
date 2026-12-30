@@ -13,14 +13,15 @@ import { setGymOn, useGymOn } from '../../gym/section';
 import { useNarrow } from '../../lib/responsive';
 import { PageHeader } from '../PageHeader';
 import { Brain, Check, ChevronRight, Laptop, Moon, RefreshCw, Save, Server, Sun, Trash2 } from 'lucide-react';
-import { beginCodexLogin, getActiveProvider, getCodexLoginStatus, getProviderStatus, isSubscriptionProvider, setActiveProvider, type CodexLoginState, type ProviderId, type ProviderStatus } from '../../ai/provider';
+import { beginCodexLogin, getActiveProvider, getClaudePairingCode, getCodexLoginStatus, getProviderStatus, isSubscriptionProvider, setActiveProvider, type CodexLoginState, type ProviderId, type ProviderStatus } from '../../ai/provider';
 import { hasProviderKey, removeProviderKey, saveProviderKey } from '../../ai/keyVault';
 import { useTheme } from '../../hooks/useTheme';
 import { cloudSync, type CloudSyncStatus } from '../../sync/cloudSync';
 import { getAIPermissions, saveAIPermissions, type AIPermissions } from '../../ai/permissions';
 
+const windowsInstaller = 'https://eduardgamez.github.io/NoteHub/conectar-claude.cmd';
 const providers: Array<{ id: ProviderId; name: string }> = [
-  { id: 'codex', name: 'Codex (ChatGPT)' }, { id: 'claude', name: t('Claude (con tu Mac)') }, { id: 'openai', name: 'OpenAI' }, { id: 'anthropic', name: 'Anthropic' }, { id: 'gemini', name: 'Google Gemini' },
+  { id: 'codex', name: 'Codex (ChatGPT)' }, { id: 'claude', name: t('Claude (con tu ordenador)') }, { id: 'openai', name: 'OpenAI' }, { id: 'anthropic', name: 'Anthropic' }, { id: 'gemini', name: 'Google Gemini' },
 ];
 
 export function SettingsView() {
@@ -50,6 +51,7 @@ export function SettingsView() {
   const [syncMessage, setSyncMessage] = useState('');
   const [permissions, setPermissions] = useState<AIPermissions>(getAIPermissions);
   const [codexLogin, setCodexLogin] = useState<CodexLoginState>({ status: 'idle' });
+  const [pairing, setPairing] = useState<{ code?: string; minutes?: number; error?: string } | null>(null);
   const subscription = isSubscriptionProvider(active) ? active : null;
   const product = active === 'claude' ? { cli: 'Claude Code', account: 'Claude', installed: status?.claudeInstalled, docs: 'https://code.claude.com/docs' } : { cli: 'Codex', account: 'ChatGPT', installed: status?.codexInstalled, docs: 'https://learn.chatgpt.com/docs/codex/cli' };
   useEffect(() => {
@@ -64,6 +66,13 @@ export function SettingsView() {
     });
     return () => { current = false; };
   }, [active, serverRevision]);
+
+  // The computer can wake up, or the server restart, while Settings is open.
+  useEffect(() => {
+    if (active !== 'claude' || checking || status?.claude && !pairing) return;
+    const timer = setInterval(() => void getProviderStatus('claude').then((result) => { if (result) setStatus(result); }), 5000);
+    return () => clearInterval(timer);
+  }, [active, checking, status?.claude, pairing]);
 
   useEffect(() => {
     if (codexLogin.status !== 'pending') return;
@@ -85,7 +94,11 @@ export function SettingsView() {
       setSyncMessage(t('Sesión cerrada en este dispositivo.'));
     } catch (error) { setSyncMessage(error instanceof Error ? error.message : t('No se ha podido cerrar la sesión.')); }
   }
-  function choose(id: ProviderId) { setActiveProvider(id); setActive(id); setChecking(true); setKeyDraft(''); setKeyMessage(''); setCodexLogin({ status: 'idle' }); }
+  function choose(id: ProviderId) { setActiveProvider(id); setActive(id); setChecking(true); setKeyDraft(''); setKeyMessage(''); setCodexLogin({ status: 'idle' }); setPairing(null); }
+  async function pairWindows() {
+    try { setPairing(await getClaudePairingCode()); }
+    catch (error) { setPairing({ error: error instanceof Error ? error.message : t('No se ha podido crear el código. Vuelve a intentarlo.') }); }
+  }
   async function saveKey(event: React.FormEvent) {
     event.preventDefault(); setKeyMessage('');
     try {
@@ -138,14 +151,17 @@ export function SettingsView() {
     {narrow && <button type="button" className="settings-link" onClick={() => navigate('profile')}><Brain size={20} /><span><strong>{t('Memoria')}</strong><small>{t('Lo que la IA sabe de ti')}</small></span><ChevronRight size={19} /></button>}
     <section className="settings-section"><div className="settings-copy"><div><h2>{t('Apariencia')}</h2></div></div><SlidingSet className="theme-setting"><button className={followsSystem ? 'active' : ''} onClick={useSystemTheme}><Laptop size={15} /> {t('Sistema')}</button><button className={!followsSystem && theme === 'light' ? 'active' : ''} onClick={() => chooseTheme('light')}><Sun size={15} /> {t('Claro')}</button><button className={!followsSystem && theme === 'dark' ? 'active' : ''} onClick={() => chooseTheme('dark')}><Moon size={15} /> {t('Oscuro')}</button></SlidingSet></section>
     <section className="settings-section"><div className="settings-copy"><div><h2>{t('Idioma')}</h2></div></div><SlidingSet className="theme-setting" role="group" aria-label={t('Idioma')}>{([['es', 'Español'], ['en', 'English']] as const).map(([id, name]) => <button type="button" key={id} lang={id} className={language === id ? 'active' : ''} aria-pressed={language === id} onClick={() => { if (id !== language) keepPlace({ view: 'settings', tab: tabBehind(), scroll: page.current?.scrollTop ?? 0 }); void chooseLanguage(id, () => saveWorkspace(workspaceDataFrom(useWorkspace.getState()))); }}>{name}</button>)}</SlidingSet></section>
-    <section className="settings-section column"><div className="settings-copy"><div><h2>{t('Proveedor de IA')}</h2><p>{t('Usa tu suscripción de ChatGPT o Claude, u otro proveedor con una clave.')}</p></div></div><div className="provider-list">{providers.map((provider) => <button className={active === provider.id ? 'active' : ''} onClick={() => choose(provider.id)} key={provider.id}><span className="provider-logo">{provider.name[0]}</span><span><strong>{provider.name}</strong><small>{isSubscriptionProvider(provider.id) ? active !== provider.id ? provider.id === 'claude' ? t('Suscripción de Claude') : t('Cuenta de ChatGPT') : checking ? t('Comprobando servidor…') : status?.[provider.id] ? t`${product.account} conectado` : remoteAI ? provider.id === 'claude' ? t('Tu Mac no está disponible') : t('Configura tu servidor') : product.installed ? t`Conecta tu cuenta de ${product.account}` : t`Instala antes ${product.cli}` : localKeys[provider.id] ? t('Guardado en este dispositivo') : status?.[provider.id] ? t('Configurado en el servidor') : t('Sin configurar')}</small></span><i className={localKeys[provider.id] || (!isSubscriptionProvider(provider.id) || active === provider.id) && status?.[provider.id] ? 'connected' : ''}>{active === provider.id ? <Check size={14} /> : checking ? <RefreshCw size={13} /> : null}</i></button>)}</div>
+    <section className="settings-section column"><div className="settings-copy"><div><h2>{t('Proveedor de IA')}</h2><p>{t('Usa tu suscripción de ChatGPT o Claude, u otro proveedor con una clave.')}</p></div></div><div className="provider-list">{providers.map((provider) => <button className={active === provider.id ? 'active' : ''} onClick={() => choose(provider.id)} key={provider.id}><span className="provider-logo">{provider.name[0]}</span><span><strong>{provider.name}</strong><small>{isSubscriptionProvider(provider.id) ? active !== provider.id ? provider.id === 'claude' ? t('Suscripción de Claude') : t('Cuenta de ChatGPT') : checking ? t('Comprobando servidor…') : status?.[provider.id] ? t`${product.account} conectado` : remoteAI ? provider.id === 'claude' ? !status ? t('Sin conexión con el servidor') : status.claudeProblem ? t('Tu ordenador no está disponible') : t('Inicia sesión en NoteHub') : t('Configura tu servidor') : product.installed ? t`Conecta tu cuenta de ${product.account}` : t`Instala antes ${product.cli}` : localKeys[provider.id] ? t('Guardado en este dispositivo') : status?.[provider.id] ? t('Configurado en el servidor') : t('Sin configurar')}</small></span><i className={localKeys[provider.id] || (!isSubscriptionProvider(provider.id) || active === provider.id) && status?.[provider.id] ? 'connected' : ''}>{active === provider.id ? <Check size={14} /> : checking ? <RefreshCw size={13} /> : null}</i></button>)}</div>
       {subscription && <div className="codex-sign-in">
-        <p>{active === 'claude' ? checking ? t('Comprobando Claude…') : status?.claude ? t('Claude Code responde desde tu Mac con tu suscripción. Solo funciona mientras el Mac esté encendido y con conexión.') : t(status?.claudeProblem ?? 'Inicia sesión en NoteHub con la cuenta autorizada para usar Claude a través de tu Mac.') : remoteAI ? checking ? t`Comprobando ${product.cli} en tu servidor…` : status?.[subscription] ? t`${product.account} está conectado en tu servidor de IA.` : t`Inicia sesión en NoteHub con la cuenta autorizada y conecta ${product.account} en el servidor.` : checking ? t`Comprobando ${product.cli}…` : status?.[subscription] ? t`Tu cuenta de ${product.account} está conectada a ${product.cli} en este ordenador.` : product.installed ? t`Conecta tu cuenta de ${product.account} para usar ${product.cli} sin clave API.` : <>{t('Instala')} <a href={product.docs} target="_blank" rel="noopener noreferrer">{product.cli}</a> {t('en este ordenador y vuelve a abrir Ajustes.')}</>}</p>
+        <p>{active === 'claude' ? checking ? t('Comprobando Claude…') : status?.claude ? t('Claude Code responde desde tu ordenador con tu suscripción. Funciona siempre que el ordenador esté encendido y con conexión.') : !status ? t('No se ha podido conectar con el servidor de IA. Se vuelve a intentar solo.') : t(status.claudeProblem ?? 'Inicia sesión en NoteHub con la cuenta autorizada para usar Claude a través de tu ordenador.') : remoteAI ? checking ? t`Comprobando ${product.cli} en tu servidor…` : status?.[subscription] ? t`${product.account} está conectado en tu servidor de IA.` : t`Inicia sesión en NoteHub con la cuenta autorizada y conecta ${product.account} en el servidor.` : checking ? t`Comprobando ${product.cli}…` : status?.[subscription] ? t`Tu cuenta de ${product.account} está conectada a ${product.cli} en este ordenador.` : product.installed ? t`Conecta tu cuenta de ${product.account} para usar ${product.cli} sin clave API.` : <>{t('Instala')} <a href={product.docs} target="_blank" rel="noopener noreferrer">{product.cli}</a> {t('en este ordenador y vuelve a abrir Ajustes.')}</>}</p>
+        {active === 'claude' && status?.claudeCanPair && (pairing?.code ? <p>{t('En el ordenador con Windows, descarga y abre')} <a href={windowsInstaller} target="_blank" rel="noopener noreferrer">{t('el instalador')}</a> {t('y escribe este código:')} <strong>{pairing.code}</strong>. {t`Caduca en ${pairing.minutes ?? 10} minutos.`} {t('Si Windows avisa de que no lo conoce, pulsa «Más información» y «Ejecutar de todas formas».')}</p>
+          : <button className="secondary-button" type="button" onClick={() => void pairWindows()}>{t('Conectar un ordenador con Windows')}</button>)}
+        {active === 'claude' && pairing?.error && <p>{pairing.error}</p>}
         {active === 'codex' && !remoteAI && !checking && product.installed && codexLogin.status !== 'pending' && <button className="secondary-button" type="button" onClick={() => void connectCodex()}>{status?.[subscription] ? t('Cambiar cuenta') : t`Conectar ${product.account}`}</button>}
         {codexLogin.status === 'pending' && (codexLogin.userCode && codexLogin.verificationUrl ? <p>{t('Abre')} <a href={codexLogin.verificationUrl} target="_blank" rel="noopener noreferrer">{product.account}</a> {t('e introduce este código:')} <strong>{codexLogin.userCode}</strong></p> : <p>{t('Termina el inicio de sesión en el navegador')}{codexLogin.verificationUrl && <> (<a href={codexLogin.verificationUrl} target="_blank" rel="noopener noreferrer">{t('abrir enlace')}</a>)</>}.</p>)}
         {codexLogin.status === 'complete' && <p>{t('Cuenta conectada.')}</p>}
         {codexLogin.status === 'failed' && <p>{codexLogin.message}</p>}
-        <small>{active === 'claude' ? t('NoteHub no ve ni guarda tu cuenta de Claude: la sesión se inicia en Claude Code, en el Mac.') : t('La conexión pertenece a este ordenador. Cada persona conecta su propia cuenta en su instalación de NoteHub.')}</small>
+        <small>{active === 'claude' ? t('NoteHub no ve ni guarda tu cuenta de Claude: la sesión se inicia en Claude Code, en el ordenador.') : t('La conexión pertenece a este ordenador. Cada persona conecta su propia cuenta en su instalación de NoteHub.')}</small>
       </div>}
       {!subscription && <form className="provider-key-form" onSubmit={saveKey}><label htmlFor="provider-api-key">{t('Clave de')} {providers.find((provider) => provider.id === active)?.name}</label><div><input id="provider-api-key" aria-label={t`Clave de ${providers.find((provider) => provider.id === active)?.name}`} type="password" autoComplete="off" value={keyDraft} onChange={(event) => setKeyDraft(event.target.value)} placeholder={localKeys[active] ? t('Clave guardada. Escribe otra para cambiarla') : t('Pega tu clave')} /><button className="primary-button" type="submit" disabled={!keyDraft.trim()}><Save size={13} /> {t('Guardar clave')}</button>{localKeys[active] && <button className="secondary-button danger" type="button" onClick={() => void removeKey()}><Trash2 size={13} /> {t('Quitar')}</button>}</div><small>{t('Se guarda cifrada solo en este dispositivo. Se envía a tu servidor por HTTPS al usar la IA y nunca se sincroniza.')}</small>{keyMessage && <p>{keyMessage}</p>}</form>}
     </section>

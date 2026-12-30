@@ -23,7 +23,7 @@ export interface ProviderProposal {
 export interface AIResponse { text: string; progress?: string; proposals?: ProviderProposal[]; profileUpdates?: ProfileUpdate[]; readFiles?: string[]; readBlocks?: string[]; readInk?: string[]; readWorkspace?: Array<'calendar' | 'calendar-past' | 'tasks' | 'tasks-past' | 'gym' | 'context' | 'profile'>; readAttachments?: string[]; searchNotes?: string[]; gymQueries?: Array<Record<string, unknown>>; searchWeb?: boolean; reviewMemory?: boolean; memoryChanges?: MemoryChange[]; settings?: Pick<AssistantState, 'weeksAhead' | 'cleanupEveryDays'>; suggested?: string; model?: string; sources?: Array<{ title: string; url: string }> }
 export interface GeminiModelOption { id: string; label: string; profile: 'fast' | 'reasoning' }
 export interface CodexModelOption { id: string; label: string; default: boolean; defaultReasoningEffort: string; supportedReasoningEfforts: Array<{ reasoningEffort: string; description: string }> }
-export interface ProviderStatus { openai: boolean; anthropic: boolean; gemini: boolean; codex: boolean; claude: boolean; codexInstalled?: boolean; claudeInstalled?: boolean; claudeProblem?: string | null; models?: Record<ProviderId, string> }
+export interface ProviderStatus { openai: boolean; anthropic: boolean; gemini: boolean; codex: boolean; claude: boolean; codexInstalled?: boolean; claudeInstalled?: boolean; claudeProblem?: string | null; claudeCanPair?: boolean; models?: Record<ProviderId, string> }
 export interface CodexLoginState { status: 'idle' | 'pending' | 'complete' | 'failed'; verificationUrl?: string; userCode?: string; message?: string }
 
 export interface AIProvider {
@@ -92,8 +92,17 @@ export async function getProviderStatus(check?: ProviderId): Promise<ProviderSta
     const response = await fetch(apiUrl(subscription ? `/api/ai/status?${subscription}=1` : '/api/ai/status'), { headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {} });
     if (!response.ok) return null;
     const result = await response.json();
-    return { ...result.providers, codexInstalled: result.codexInstalled, claudeInstalled: result.claudeInstalled, claudeProblem: result.claudeProblem, models: result.models } as ProviderStatus;
+    return { ...result.providers, codexInstalled: result.codexInstalled, claudeInstalled: result.claudeInstalled, claudeProblem: result.claudeProblem, claudeCanPair: result.claudeCanPair, models: result.models } as ProviderStatus;
   } catch { return null; }
+}
+
+/** A one-time code that connects another of the owner's computers. */
+export async function getClaudePairingCode(): Promise<{ code: string; minutes: number }> {
+  const accessToken = await cloudSync.accessToken();
+  const response = await fetch(apiUrl('/api/ai/claude/pair'), { method: 'POST', headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {} });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || typeof result.code !== 'string') throw new Error(t('No se ha podido crear el código. Vuelve a intentarlo.'));
+  return result;
 }
 
 export async function beginCodexLogin(): Promise<CodexLoginState> {

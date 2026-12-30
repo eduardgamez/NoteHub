@@ -62,7 +62,7 @@ Choose a provider in **Settings → AI provider**.
 - **Codex (ChatGPT):** install [Codex](https://learn.chatgpt.com/docs/codex/cli) and select **Connect ChatGPT**.
 - **Claude:** install [Claude Code](https://code.claude.com/docs) and sign in with `claude auth login`.
 
-This works directly when NoteHub runs on your computer. To use a subscription from the published web app or the iPhone, see [Claude through your Mac](docs/CLAUDE_CODE.md) and [ChatGPT on a server](docs/CHATGPT_CLOUD.md).
+This works directly when NoteHub runs on your computer. To use a subscription from the published web app or the iPhone, see [Claude through your computer](docs/CLAUDE_CODE.md) and [ChatGPT on a server](docs/CHATGPT_CLOUD.md).
 
 **With an API key.** Choose OpenAI, Anthropic or Google Gemini, paste the key and select **Save key**. The key is encrypted on that device and is never synced. It passes through the AI server on each request, and the server does not store it. You can also set the keys on the server, in `.env`.
 

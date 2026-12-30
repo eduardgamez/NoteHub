@@ -91,6 +91,7 @@ export function AIChat({ global = false, compact = false }: AIChatProps) {
   const [selectedCodexEffort, setSelectedCodexEffort] = useState('');
   const [extendedReasoning, setExtendedReasoning] = useState(() => localStorage.getItem('notehub-gemini-extended-reasoning') === 'true');
   const [providerConnected, setProviderConnected] = useState<boolean | null>(null);
+  const [computerOffline, setComputerOffline] = useState(false);
   const [modelName, setModelName] = useState('');
   const state = useWorkspace();
   const note = state.notes[state.activeNoteId] ?? Object.values(state.notes)[0];
@@ -155,8 +156,18 @@ export function AIChat({ global = false, compact = false }: AIChatProps) {
 
   useEffect(() => {
     let current = true;
-    void Promise.all([subscription ? Promise.resolve(false) : hasProviderKey(providerId), getProviderStatus(providerId)]).then(([local, server]) => { if (current) { setProviderConnected(local || Boolean(server?.[providerId])); setModelName(server?.models?.[providerId] ?? { openai: 'gpt-5-mini', anthropic: 'Claude Sonnet', gemini: 'Gemini Flash', codex: 'Codex', claude: 'Claude' }[providerId]); } });
-    return () => { current = false; };
+    const check = () => void Promise.all([subscription ? Promise.resolve(false) : hasProviderKey(providerId), getProviderStatus(providerId)]).then(([local, server]) => {
+      if (!current) return;
+      const connected = local || Boolean(server?.[providerId]);
+      setProviderConnected(connected);
+      setComputerOffline(Boolean(server?.claudeProblem));
+      setModelName(server?.models?.[providerId] ?? { openai: 'gpt-5-mini', anthropic: 'Claude Sonnet', gemini: 'Gemini Flash', codex: 'Codex', claude: 'Claude' }[providerId]);
+      // The computer can wake up, or the server restart, while the chat is open.
+      if (!connected && providerId === 'claude') timer = setTimeout(check, 5000);
+    });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    check();
+    return () => { current = false; clearTimeout(timer); };
   }, [providerId, subscription]);
 
   useEffect(() => {
@@ -568,7 +579,7 @@ export function AIChat({ global = false, compact = false }: AIChatProps) {
       </div>}
     </div>}
     <div className="ai-thread" ref={threadRef}><div className="ai-thread-content">
-      {compact && messages.length === 0 && providerConnected !== null && <div className="provider-empty">{providerConnected ? <><strong>{global ? t('¿En qué te ayudo?') : state.activeView === 'note' ? t('Pregunta sobre esta nota') : t('Pregunta sobre el proyecto')}</strong>{(global ? [t('¿Qué me queda hoy?'), ...(gymOn ? [t('¿Qué entrené la última vez?')] : [])] : state.activeView === 'note' ? [t('Resume esta nota'), t('Hazme tres preguntas')] : [t('Resume el proyecto')]).map((prompt) => <button type="button" key={prompt} onClick={() => void send(prompt)}>{prompt}</button>)}</> : <strong>{providerId === 'claude' ? t('Tu Mac no está disponible') : t('La IA no está conectada')}</strong>}</div>}
+      {compact && messages.length === 0 && providerConnected !== null && <div className="provider-empty">{providerConnected ? <><strong>{global ? t('¿En qué te ayudo?') : state.activeView === 'note' ? t('Pregunta sobre esta nota') : t('Pregunta sobre el proyecto')}</strong>{(global ? [t('¿Qué me queda hoy?'), ...(gymOn ? [t('¿Qué entrené la última vez?')] : [])] : state.activeView === 'note' ? [t('Resume esta nota'), t('Hazme tres preguntas')] : [t('Resume el proyecto')]).map((prompt) => <button type="button" key={prompt} onClick={() => void send(prompt)}>{prompt}</button>)}</> : <strong>{providerId === 'claude' && computerOffline ? t('Tu ordenador no está disponible') : t('La IA no está conectada')}</strong>}</div>}
       {messages.map((message, index) => <div key={message.id} className={`message ${message.role}${message.role === 'user' && index > lastAnswerIndex ? ' unanswered' : ''}`}>{message.role === 'user' && index > lastAnswerIndex && <div className="chat-message-actions">{unansweredCount > 1 && <button type="button" disabled={thinking} aria-label={t('Eliminar mensaje')} title={t('Eliminar este mensaje')} onClick={() => removeUnanswered(message.id)}><Trash2 size={14} /></button>}<button type="button" disabled={thinking} aria-label={t('Reintentar desde este mensaje')} title={t('Reenviar hasta este mensaje y eliminar los posteriores')} onClick={() => retryMessage(message.id)}><RotateCcw size={14} /></button></div>}{message.role === 'assistant' && !compact && <div className="ai-avatar"><AIMark size={12} /></div>}<div className="message-body">{message.role === 'assistant' ? <Suspense fallback={null}><AIMessageContent content={message.content} /></Suspense> : <>{message.content}{message.attachments?.length ? <div className="chat-message-attachments">{message.attachments.map((attachment) => <div key={attachment.id}><Paperclip size={13} /><span>{attachment.name}</span>{attachment.images[0] && <img src={attachment.images[0]} alt={attachment.name} />}</div>)}</div> : null}</>}{message.sources && message.sources.length > 0 && <div className="message-sources">{t('Fuentes:')} {message.sources.map((source, index) => <a key={`${source.url}:${index}`} href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a>)}</div>}</div></div>)}
       {thinking && <div className="message assistant">{!compact && <div className="ai-avatar"><AIMark size={12} /></div>}<div className="chat-progress" role="status" aria-live="polite"><p>{run?.progress.at(-1) && `${t(run.progress.at(-1)!).replace(/[\s.…]+$/, '')}\u00a0`}<span className="typing"><i /><i /><i /></span></p></div></div>}
       {error?.threadId === threadId && <div className="ai-error"><Settings size={16} /><span>{error.message}</span>{CALENDAR_TARGET_KINDS.includes(state.pendingProposals.find((item) => item.id === error.proposalId)?.kind ?? '') && <button onClick={() => reviewChangedDeletion(error.proposalId!)}>{t('Revisar datos actuales')}</button>}{error.retryContent && !error.settings && <button onClick={() => void send(error.retryContent, true)}>{t('Reintentar')}</button>}{error.settings && <button onClick={() => state.setActiveView('settings')}>{t('Abrir Ajustes')}</button>}{error.quota && <>{compact && <button onClick={() => setModelMenuOpen(true)}>{t('Cambiar modelo')}</button>}<a href="https://ai.dev/rate-limit" target="_blank" rel="noopener noreferrer">{t('Ver cuota')}</a></>}</div>}
