@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { seedWorkspace } from '../data/seed';
 import { useWorkspace } from '../store/useWorkspace';
 import { askPending } from './askPending';
-import { cleanupDue, validSettings, withSuggestion } from './assistantSettings';
+import { assistantContext, cleanupDue, validSettings, withSuggestion } from './assistantSettings';
 
 vi.mock('../lib/storage', () => ({ loadWorkspace: vi.fn(), preserveWorkspace: vi.fn(), scheduleSave: vi.fn() }));
 vi.mock('../sync/syncEngine', () => ({ syncEngine: { publish: vi.fn(), subscribe: vi.fn() } }));
@@ -56,6 +56,10 @@ describe('questions the AI asks on its own', () => {
     askPending('chat', later(1));
     expect(texts()).toHaveLength(2);
     expect(texts()[1]).toContain('¿Los borro?');
+  });
+
+  it('gives the model the dates of each weekday instead of letting it count them', () => {
+    expect(assistantContext(undefined, new Date(2027, 1, 20, 23)).content).toContain('Monday: 2027-02-22, 2027-03-01, 2027-03-08, 2027-03-15\n');
   });
 
   it('accepts only sensible settings and remembers what was offered', () => {
