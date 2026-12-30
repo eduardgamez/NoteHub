@@ -113,7 +113,8 @@ try {
   ];
   // The server takes four requests at a time.
   const only = process.argv[4] ? new RegExp(process.argv[4]) : null;
-  const chosen = checks.filter((check) => !only || only.test(check.toString()));
+  const chosen = checks.filter((check) => !only || only.test(check.toString().replace(/\\x(..)/g, (_, code) => String.fromCharCode(parseInt(code, 16)))));
+  assert.ok(chosen.length, 'No check matches that name.');
   const settled: Array<PromiseSettledResult<void>> = [];
   for (let next = 0; next < chosen.length; next += 4) settled.push(...await Promise.allSettled(chosen.slice(next, next + 4).map((check) => check())));
   const failures = settled.flatMap((item) => item.status === 'rejected' ? [item.reason instanceof Error ? item.reason.message : String(item.reason)] : []);
