@@ -13,7 +13,7 @@ import { WorkoutCalendar } from './WorkoutCalendar';
 import { bodyShare } from '../../gym/bodyweight';
 import { allExercises, exerciseCatalog, gymLabel, matchesExercise } from '../../gym/catalog';
 import {
-  DEFAULT_REST, bestWeights, completedSets, exerciseHistory, exerciseLog, finishedWorkout, lastSetAt, newWorkout, previousSets,
+  DEFAULT_REST, bestWeights, canTick, completedSets, exerciseHistory, exerciseLog, finishedWorkout, lastSetAt, newWorkout, previousSets,
   recordCounts, recordList, restsBefore, routineFromWorkout, savedSet, tickSet, weeklyTotals, workoutMinutes, workoutVolume,
 } from '../../gym/workout';
 import { WorkoutTransfer } from './WorkoutTransfer';
@@ -214,9 +214,10 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
   const removeSet = (exerciseIndex: number, index: number) => changeLog(exerciseIndex, (entry) => ({ ...entry, sets: entry.sets.filter((_, i) => i !== index) }));
   function toggle(exerciseIndex: number, setIndex: number) {
     const log = active.exercises[exerciseIndex], set = log.sets[setIndex];
+    if (!finished && !set.completed && !canTick(log.sets, setIndex)) return;
     if (!set.completed && !set.reps && !set.metrics) { document.getElementById(`reps-${set.id}`)?.focus(); return; }
-    // Filling in a finished workout says nothing about when the set was done.
-    const next = finished ? { ...set, completed: !set.completed } : tickSet(set, !set.completed);
+    // Neither filling in a finished workout nor ticking again a set with later ones done says when it was done.
+    const next = finished || log.sets.slice(setIndex + 1).some((item) => item.completed) ? { ...set, completed: !set.completed } : tickSet(set, !set.completed);
     changeLog(exerciseIndex, (entry) => ({ ...entry, sets: entry.sets.map((item, index) => index === setIndex ? next : item) }));
     if (!set.completed) onDone?.(log);
   }
@@ -261,7 +262,7 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
               onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { rir: event.target.value === '' ? undefined : Math.min(10, Math.round(value * 2) / 2), edited: true }); }} />{before?.rir != null && before.rir !== set.rir && <small title={t('La vez anterior')}>{before.rir}</small>}</span>
             {finished && set.completed
               ? <button className="gym-icon gym-set-remove" aria-label={t`Eliminar serie ${index + 1}`} onClick={() => removeSet(exerciseIndex, index)}><X size={17} /></button>
-              : <button className="gym-check" role="checkbox" aria-checked={set.completed} aria-label={t`Completar serie ${index + 1}`} onClick={() => toggle(exerciseIndex, index)}>{isRecord ? <Trophy size={17} /> : <Check size={18} />}</button>}
+              : <button className="gym-check" role="checkbox" aria-checked={set.completed} aria-disabled={!finished && !set.completed && !canTick(log.sets, index) || undefined} aria-label={t`Completar serie ${index + 1}`} onClick={() => toggle(exerciseIndex, index)}>{isRecord ? <Trophy size={17} /> : <Check size={18} />}</button>}
             {isRecord && <p className="gym-record-note">{t('Récord:')} {num(set.weight - record!)} {t('kg más que tu mejor marca')}</p>}
             <button type="button" className="swipe-action" aria-label={t`Borrar serie ${index + 1}`} onClick={() => removeSet(exerciseIndex, index)}>{t('Borrar')}</button>
             {setMenu === set.id && <>

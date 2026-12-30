@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bestWeights, completedSets, exerciseHistory, exerciseLog, finishedWorkout, lastSetAt, newWorkout, personalRecords, recordCounts, restsBefore, routineFromWorkout, tickSet, weeklyTotals, workoutVolume } from './workout';
+import { bestWeights, canTick, completedSets, exerciseHistory, exerciseLog, finishedWorkout, lastSetAt, newWorkout, personalRecords, recordCounts, restsBefore, routineFromWorkout, tickSet, weeklyTotals, workoutVolume } from './workout';
 import { lastBodyweight } from './bodyweight';
 import type { Workout } from '../types';
 const past: Workout = { id: 'past', title: 'Sesión', startedAt: '2026-09-01T10:00:00Z', exercises: [{ exerciseId: 'press', sets: [{ id: 'valid', reps: 8, weight: 20, rir: 2, completed: true }, { id: 'draft', reps: 10, weight: 100, completed: false }] }] };
@@ -39,7 +39,11 @@ describe('workout summaries and session creation', () => {
     expect([...restsBefore(workout)]).toEqual([['c', 120], ['b', 150]]);
     expect(lastSetAt(workout)).toBe(at('05:30'));
     expect([...restsBefore(finishedWorkout(workout))]).toEqual([['c', 120], ['b', 150]]);
-    expect(tickSet(workout.exercises[0].sets[0], false)).toEqual(set('a'));
+    const press = workout.exercises[0], unticked = { ...workout, exercises: [{ ...press, sets: press.sets.map((item) => item.id === 'b' ? tickSet(item, false) : item) }, workout.exercises[1]] };
+    expect([...restsBefore(unticked)]).toEqual([['c', 120]]);
+    expect(lastSetAt(unticked)).toBe(at('03:00'));
+    expect([true, true, true]).toEqual([0, 1, 2].map((index) => canTick(press.sets, index)));
+    expect(canTick(unticked.exercises[0].sets, 2)).toBe(false);
     expect(newWorkout(routineFromWorkout(workout), [workout]).exercises.flatMap((log) => log.sets).some((item) => 'completedAt' in item)).toBe(false);
     expect(lastSetAt(past)).toBeUndefined();
   });
