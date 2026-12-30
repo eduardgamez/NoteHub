@@ -27,3 +27,9 @@ it('opens password sign-in first, prevents duplicate requests, and lets the user
   await screen.findByLabelText('Enlace o código');
   expect(cloudSync.sendEmailCode).toHaveBeenCalledWith('person@example.com');
 });
+it('ends with the creator’s address, readable and ready to email', () => {
+  render(<SettingsView />);
+  const link = screen.getByRole('link', { name: 'eduardgamez60@gmail.com' });
+  expect(link).toHaveAttribute('href', 'mailto:eduardgamez60@gmail.com?subject=NoteHub');
+  expect(link.closest('section')).toBe(document.querySelector('.settings-view section:last-of-type'));
+});

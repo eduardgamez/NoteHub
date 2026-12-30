@@ -24,6 +24,8 @@ const providers: Array<{ id: ProviderId; name: string }> = [
   { id: 'codex', name: 'Codex (ChatGPT)' }, { id: 'claude', name: t('Claude (con tu ordenador)') }, { id: 'openai', name: 'OpenAI' }, { id: 'anthropic', name: 'Anthropic' }, { id: 'gemini', name: 'Google Gemini' },
 ];
 
+const creatorEmail = 'eduardgamez60@gmail.com';
+
 export function SettingsView() {
   const { theme, followsSystem, chooseTheme, useSystemTheme } = useTheme();
   const [active, setActive] = useState<ProviderId>(getActiveProvider());
@@ -185,5 +187,6 @@ export function SettingsView() {
         {syncMessage && <small>{syncMessage}</small>}
       </form> : <div className="status-chip"><Server size={14} /> {t('Solo en este dispositivo')}</div>}
     </section>
+    <section className="settings-section"><div className="settings-copy"><div><h2>{t('Contactar con el creador')}</h2><p>{t('¿Dudas, fallos o ideas? Escríbeme a')} <a href={`mailto:${creatorEmail}?subject=NoteHub`}>{creatorEmail}</a></p></div></div></section>
   </div></main>;
 }
