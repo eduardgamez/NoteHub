@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Braces, CheckSquare, Eraser, Image, MousePointer2, Pencil, Redo2, SquareDashed, Table2, Trash2, Type, Undo2 } from 'lucide-react';
 import { useWorkspace } from '../store/useWorkspace';
+import { useTouch } from '../lib/responsive';
 import type { BlockType } from '../types';
 
 interface CanvasToolbarProps {
@@ -18,6 +19,7 @@ const strokeColors = [
 ];
 
 export function CanvasToolbar({ addBlock, onImage }: CanvasToolbarProps) {
+  const touch = useTouch();
   const pencilRef = useRef<HTMLButtonElement>(null);
   const eraserRef = useRef<HTMLButtonElement>(null);
   const optionsRef = useRef<HTMLDivElement>(null);
@@ -75,11 +77,11 @@ export function CanvasToolbar({ addBlock, onImage }: CanvasToolbarProps) {
 
   return <><div className="canvas-toolbar" role="toolbar" aria-label={t('Herramientas')}>
     <div className="tool-group">
-      <button className={tool === 'select' ? 'active' : ''} onClick={() => setTool('select')} title={t('Seleccionar (V)')}><MousePointer2 size={17} /></button>
-      <button ref={pencilRef} className={tool === 'ink' ? 'active' : ''} onClick={() => chooseDrawingTool('ink')} title={t('Dibujar (D)')} aria-expanded={optionsOpen === 'ink'}><Pencil size={17} /></button>
-      <button ref={eraserRef} className={tool === 'eraser' ? 'active' : ''} onClick={() => chooseDrawingTool('eraser')} title={t('Borrar trazos (E)')} aria-expanded={optionsOpen === 'eraser'}><Eraser size={17} /></button>
-      <button disabled={!canUndo} onClick={() => undo(activeNoteId)} title={t('Deshacer (⌘Z)')}><Undo2 size={16} /></button>
-      <button disabled={!canRedo} onClick={() => redo(activeNoteId)} title={t('Rehacer (⇧⌘Z)')}><Redo2 size={16} /></button>
+      <button className={tool === 'select' ? 'active' : ''} onClick={() => setTool('select')} title={touch ? t('Seleccionar') : t('Seleccionar (V)')}><MousePointer2 size={17} /></button>
+      <button ref={pencilRef} className={tool === 'ink' ? 'active' : ''} onClick={() => chooseDrawingTool('ink')} title={touch ? t('Dibujar') : t('Dibujar (D)')} aria-expanded={optionsOpen === 'ink'}><Pencil size={17} /></button>
+      <button ref={eraserRef} className={tool === 'eraser' ? 'active' : ''} onClick={() => chooseDrawingTool('eraser')} title={touch ? t('Borrar trazos') : t('Borrar trazos (E)')} aria-expanded={optionsOpen === 'eraser'}><Eraser size={17} /></button>
+      <button disabled={!canUndo} onClick={() => undo(activeNoteId)} title={touch ? t('Deshacer') : t('Deshacer (⌘Z)')}><Undo2 size={16} /></button>
+      <button disabled={!canRedo} onClick={() => redo(activeNoteId)} title={touch ? t('Rehacer') : t('Rehacer (⇧⌘Z)')}><Redo2 size={16} /></button>
     </div>
     <span className="tool-divider" />
     <div className="tool-group add-tools">
