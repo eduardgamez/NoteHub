@@ -27,7 +27,13 @@ try {
   const store = () => page.evaluate(async () => { const { workouts, exercises } = (await import('/src/store/useWorkspace.ts')).useWorkspace.getState(); return { workouts, exercises }; });
   // Loading the saved workspace would undo what is set before it ends.
   await page.evaluate(async () => { const { useWorkspace } = await import('/src/store/useWorkspace.ts'); while (!useWorkspace.getState().hydrated) await new Promise((resolve) => setTimeout(resolve, 50)); useWorkspace.setState({ activeView: 'gym', workouts: [] }); });
-  await page.getByRole('button', { name: 'Historial' }).click();
+  // Import and export live in Settings; the workouts they add, in the gym history.
+  const show = async (view) => {
+    await page.evaluate(async (activeView) => (await import('/src/store/useWorkspace.ts')).useWorkspace.setState({ activeView }), view);
+    if (view === 'gym') await page.getByRole('button', { name: 'Historial' }).click();
+  };
+  await show('settings');
+  await page.getByRole('button', { name: 'Importar entrenos' }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: join(shots, 'import-empty.png') });
   const input = page.getByLabel('Archivo de entrenos'), sheet = page.getByRole('dialog', { name: 'Importar entrenos' });
   await input.setInputFiles({ name: 'x.csv', mimeType: 'text/csv', buffer: Buffer.from('a,b\n1,2') });
@@ -52,15 +58,15 @@ try {
   await sheet.getByRole('button', { name: /^Importar/ }).click();
   await sheet.waitFor({ state: 'detached' });
   const first = await store();
+  await page.getByRole('button', { name: 'Exportar entrenos' }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: join(shots, 'import-buttons.png') });
+  await show('gym');
   if (!process.env.HEVY_CSV) {
     assert.deepEqual(first.workouts.map((workout) => workout.exercises.map((log) => log.exerciseId)), [['x-press-de-banca', 'x-remo-en-maquina', 'x-plancha'], ['x-sentadilla', 'x-salto-lunar']]);
     assert.ok(first.exercises.some((exercise) => exercise.id === 'x-press-de-banca') && first.exercises.some((exercise) => exercise.name === 'Salto Lunar'));
     await page.getByRole('button', { name: /^torso/ }).click();
     await page.getByText('Superserie A').first().waitFor();
-    await page.getByText('1:00', { exact: true }).waitFor();
-    await page.locator('.gym-entry').first().scrollIntoViewIfNeeded();
     await page.waitForTimeout(300); await page.screenshot({ path: join(shots, 'import-open.png') });
-    await page.getByRole('button', { name: 'Editar', exact: true }).click(); await page.waitForTimeout(300); await page.screenshot({ path: join(shots, 'import-edit.png') });
     await page.getByLabel('Nombre del entrenamiento').fill('torso B'); await page.getByRole('button', { name: 'Guardar', exact: true }).click();
     assert.equal((await store()).workouts.find((workout) => workout.title === 'torso B').exercises[0].superset, 0);
   }
@@ -68,13 +74,14 @@ try {
   await page.screenshot({ path: join(shots, 'import-history.png') });
 
   // The same file again adds nothing.
+  await show('settings');
   await input.setInputFiles(file);
   await sheet.getByText('No hay entrenos nuevos').waitFor();
   assert.ok(await sheet.getByRole('button', { name: 'Importar', exact: true }).isDisabled());
   await sheet.getByRole('button', { name: 'Cancelar' }).click();
 
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Exportar' }).click();
+  await page.getByRole('button', { name: 'Exportar entrenos' }).click();
   const saved = await download;
   assert.match(saved.suggestedFilename(), /^NoteHub-\d{4}-\d\d-\d\d\.csv$/);
   const text = await readFile(await saved.path(), 'utf8');
