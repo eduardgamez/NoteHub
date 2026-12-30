@@ -32,7 +32,7 @@ try {
     await page.getByRole('button', { name: 'Semana', exact: true }).click();
     const week = await page.locator('.week-calendar').evaluate((element) => ({ scrolls: element.scrollWidth > element.clientWidth * 2, day: element.querySelector('.day-column').offsetWidth, today: document.querySelector('.day-heading.today').getBoundingClientRect().left - element.querySelector('.time-column').getBoundingClientRect().right }));
     assert.ok(week.scrolls && Math.abs(week.day * 3 + 46 - width) < 4 && Math.abs(week.today) < 3, JSON.stringify(week));
-    for (const tab of ['Proyectos', 'Gimnasio', 'Hoy']) {
+    for (const tab of ['Proyectos', 'Gimnasio', 'Calendario']) {
       await page.locator('.app-tabs').getByRole('button', { name: tab, exact: true }).click();
       assert.equal(await page.locator('.page').evaluate((element) => element.scrollWidth > element.clientWidth + 1), false, `${tab} overflows at ${width}`);
     }

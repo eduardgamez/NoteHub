@@ -1,3 +1,4 @@
+import { keptPlace } from '../lib/keptPlace';
 import { t } from '../i18n';
 import { useGymDraft } from '../gym/draft';
 import { completedSets, finishedWorkout } from '../gym/workout';
@@ -257,7 +258,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
   notes: Object.fromEntries(Object.entries(seedWorkspace.notes).map(([id, note]) => [id, ensureTitleBlock(note)])),
   hydrated: false,
   cloudUnavailable: false,
-  activeView: 'calendar',
+  activeView: keptPlace?.view ?? 'calendar',
   activeProjectId: seedWorkspace.notes[seedWorkspace.activeNoteId].projectId,
   selectedIds: [],
   activeBlockId: null,
