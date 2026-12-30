@@ -1,8 +1,14 @@
 import { isNativeIOS, nativeBridge } from './bridge';
 
-// A sheet can open over a workout, and the page stays still until both are closed.
 let holders = 0;
 const lock = (locked: boolean) => { void nativeBridge.keyboardLock({ locked }).catch(() => {}); };
+
+/** Stops iOS moving the page. A sheet can open over a workout or a document: the page stays still until all of them let go. */
+export function holdPage(): () => void {
+  let held = true;
+  holders += 1; lock(true);
+  return () => { if (!held) return; held = false; holders -= 1; if (!holders) lock(false); };
+}
 
 /**
  * iOS moves the whole page up to show a field, header included. This keeps it still and scrolls only `page`.
@@ -28,8 +34,41 @@ export function keepAboveKeyboard(page: HTMLElement, frame = page): () => void {
     makeRoom();
     requestAnimationFrame(reveal);
   };
-  holders += 1; lock(true);
+  const release = holdPage();
   window.addEventListener('notehub-keyboard', changed);
   page.addEventListener('focusin', reveal);
-  return () => { holders -= 1; if (!holders) lock(false); window.clearTimeout(closing); window.removeEventListener('notehub-keyboard', changed); page.removeEventListener('focusin', reveal); frame.style.removeProperty('--keyboard-room'); };
+  return () => { release(); window.clearTimeout(closing); window.removeEventListener('notehub-keyboard', changed); page.removeEventListener('focusin', reveal); frame.style.removeProperty('--keyboard-room'); };
+}
+
+/** The same on the web, where the keyboard covers the page and the browser moves it up to show the field. */
+export function keepAboveWebKeyboard(frame: HTMLElement): () => void {
+  const visible = window.visualViewport;
+  if (!visible || isNativeIOS()) return () => {};
+  const update = () => {
+    const covered = frame.contains(document.activeElement) && visible.scale < 1.05 ? document.documentElement.clientHeight - visible.height - visible.offsetTop : 0;
+    // Less than this is a browser bar, not a keyboard.
+    frame.style.setProperty('--keyboard-room', `${covered > 80 ? Math.round(covered) : 0}px`);
+    if (covered > 80 && visible.offsetTop > 0) window.scrollTo(0, 0);
+  };
+  visible.addEventListener('resize', update);
+  visible.addEventListener('scroll', update);
+  return () => { visible.removeEventListener('resize', update); visible.removeEventListener('scroll', update); frame.style.removeProperty('--keyboard-room'); };
+}
+
+export function keyboardIsUp(): boolean {
+  if (isNativeIOS()) return document.documentElement.classList.contains('keyboard-open');
+  const visible = window.visualViewport;
+  return Boolean(visible && visible.scale < 1.05 && document.documentElement.clientHeight - visible.height > 80);
+}
+
+/** Brings the keyboard back to `field` after a system screen took it down. Often iOS does it alone, so it waits first. */
+export function restoreKeyboard(field: HTMLElement, attempts = 2): void {
+  window.setTimeout(() => {
+    const focused = document.activeElement;
+    // Another field, or a closed chat, means the person has moved on.
+    if (!field.isConnected || field.closest('[inert]') || keyboardIsUp() || focused !== field && focused !== document.body && !(focused instanceof HTMLButtonElement)) return;
+    // Focusing a field that already has the focus does not open the keyboard.
+    field.blur(); field.focus({ preventScroll: true });
+    if (attempts > 1) restoreKeyboard(field, attempts - 1);
+  }, 400);
 }
