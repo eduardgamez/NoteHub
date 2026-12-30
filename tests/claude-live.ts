@@ -1,0 +1,53 @@
+// Live check with the Claude Code signed in on this computer and invented data; it never touches a real workspace.
+// Run: npx tsx tests/claude-live.ts   (uses a little of the subscription's quota)
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { readWorkspaceSection, workspaceFileMap } from '../src/ai/retrieval';
+import type { AIContextItem, AIResponse } from '../src/ai/provider';
+import type { WorkspaceStateData } from '../src/types';
+
+const port = 8799;
+const server = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], { stdio: 'ignore', env: { ...process.env, PORT: '', NOTEHUB_API_PORT: String(port), NOTEHUB_API_HOST: '127.0.0.1', NOTEHUB_REQUIRE_AUTH: 'false', NOTEHUB_CLAUDE_BRIDGE_TOKEN_SHA256: '' } });
+const empty = { version: 1, projects: [], folders: [], notes: {}, calendarEvents: [], tasks: [], reminderTemplates: [], exercises: [], routines: [], workouts: [] } as unknown as WorkspaceStateData;
+const full = { ...empty,
+  calendarEvents: [{ id: 'event-a', title: 'Dentista inventado', start: '2027-01-12T10:00:00.000Z', end: '2027-01-12T11:00:00.000Z', color: 'green' }, { id: 'event-b', title: 'Cena inventada', start: '2027-01-15T20:00:00.000Z', end: '2027-01-15T22:00:00.000Z', color: 'blue' }],
+  tasks: [{ id: 'task-a', title: 'Recordatorio inventado', done: false, due: '2027-01-13T09:00:00.000Z', reminder: true, checklist: [] }],
+} as WorkspaceStateData;
+
+async function ask(question: string, data: WorkspaceStateData) {
+  const context: AIContextItem[] = [workspaceFileMap(data), { id: 'web-search-status', type: 'tool-status', content: 'Web search is off in this step. Only if the request needs current public information, return "searchWeb":true with an empty text and the next step will enable it.' }];
+  const read = new Set<string>();
+  const progress: string[] = [];
+  let web = false;
+  const started = Date.now();
+  for (let round = 1; round <= 5; round++) {
+    const response = await fetch(`http://127.0.0.1:${port}/api/ai/complete`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ provider: 'claude', stream: true, messages: [{ role: 'user', content: question }], context, permissions: { web }, model: process.argv[2] }) });
+    const events = (await response.text()).split('\n').filter((line) => line.startsWith('data:')).map((line) => JSON.parse(line.slice(5)));
+    progress.push(...events.filter((event) => event.type === 'progress').map((event) => event.text));
+    const last = events.at(-1);
+    assert.equal(last?.type, 'result', JSON.stringify(last));
+    const result = last.result as AIResponse;
+    const sections = (result.readWorkspace ?? []).filter((section) => !read.has(section));
+    if (sections.length) { sections.forEach((section) => { read.add(section); if (section !== 'profile') context.push(...readWorkspaceSection(data, section, question)); }); continue; }
+    if (result.searchWeb && !web) { web = true; context.push({ id: 'web-search-ready', type: 'tool-status', content: 'Web search is now available. Use it if current public information is needed.' }); continue; }
+    console.log(JSON.stringify({ question, rounds: round, seconds: Math.round((Date.now() - started) / 1000), read: [...read], web, progress, text: result.text, proposals: result.proposals?.map(({ kind, payload }) => ({ kind, payload })) }, null, 1));
+    return { result, progress, web };
+  }
+  throw new Error('Claude kept asking for data.');
+}
+
+try {
+  for (let attempt = 0; ; attempt++) {
+    try { await fetch(`http://127.0.0.1:${port}/api/health`); break; } catch (error) { if (attempt > 40) throw error; await new Promise((resolve) => setTimeout(resolve, 250)); }
+  }
+  const question = 'Puedes eliminar todos los recordatorios y eventos si es que los hay?';
+  const [deletion, nothing, search] = await Promise.all([ask(question, full), ask(question, empty), ask('Busca en internet qué versión de Node.js es la LTS actual', empty)]);
+  assert.deepEqual(deletion.result.proposals?.map(({ kind, payload }) => `${kind}:${payload.eventId ?? payload.taskId}`).sort(), ['calendar.delete:event-a', 'calendar.delete:event-b', 'task.delete:task-a']);
+  assert.equal(deletion.web, false);
+  assert.ok(!deletion.progress.some((text) => /web/i.test(text)));
+  assert.equal(nothing.result.proposals?.length ?? 0, 0);
+  assert.ok(nothing.result.text.trim());
+  assert.equal(search.web, true);
+  assert.ok(search.progress.some((text) => /Buscando en la web: .{5}/.test(text)));
+  console.log('Claude live check passed.');
+} finally { server.kill(); }

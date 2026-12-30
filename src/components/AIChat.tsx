@@ -263,14 +263,17 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
       let readRecoveryAttempts = 0;
       const sourceLinks = new Map<string, { title: string; url: string }>();
       const profileUpdates: ProfileUpdate[] = [];
-      let webEnabled = providerId !== 'gemini' && !greetingOnly;
+      // Claude and Gemini ask for web search when they need it; offering it from the start makes Claude search instead of reading the workspace.
+      const searchOnRequest = providerId === 'gemini' || providerId === 'claude';
+      let webEnabled = !searchOnRequest && !greetingOnly;
+      if (providerId === 'claude' && !greetingOnly) context.push({ id: 'web-search-status', type: 'tool-status', content: 'Web search is off in this step. Only if the request needs current public information, return "searchWeb":true with an empty text and the next step will enable it.' });
       let response: AIResponse | undefined;
       for (let round = 0; round < 6; round++) {
         response = await aiProvider.complete(history, context, { global, web: webEnabled, model: providerId === 'gemini' ? selectedModel || undefined : subscription ? selectedCodexModel || undefined : undefined, thinking: providerId === 'gemini' ? extendedReasoning ? 'extended' : 'standard' : undefined, effort: subscription ? codexEffort || undefined : undefined, onProgress: progress });
         if (response.progress?.trim()) progress(response.progress);
         profileUpdates.splice(0, profileUpdates.length, ...validProfileUpdates(response.profileUpdates));
         response.sources?.forEach((source) => { if (/^https?:\/\//.test(source.url)) sourceLinks.set(source.url, source); });
-        const searchRequested = providerId === 'gemini' && !greetingOnly && !webEnabled && response.searchWeb === true;
+        const searchRequested = searchOnRequest && !greetingOnly && !webEnabled && response.searchWeb === true;
         if (searchRequested) webEnabled = true;
         const noteForRegion = (id: string) => Object.values(data.notes).find((item) => id.startsWith(`${item.id}:`))?.id;
         const requiresOutline = [...(response.readBlocks ?? []), ...(response.readInk ?? [])].map(noteForRegion).filter((id): id is string => typeof id === 'string' && !readIds.has(id));
