@@ -14,8 +14,9 @@ const names: Record<string, string[]> = {
   'Cruce de poleas': ['Cable Fly Crossovers', 'Aperturas (Cable)'],
   'Fondos en paralelas': ['Fondos', 'Fondos de Pecho', 'Fondos de Tríceps', 'Chest Dip', 'Triceps Dip', 'Chest Dip (Weighted)', 'Triceps Dip (Weighted)'],
   'Flexiones': ['Push Up'],
-  'Dominadas': ['Dominada', 'Dominada (Con Peso)', 'Dominada (Lastrada)', 'Pull Up', 'Pull Up (Weighted)'],
-  'Dominadas supinas': ['Dominada Supina (Con Peso)', 'Dominada Supina (Lastrada)', 'Chin Up', 'Chin Up (Weighted)'],
+  // Hevy draws its "Dominada Supina" as the one for the back.
+  'Dominadas': ['Dominada', 'Dominada Supina', 'Dominada Supina (Con Peso)', 'Dominada Supina (Lastrada)', 'Dominada (Con Peso)', 'Dominada (Lastrada)', 'Pull Up', 'Pull Up (Weighted)'],
+  'Dominadas supinas': ['Chin Up', 'Chin Up (Weighted)'],
   'Jalón al pecho': ['Lat Pulldown (Cable)', 'Lat Pulldown (Machine)', 'Jalón al Pecho (Máquina)'],
   'Jalón con agarre cerrado': ['Lat Pulldown - Close Grip (Cable)', 'Jalón al Pecho - Agarre Cerrado (Cable)'],
   'Remo con barra': ['Remo Inclinado (Barra)', 'Bent Over Row (Barbell)'],
