@@ -273,6 +273,7 @@ h1, h2, h3 { text-wrap: balance; }
 .narrow .tab-header .primary { margin-left: 4px; }
 .narrow .tab-title h1 { font-size: 24px; }.narrow .tab-title p { margin-top: 1px; font-size: 14px; }
 .narrow .calendar-view .calendar-controls { margin-bottom: 8px; }
+.narrow .mode-month .calendar-controls { margin-bottom: 20px; }
 .narrow .mode-week { padding: 12px 0 0; overflow: hidden; }
 .narrow .mode-week > :is(.tab-header, .calendar-controls) { margin-left: 16px; margin-right: 16px; }
 .narrow .week-calendar { --time-w: 46px; --day-w: calc((100vw - 46px) / 3); --hour-h: 58px; padding-bottom: calc(104px + var(--safe-b)); scroll-padding-left: 46px; scroll-snap-type: x proximity; scrollbar-width: none; }
