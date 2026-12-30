@@ -29,7 +29,7 @@ try {
   await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
   await page.mouse.down();
   await page.mouse.move(target.x + target.width - 8, target.y + target.height / 2, { steps: 15 });
-  await page.locator('[data-block-id="drawing"].drop-right').waitFor();
+  await page.locator('.block-drop-mark').waitFor({ state: 'attached' });
   await page.mouse.up();
   await page.waitForFunction(() => document.querySelector('[data-block-id="source"]')?.closest('.document-block-row') === document.querySelector('[data-block-id="drawing"]')?.closest('.document-block-row'));
   const rowIds = await page.locator('.document-block-row').evaluateAll((rows) => rows.map((row) => [...row.querySelectorAll('[data-block-id]')].map((block) => block.dataset.blockId)));
