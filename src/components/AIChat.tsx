@@ -2,7 +2,7 @@ import { watchChatScroll } from '../lib/chatScroll';
 import { deletionPreview } from '../ai/deletionProposal';
 import { useChatRuns, startChatRun, chatProgress, setChatRunError, finishChatRun, type ChatRunError } from '../ai/chatRuns';
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, CalendarDays, Check, ChevronDown, Clock3, Dumbbell, FileText, Lightbulb, Paperclip, Pencil, Plus, RotateCcw, Settings, Sparkles, Trash2, X } from 'lucide-react';
+import { ArrowUp, CalendarDays, Check, CheckCheck, ChevronDown, Clock3, Dumbbell, FileText, Lightbulb, Paperclip, Pencil, Plus, RotateCcw, Settings, Sparkles, Trash2, X } from 'lucide-react';
 import { AIConfigurationError, AIQuotaError, AIUnavailableError, aiProvider, getActiveProvider, getCodexModels, getGeminiModels, getProviderStatus, isSubscriptionProvider } from '../ai/provider';
 import { ATTACHMENT_ACCEPT, MAX_ATTACHMENT_BYTES, attachmentContext, attachmentSize, prepareAttachment } from '../ai/attachments';
 import { hasProviderKey } from '../ai/keyVault';
@@ -46,6 +46,8 @@ function cachedTranscripts(data: WorkspaceStateData, visuals: AIContextItem[]): 
   }
   return transcripts;
 }
+
+const CHANGED_TARGET_MESSAGE = 'Este elemento cambió desde que la IA lo consultó. Revisa sus datos actuales antes de aprobar.';
 
 export function AIChat({ global = false, compact = false, home = false }: AIChatProps) {
   const attachmentInputRef = useRef<HTMLInputElement>(null);
@@ -382,6 +384,17 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
     setError(null);
   }
 
+  function resolveAll(resolution: 'approved' | 'rejected') {
+    const deletions = pending.filter((proposal) => proposal.kind.endsWith('.delete')).length;
+    if (resolution === 'approved' && deletions && !window.confirm(`Approve all ${pending.length} proposals? ${deletions === 1 ? '1 of them deletes' : `${deletions} of them delete`} content.`)) return;
+    pending.forEach((proposal) => state.resolveProposal(proposal.id, resolution));
+    // A deletion whose target changed stays pending until its current data is reviewed.
+    const ids = new Set(pending.map((proposal) => proposal.id));
+    const changed = useWorkspace.getState().pendingProposals.find((proposal) => ids.has(proposal.id) && proposal.status === 'pending');
+    if (changed) setError({ threadId, proposalId: changed.id, message: CHANGED_TARGET_MESSAGE });
+    else if (error?.proposalId && ids.has(error.proposalId)) setError(null);
+  }
+
   function modify(id: string, current: string) {
     const after = window.prompt('Edit the proposed result', current);
     if (after?.trim()) {
@@ -439,8 +452,9 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
       {error?.threadId === threadId && <div className="ai-error"><Settings size={16} /><span>{error.message}</span>{error.proposalId && <button onClick={() => reviewChangedDeletion(error.proposalId!)}>Revisar datos actuales</button>}{error.retryContent && !error.settings && <button onClick={() => void send(error.retryContent, true)}>Reintentar</button>}{error.settings && <button onClick={() => state.setActiveView('settings')}>Open settings</button>}{error.quota && <>{compact && <button onClick={() => setModelMenuOpen(true)}>Cambiar modelo</button>}<a href="https://ai.dev/rate-limit" target="_blank" rel="noopener noreferrer">Ver cuota</a></>}</div>}
       {pending.length > 0 && <div className="proposal-queue"><div className="proposal-heading"><span>First proposal</span><span>{pending.length} pending</span></div>
         <div className="proposal"><strong>{pending[0].title}</strong><p>{pending[0].description}</p>{pending[0].before && <div className="diff-row removed">− {pending[0].before}</div>}<div className="diff-row added">+ {pending[0].after}</div>
-          <div className="proposal-actions"><button onClick={() => { state.resolveProposal(pending[0].id, 'rejected'); if (error?.proposalId === pending[0].id) setError(null); }}>Reject</button>{!['file.block.delete', 'calendar.delete', 'task.delete'].includes(pending[0].kind) && <button onClick={() => modify(pending[0].id, pending[0].after)}><Pencil size={13} /> Modify</button>}<button className="primary" onClick={() => { state.resolveProposal(pending[0].id, 'approved'); if (['calendar.delete', 'task.delete'].includes(pending[0].kind) && useWorkspace.getState().pendingProposals.find((item) => item.id === pending[0].id)?.status === 'pending') setError({ threadId, proposalId: pending[0].id, message: 'Este elemento cambió desde que la IA lo consultó. Revisa sus datos actuales antes de aprobar.' }); else if (error?.proposalId === pending[0].id) setError(null); }}><Check size={14} /> Approve</button></div>
-        </div>{pending.length > 1 && <small>The next proposal appears after this one is reviewed. You can keep asking questions meanwhile.</small>}</div>}
+          <div className="proposal-actions"><button onClick={() => { state.resolveProposal(pending[0].id, 'rejected'); if (error?.proposalId === pending[0].id) setError(null); }}>Reject</button>{!['file.block.delete', 'calendar.delete', 'task.delete'].includes(pending[0].kind) && <button onClick={() => modify(pending[0].id, pending[0].after)}><Pencil size={13} /> Modify</button>}<button className="primary" onClick={() => { state.resolveProposal(pending[0].id, 'approved'); if (['calendar.delete', 'task.delete'].includes(pending[0].kind) && useWorkspace.getState().pendingProposals.find((item) => item.id === pending[0].id)?.status === 'pending') setError({ threadId, proposalId: pending[0].id, message: CHANGED_TARGET_MESSAGE }); else if (error?.proposalId === pending[0].id) setError(null); }}><Check size={14} /> Approve</button></div>
+        </div>{pending.length > 1 && <><div className="proposal-rest"><span>Next</span><ul>{pending.slice(1).map((proposal) => <li key={proposal.id}>{proposal.title}</li>)}</ul></div>
+          <div className="proposal-actions proposal-all"><button onClick={() => resolveAll('rejected')}><X size={14} /> Reject all</button><button onClick={() => resolveAll('approved')}><CheckCheck size={14} /> Approve all ({pending.length})</button></div></>}</div>}
       {global && messages.length === 0 && !compact && <div className="prompt-suggestions"><button onClick={() => void send('When is my next exam?')}><CalendarDays size={15} />When is my next exam?</button><button onClick={() => void send('What did I train last week?')}><Dumbbell size={15} />What did I train last week?</button><button onClick={() => void send('Summarize my recent university notes')}><FileText size={15} />Summarize recent notes</button></div>}
     </div></div>
     <div className="ai-composer-wrap">
