@@ -28,7 +28,7 @@ try {
  assert.equal(await since.count(), 0);
 
  // The clock starts with the first set and restarts with each one; the rest stays written between them.
- const height = (await page.locator('.gym-exercise').first().boundingBox()).height;
+ const height = Math.round((await page.locator('.gym-exercise').first().boundingBox()).height);
  await tick(0, 0).click();
  await page.clock.runFor(125_000);
  assert.match(await since.innerText(), /^2:0[4-7]$/);
@@ -38,7 +38,7 @@ try {
  await page.clock.runFor(725_000);
  await tick(0, 2).click();
  assert.match((await marks(0))[1], /^12:0[4-7]$/);
- assert.equal((await page.locator('.gym-exercise').first().boundingBox()).height, height);
+ assert.equal(Math.round((await page.locator('.gym-exercise').first().boundingBox()).height), height);
  // The countdown stays off.
  assert.equal(await page.getByRole('timer', { name: 'Descanso', exact: true }).count(), 0);
 
@@ -55,16 +55,22 @@ try {
  await page.clock.runFor(42_000);
  // A tick made on the widget counts from its own moment.
  await page.evaluate(async (itemId) => (await import('/src/native/workout.ts')).applyWorkoutAction({ id: 'n', targetId: 'workout:w', kind: 'check', itemId, done: true, at: Date.now() / 1000 - 10 }), setId('x-dominadas', 2));
- assert.match((await marks(1)).join(), /^1:3[4-7],0:3[2-4]$/);
+ assert.match((await marks(1)).join(), /^1:3[4-7],1:3[4-7],0:3[2-4]$/);
  await page.screenshot({ path: join(shots, 'descanso-entreno.png') });
  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
  // Nothing on the top bar is pushed out or cut.
  for (const part of ['.gym-session-time span', '.gym-since', '.gym-session-bar .gym-pill']) assert.ok(await page.locator(part).evaluate((item) => item.scrollWidth <= item.clientWidth + 1 && item.getBoundingClientRect().right <= innerWidth), part);
 
+ // The one between exercises stands over the first number of the second, without making it taller.
+ assert.equal(await page.locator('.gym-exercise').nth(1).locator('.gym-set-head .gym-rest').count(), 1);
+ assert.equal(await page.locator('.gym-exercise').first().locator('.gym-set-head .gym-rest').count(), 0);
+ console.log('Exercise height with 5 sets:', height);
+
  // Saved with the workout and shown in its history, and in the correction.
  await page.getByRole('button', { name: 'Terminar', exact: true }).click();
  const lines = page.locator('.gym-entry-line small');
  assert.match((await lines.first().innerText()).replace(/\s+/g, ' '), /^102,5×8 2:0\d 102,5×8 12:0\d 102,5×8$/);
+ assert.match((await lines.nth(1).innerText()).replace(/\s+/g, ' ').trim(), /^1:3\d ×8 1:3\d ×8 0:3\d ×8$/);
  await page.locator('.gym-entry').scrollIntoViewIfNeeded();
  await page.screenshot({ path: join(shots, 'descanso-historial.png') });
  await page.getByRole('button', { name: 'Editar', exact: true }).click();

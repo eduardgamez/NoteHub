@@ -245,7 +245,7 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
         {share ? <label className="gym-bodyweight">{t('Peso corporal')}<input aria-label={t('Peso corporal')} type="number" inputMode="decimal" min="0" max="400" step=".1" placeholder="—" value={active.bodyweight ?? ''} onFocus={(event) => event.target.select()}
           onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) onChange({ ...active, bodyweight: Math.min(400, value) || undefined }); }} />kg{share < 1 && <small>{t`cuenta el ${Math.round(share * 100)} %`}</small>}</label> : null}
 
-        <div className="gym-set gym-set-head"><span>{t('Serie')}</span><span>{share == null ? 'kg' : '+kg'}</span><span>{t('Reps')}</span><span title={t('Repeticiones en reserva')}>RIR</span><span /></div>
+        <div className="gym-set gym-set-head">{log.sets[0] && rests.has(log.sets[0].id) ? <RestMark seconds={rests.get(log.sets[0].id)!} /> : <span>{t('Serie')}</span>}<span>{share == null ? 'kg' : '+kg'}</span><span>{t('Reps')}</span><span title={t('Repeticiones en reserva')}>RIR</span><span /></div>
         {log.sets.map((set, index) => {
           if (!set.type) position++;
           const before = last[index];
@@ -370,7 +370,7 @@ function History({ workouts, transfer, names, opened, onToggle, onOpen, onExerci
           return <div className="gym-entry-line" key={log.exerciseId}>
             <ExerciseFigure exercise={names.get(log.exerciseId)} />
             <span>{open ? exerciseName(names, log.exerciseId) : `${done.length} × ${exerciseName(names, log.exerciseId)}`}{open && supersetLetter(workout, log) && <small className="gym-superset">{t`Superserie ${supersetLetter(workout, log)}`}</small>}</span>
-            <small>{open ? done.map((set, index) => <Fragment key={set.id}>{index > 0 && (rests?.has(set.id) ? <> <RestMark seconds={rests.get(set.id)!} /> </> : ' · ')}<span className="gym-entry-set">{set.type ? `${typeMark[set.type]} ` : ''}{setShort(log.exerciseId, set)}</span></Fragment>) : setText(log.exerciseId, bestSet)}</small>
+            <small>{open ? done.map((set, index) => <Fragment key={set.id}>{rests?.has(set.id) ? <> <RestMark seconds={rests.get(set.id)!} /> </> : index > 0 && ' · '}<span className="gym-entry-set">{set.type ? `${typeMark[set.type]} ` : ''}{setShort(log.exerciseId, set)}</span></Fragment>) : setText(log.exerciseId, bestSet)}</small>
           </div>;
         })}
         {open && <>
