@@ -564,10 +564,11 @@ h1, h2, h3 { text-wrap: balance; }
 .gym-since { flex: none; display: flex; align-items: center; gap: 4px; color: var(--on-soft); font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .gym-rest { display: inline-flex; align-items: center; gap: 2px; color: var(--muted); font-size: 12px; font-weight: 500; line-height: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .gym-rest svg { flex: none; }
-/* From the previous exercise, it takes the place of the heading over the number. */
-.gym-set-head > .gym-rest { width: 50px; margin-left: -6px; justify-content: center; }
 /* The rest sits on the line between two sets, so the table keeps its height. */
-.gym-set:not(.gym-set-head) > .gym-rest { position: absolute; z-index: 1; top: -7px; left: 4px; width: 50px; justify-content: center; pointer-events: none; }
+.gym-set > .gym-rest { position: absolute; z-index: 1; top: -7px; left: 4px; width: 50px; justify-content: center; pointer-events: none; }
+/* The one since the previous exercise fits inside the first row, over a number set slightly lower. The row never grows. */
+.gym-set-head + .gym-set > .gym-rest { top: 1px; }
+.gym-set-head + .gym-set:has(> .gym-rest) .gym-set-number { padding-top: 6px; }
 .gym-session-head { display: flex; align-items: center; gap: 8px; }
 .gym-session-head input { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0 !important; background: transparent; color: var(--text); font-size: 28px; font-weight: 650; letter-spacing: -.03em; }
 .gym-exercise { margin-top: 20px; }
