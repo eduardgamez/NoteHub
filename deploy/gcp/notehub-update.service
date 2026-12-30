@@ -1,0 +1,9 @@
+[Unit]
+Description=Install the latest published NoteHub AI broker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /usr/local/lib/notehub/auto-update.sh notehub.35.207.0.156.sslip.io
+TimeoutStartSec=300

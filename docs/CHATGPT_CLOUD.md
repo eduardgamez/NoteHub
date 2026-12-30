@@ -22,7 +22,11 @@ The VM returned an actual ChatGPT response with gpt-6-sol on 2026-10-01. Its pro
 
 ## Updating the broker
 
-Changes under `server/` (or the `src/` files it imports) do not reach the VM by themselves. With the owner's approval, from an up-to-date `main` checkout on the Mac:
+The owner chose automatic updates on 2026-12-30: every change to the broker that reaches `main` is installed without asking. `.github/workflows/server.yml` type-checks, runs the server tests, starts the bundle and publishes it in the `server-latest` release. On the VM, `notehub-update.timer` looks for a new checksum every minute, downloads the bundle and runs `apply-update.sh`. GitHub holds no Google Cloud credentials and the VM opens no port. A version that does not start is replaced by the previous one and is not retried. Logs: `journalctl -u notehub-update`. To pause: `systemctl disable --now notehub-update.timer`. To undo a change, revert it in `main`.
+
+`auto-update.sh` and `apply-update.sh` live in `/usr/local/lib/notehub`, owned by root, and the units in `/etc/systemd/system`. They do not update themselves: changing them, the environment, Node or Codex still needs the owner's approval and a manual install.
+
+Manual alternative, from an up-to-date `main` checkout on the Mac:
 
     npm run server:deploy
 

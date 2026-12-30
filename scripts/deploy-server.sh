@@ -18,10 +18,7 @@ if [ "${1:-}" != --check ]; then
   fi
 fi
 
-npx --no-install esbuild server/index.ts --bundle --platform=node --format=esm --target=node22 --log-level=warning \
-  --banner:js="import{createRequire}from'node:module';const require=createRequire(import.meta.url);" \
-  --outfile="$work/server.mjs"
-node --check "$work/server.mjs"
+bash scripts/build-server.sh "$work/server.mjs"
 cp deploy/gcp/apply-update.sh "$work/"
 sha=$(shasum -a 256 "$work/server.mjs" | cut -d' ' -f1)
 echo "Bundle ready: $(git rev-parse --short HEAD), $sha"
