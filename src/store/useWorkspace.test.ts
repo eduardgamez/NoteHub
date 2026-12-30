@@ -336,3 +336,23 @@ describe('unanswered chat message removal', () => {
     expect(useWorkspace.getState().chatThreads[id].map((message) => message.id)).toEqual(['answered-user', 'answer', 'retry-target']);
   });
 });
+
+describe('late edits and AI documents', () => {
+  it('ignores edits to a document that was already deleted', () => {
+    useWorkspace.setState({ ...structuredClone(seedWorkspace), syncReceipts: [] });
+    const remote = { noteId: 'deleted-note', source: 'other-device', timestamp: 1 };
+    for (const operation of [{ kind: 'stroke.add', stroke: {} }, { kind: 'stroke.clear' }, { kind: 'stroke.remove', strokeId: 's' }, { kind: 'block.remove', blockId: 'b' }]) {
+      useWorkspace.getState().applyRemote({ ...remote, ...operation, opId: operation.kind } as SyncOperation);
+    }
+    expect(useWorkspace.getState().notes['deleted-note']).toBeUndefined();
+    expect(useWorkspace.getState().syncReceipts).toHaveLength(4);
+  });
+  it('creates a document with separate lines from Markdown', () => {
+    useWorkspace.setState({ ...structuredClone(seedWorkspace) });
+    const projectId = seedWorkspace.projects.find((project) => project.id !== 'gym')!.id;
+    useWorkspace.getState().enqueueProposals([{ id: 'doc', threadId: 't', kind: 'file.create', title: 'Doc', description: '', after: '', status: 'pending', createdAt: 1, payload: { projectId, title: 'Resumen', content: 'Uno\nDos' } }]);
+    useWorkspace.getState().resolveProposal('doc', 'approved');
+    const state = useWorkspace.getState();
+    expect(state.notes[state.activeNoteId].blocks.at(-1)?.content).toBe('<p>Uno</p><p>Dos</p>');
+  });
+});

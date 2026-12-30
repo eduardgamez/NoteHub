@@ -12,6 +12,8 @@ import { useWorkspace } from '../store/useWorkspace';
 import type { AIContextItem, AIMessage, AIResponse, CodexModelOption, GeminiModelOption } from '../ai/provider';
 import type { ChatAttachment, ChatMessageRecord, ProfileUpdate, WorkspaceStateData } from '../types';
 import { getAIPermissions } from '../ai/permissions';
+import { currentTimeContext } from '../ai/currentTime';
+import { validBlockContent } from '../ai/blockContent';
 import { getInkTranscript } from '../ai/inkTranscript';
 import { dailyReviewContext, localDay, needsDailyReview } from '../ai/dailyProfileReview';
 import { profileDetails, profileSummary, validProfileUpdates } from '../ai/personalProfile';
@@ -244,6 +246,7 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
       const permissions = getAIPermissions();
       const access = global ? { permissions } : { projectId: project?.id, currentNoteId: note?.id, selectedBlockIds: state.selectedIds, permissions };
       const context: AIContextItem[] = [
+        currentTimeContext(sentAt),
         ...attachmentContext(conversation),
         { id: 'personal-profile-summary', type: 'personal-profile-summary', content: personalSummary || '(empty profile)' },
         ...(!greetingOnly || reviewingProfile ? [{ id: 'personal-profile', type: 'personal-profile', content: profileDetails(profileAtSend) }] : []),
@@ -340,6 +343,14 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
         return typeof projectId !== 'string' || projectId === 'gym' || !data.projects.some((item) => item.id === projectId) || typeof title !== 'string' || !title.trim() || typeof fileContent !== 'string' || (folderId !== undefined && !data.folders.some((item) => item.id === folderId && item.projectId === projectId));
       });
       if (invalidNewFile) throw new Error('The assistant could not choose a valid project or folder for the new document. Please try again.');
+      const invalidChange = response.proposals?.some(({ kind, payload }) => {
+        const readable = (value: unknown) => typeof value === 'string' && !Number.isNaN(new Date(value).getTime());
+        if (kind === 'calendar.create') return typeof payload.title !== 'string' || !payload.title.trim() || !readable(payload.start) || !readable(payload.end) || new Date(payload.end as string) <= new Date(payload.start as string);
+        if (kind === 'task.create') return typeof payload.title !== 'string' || !payload.title.trim() || Boolean(payload.due) && !readable(payload.due);
+        if (kind === 'file.update') return !validBlockContent(data.notes[payload.noteId as string].blocks.find((block) => block.id === payload.blockId)!.type, payload.content);
+        return false;
+      });
+      if (invalidChange) throw new Error('La IA ha preparado un cambio con datos incorrectos (una fecha o un formato no válidos). Vuelve a intentarlo.');
       if (useWorkspace.getState().chatSessions[sendingThreadId]) {
         if (profileChanged && !greetingOnly && useWorkspace.getState().personalProfile.updatedAt === profileAtSend.updatedAt) state.readProfileForChat(sendingThreadId);
         if (response.model) state.setChatSessionModel(sendingThreadId, subscription ? codexModels.find((item) => item.id === response.model)?.label ?? response.model : formatModelLabel(providerName, response.model));
