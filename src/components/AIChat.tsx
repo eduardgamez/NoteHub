@@ -13,11 +13,13 @@ import type { AIContextItem, AIMessage, AIResponse, CodexModelOption, GeminiMode
 import type { ChatAttachment, ChatMessageRecord, PendingProposal, ProfileUpdate, WorkspaceStateData } from '../types';
 import { getAIPermissions } from '../ai/permissions';
 import { currentTimeContext } from '../ai/currentTime';
+import { updatedEvent, updatedTask } from '../ai/calendarUpdate';
 import { validBlockContent } from '../ai/blockContent';
 import { getInkTranscript } from '../ai/inkTranscript';
 import { isUserLine, needsDailyReview } from '../ai/memoryReview';
 import { GymProposalError, isGymKind, prepareGymProposal, queryGym } from '../ai/gymAccess';
 import { useGymDraft } from '../gym/draft';
+import { eventTime } from '../ai/standingRequests';
 import { REMOVED_LINE, mayRetryReview, runMemoryReview } from '../ai/runMemoryReview';
 import { profileDetails, profileSummary, validProfileUpdates } from '../ai/personalProfile';
 
@@ -53,6 +55,7 @@ function cachedTranscripts(data: WorkspaceStateData, visuals: AIContextItem[]): 
   return transcripts;
 }
 
+const CALENDAR_TARGET_KINDS = ['calendar.update', 'calendar.delete', 'task.update', 'task.delete'];
 const CHANGED_TARGET_MESSAGE = 'Este elemento cambió desde que la IA lo consultó. Revisa sus datos actuales antes de aprobar.';
 
 export function AIChat({ global = false, compact = false, home = false }: AIChatProps) {
@@ -348,12 +351,12 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
       }
       if (!response) throw new Error('The assistant could not respond.');
       const invalidDeletion = response.proposals?.some((proposal) => {
-        if (proposal.kind !== 'calendar.delete' && proposal.kind !== 'task.delete') return false;
-        const event = proposal.kind === 'calendar.delete';
+        if (!CALENDAR_TARGET_KINDS.includes(proposal.kind)) return false;
+        const event = proposal.kind.startsWith('calendar.');
         const id = event ? proposal.payload.eventId : proposal.payload.taskId;
         return typeof id !== 'string' || !context.some((item) => item.id === id && item.type === (event ? 'calendar-event' : 'task'));
       });
-      if (invalidDeletion) throw new Error('La IA debe consultar el evento o recordatorio exacto antes de proponer su eliminación.');
+      if (invalidDeletion) throw new Error('La IA debe consultar el evento o recordatorio exacto antes de proponer cambiarlo o eliminarlo.');
       const uninspectedFileChange = response.proposals?.some((proposal) => {
         if (proposal.kind !== 'file.update' && proposal.kind !== 'file.block.create' && proposal.kind !== 'file.block.delete') return false;
         const noteId = proposal.payload.noteId;
@@ -375,6 +378,8 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
         const readable = (value: unknown) => typeof value === 'string' && !Number.isNaN(new Date(value).getTime());
         if (kind === 'calendar.create') return typeof payload.title !== 'string' || !payload.title.trim() || !readable(payload.start) || !readable(payload.end) || new Date(payload.end as string) <= new Date(payload.start as string);
         if (kind === 'task.create') return typeof payload.title !== 'string' || !payload.title.trim() || Boolean(payload.due) && !readable(payload.due);
+        if (kind === 'calendar.update') { const target = data.calendarEvents.find((item) => item.id === payload.eventId); return !target || !updatedEvent(target, payload); }
+        if (kind === 'task.update') { const target = data.tasks.find((item) => item.id === payload.taskId); return !target || !updatedTask(target, payload); }
         if (kind === 'file.update') return !validBlockContent(data.notes[payload.noteId as string].blocks.find((block) => block.id === payload.blockId)!.type, payload.content);
         return false;
       });
@@ -391,7 +396,14 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
             const date = target && ('start' in target ? target.start : target.due);
             return { ...proposal, before: `${target?.title ?? ''}${date ? ` · ${new Date(date).toLocaleString()}` : ''}`, after: event ? 'Eliminar evento' : 'Eliminar recordatorio/tarea', payload: { ...proposal.payload, expected: JSON.stringify(target) }, id: crypto.randomUUID(), threadId: sendingThreadId, status: 'pending' as const, createdAt: Date.now() };
           }
-          if (proposal.kind === 'profile.update') return { ...proposal, before: proposal.payload.line as string, after: (proposal.payload.value as string).trim() || REMOVED_LINE, id: crypto.randomUUID(), threadId: sendingThreadId, status: 'pending' as const, createdAt: Date.now() };
+          if (proposal.kind === 'calendar.update' || proposal.kind === 'task.update') {
+            const event = data.calendarEvents.find((item) => item.id === proposal.payload.eventId), task = data.tasks.find((item) => item.id === proposal.payload.taskId);
+            const target = (proposal.kind === 'calendar.update' ? event : task)!;
+            const next = (proposal.kind === 'calendar.update' ? updatedEvent(event!, proposal.payload) : updatedTask(task!, proposal.payload))!;
+            return { ...proposal, before: deletionPreview(target), after: deletionPreview(next), payload: { ...proposal.payload, expected: JSON.stringify(target) }, id: crypto.randomUUID(), threadId: sendingThreadId, status: 'pending' as const, createdAt: Date.now() };
+          }
+          if (proposal.kind === 'calendar.create') return { ...proposal, title: `${proposal.payload.title} · ${eventTime(proposal.payload.start as string, proposal.payload.end as string)}`, description: 'Crear evento', after: proposal.payload.title as string, id: crypto.randomUUID(), threadId: sendingThreadId, status: 'pending' as const, createdAt: Date.now() };
+          if (proposal.kind === 'profile.update') return { ...proposal, title: 'Actualizar tu memoria personal', before: proposal.payload.line as string, after: (proposal.payload.value as string).trim() || REMOVED_LINE, id: crypto.randomUUID(), threadId: sendingThreadId, status: 'pending' as const, createdAt: Date.now() };
           const block = proposal.kind === 'file.block.delete' ? data.notes[proposal.payload.noteId as string]?.blocks.find((item) => item.id === proposal.payload.blockId) : undefined;
           return { ...proposal, ...(block ? { before: block.type === 'image' ? `[Image] ${block.caption ?? ''}` : block.content.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160) || `[${block.type} block]`, after: 'Block deleted' } : {}), id: crypto.randomUUID(), threadId: sendingThreadId, status: 'pending' as const, createdAt: Date.now() };
         }));
@@ -432,9 +444,17 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
   function reviewChangedDeletion(proposalId: string) {
     const latest = useWorkspace.getState();
     const proposal = latest.pendingProposals.find((item) => item.id === proposalId && item.status === 'pending');
-    if (!proposal || !['calendar.delete', 'task.delete'].includes(proposal.kind)) return;
-    const target = proposal.kind === 'calendar.delete' ? latest.calendarEvents.find((item) => item.id === proposal.payload.eventId) : latest.tasks.find((item) => item.id === proposal.payload.taskId);
-    if (!target) { latest.resolveProposal(proposalId, 'approved'); setError(null); return; }
+    if (!proposal || !CALENDAR_TARGET_KINDS.includes(proposal.kind)) return;
+    const target = proposal.kind.startsWith('calendar.') ? latest.calendarEvents.find((item) => item.id === proposal.payload.eventId) : latest.tasks.find((item) => item.id === proposal.payload.taskId);
+    const update = proposal.kind.endsWith('.update');
+    if (!target) { latest.resolveProposal(proposalId, update ? 'rejected' : 'approved'); setError(null); return; }
+    if (update) {
+      const next = 'start' in target ? updatedEvent(target, proposal.payload) : updatedTask(target, proposal.payload);
+      if (!next) { latest.resolveProposal(proposalId, 'rejected'); setError(null); return; }
+      latest.updateProposal(proposalId, { before: deletionPreview(target), after: deletionPreview(next), payload: { ...proposal.payload, expected: JSON.stringify(target) } });
+      setError(null);
+      return;
+    }
     latest.updateProposal(proposalId, { before: deletionPreview(target), description: 'Datos actuales del elemento que se eliminará. Revisa el contenido y vuelve a aprobar si quieres borrarlo.', payload: { ...proposal.payload, expected: JSON.stringify(target) } });
     setError(null);
   }
@@ -507,11 +527,11 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
       {compact && messages.length === 0 && providerConnected !== null && <div className="provider-empty">{providerConnected ? `Using ${currentModelLabel}${subscription && codexEffortText ? ` · ${codexEffortText}` : ''}` : providerId === 'claude' ? 'Tu Mac no está disponible' : 'No API connected'}</div>}
       {messages.length === 0 && !compact && <div className="message assistant"><div className="ai-avatar"><Sparkles size={13} /></div><div>{greeting}</div></div>}
       {messages.map((message, index) => <div key={message.id} className={`message ${message.role}${message.role === 'user' && index > lastAnswerIndex ? ' unanswered' : ''}`}>{message.role === 'user' && index > lastAnswerIndex && <div className="chat-message-actions">{unansweredCount > 1 && <button type="button" disabled={thinking} aria-label="Eliminar mensaje" title="Eliminar este mensaje" onClick={() => removeUnanswered(message.id)}><Trash2 size={14} /></button>}<button type="button" disabled={thinking} aria-label="Reintentar desde este mensaje" title="Reenviar hasta este mensaje y eliminar los posteriores" onClick={() => retryMessage(message.id)}><RotateCcw size={14} /></button></div>}{message.role === 'assistant' && !compact && <div className="ai-avatar"><Sparkles size={13} /></div>}<div className="message-body">{message.role === 'assistant' ? <Suspense fallback={null}><AIMessageContent content={message.content} /></Suspense> : <>{message.content}{message.attachments?.length ? <div className="chat-message-attachments">{message.attachments.map((attachment) => <div key={attachment.id}><Paperclip size={13} /><span>{attachment.name}</span>{attachment.images[0] && <img src={attachment.images[0]} alt={attachment.name} />}</div>)}</div> : null}</>}{message.sources && message.sources.length > 0 && <div className="message-sources">Sources: {message.sources.map((source, index) => <a key={`${source.url}:${index}`} href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a>)}</div>}</div></div>)}
-      {thinking && <div className="message assistant">{!compact && <div className="ai-avatar"><Sparkles size={13} /></div>}<div className="chat-progress" role="status" aria-live="polite"><div className="typing"><i /><i /><i /></div>{run?.progress.at(-1) && <p>{run.progress.at(-1)}</p>}</div></div>}
-      {error?.threadId === threadId && <div className="ai-error"><Settings size={16} /><span>{error.message}</span>{['calendar.delete', 'task.delete'].includes(state.pendingProposals.find((item) => item.id === error.proposalId)?.kind ?? '') && <button onClick={() => reviewChangedDeletion(error.proposalId!)}>Revisar datos actuales</button>}{error.retryContent && !error.settings && <button onClick={() => void send(error.retryContent, true)}>Reintentar</button>}{error.settings && <button onClick={() => state.setActiveView('settings')}>Open settings</button>}{error.quota && <>{compact && <button onClick={() => setModelMenuOpen(true)}>Cambiar modelo</button>}<a href="https://ai.dev/rate-limit" target="_blank" rel="noopener noreferrer">Ver cuota</a></>}</div>}
+      {thinking && <div className="message assistant">{!compact && <div className="ai-avatar"><Sparkles size={13} /></div>}<div className="chat-progress" role="status" aria-live="polite"><p>{run?.progress.at(-1) && `${run.progress.at(-1)!.replace(/[\s.…]+$/, '')}\u00a0`}<span className="typing"><i /><i /><i /></span></p></div></div>}
+      {error?.threadId === threadId && <div className="ai-error"><Settings size={16} /><span>{error.message}</span>{CALENDAR_TARGET_KINDS.includes(state.pendingProposals.find((item) => item.id === error.proposalId)?.kind ?? '') && <button onClick={() => reviewChangedDeletion(error.proposalId!)}>Revisar datos actuales</button>}{error.retryContent && !error.settings && <button onClick={() => void send(error.retryContent, true)}>Reintentar</button>}{error.settings && <button onClick={() => state.setActiveView('settings')}>Open settings</button>}{error.quota && <>{compact && <button onClick={() => setModelMenuOpen(true)}>Cambiar modelo</button>}<a href="https://ai.dev/rate-limit" target="_blank" rel="noopener noreferrer">Ver cuota</a></>}</div>}
       {pending.length > 0 && <div className="proposal-queue"><div className="proposal-heading"><span>First proposal</span><span>{pending.length} pending</span></div>
         <div className="proposal"><strong>{pending[0].title}</strong><p>{pending[0].description}</p>{pending[0].before && <div className="diff-row removed">− {pending[0].before}</div>}<div className="diff-row added">+ {pending[0].after}</div>
-          <div className="proposal-actions"><button onClick={() => { state.resolveProposal(pending[0].id, 'rejected'); if (error?.proposalId === pending[0].id) setError(null); }}>Reject</button>{!['file.block.delete', 'calendar.delete', 'task.delete'].includes(pending[0].kind) && !isGymKind(pending[0].kind) && pending[0].payload.value !== '' && <button onClick={() => modify(pending[0].id, pending[0].after)}><Pencil size={13} /> Modify</button>}<button className="primary" onClick={() => { state.resolveProposal(pending[0].id, 'approved'); if ((isGymKind(pending[0].kind) || ['calendar.delete', 'task.delete', 'profile.update'].includes(pending[0].kind)) && useWorkspace.getState().pendingProposals.find((item) => item.id === pending[0].id)?.status === 'pending') setError(changedTargetError(pending[0])); else if (error?.proposalId === pending[0].id) setError(null); }}><Check size={14} /> Approve</button></div>
+          <div className="proposal-actions"><button onClick={() => { state.resolveProposal(pending[0].id, 'rejected'); if (error?.proposalId === pending[0].id) setError(null); }}>Reject</button>{!['file.block.delete', ...CALENDAR_TARGET_KINDS].includes(pending[0].kind) && !isGymKind(pending[0].kind) && pending[0].payload.value !== '' && <button onClick={() => modify(pending[0].id, pending[0].after)}><Pencil size={13} /> Modify</button>}<button className="primary" onClick={() => { state.resolveProposal(pending[0].id, 'approved'); if ((isGymKind(pending[0].kind) || [...CALENDAR_TARGET_KINDS, 'profile.update'].includes(pending[0].kind)) && useWorkspace.getState().pendingProposals.find((item) => item.id === pending[0].id)?.status === 'pending') setError(changedTargetError(pending[0])); else if (error?.proposalId === pending[0].id) setError(null); }}><Check size={14} /> Approve</button></div>
         </div>{pending.length > 1 && <><div className="proposal-rest"><span>Next</span><ul>{pending.slice(1).map((proposal) => <li key={proposal.id}>{proposal.title}</li>)}</ul></div>
           <div className="proposal-actions proposal-all"><button onClick={() => resolveAll('rejected')}><X size={14} /> Reject all</button><button onClick={() => resolveAll('approved')}><CheckCheck size={14} /> Approve all ({pending.length})</button></div></>}</div>}
       {global && messages.length === 0 && !compact && <div className="prompt-suggestions"><button onClick={() => void send('When is my next exam?')}><CalendarDays size={15} />When is my next exam?</button><button onClick={() => void send('What did I train last week?')}><Dumbbell size={15} />What did I train last week?</button><button onClick={() => void send('Summarize my recent university notes')}><FileText size={15} />Summarize recent notes</button></div>}

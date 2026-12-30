@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { aiProvider } from '../ai/provider';
 import { seedWorkspace } from '../data/seed';
@@ -61,6 +61,21 @@ describe('memory review in the chat', () => {
     expect(profile().answers.events).toBe('Otro texto');
   });
 
+  it('proposes the missing events of a standing request once, as ordinary events', async () => {
+    const start = new Date(Date.now() + 86_400_000); start.setSeconds(0, 0);
+    const missing = { kind: 'calendar.create' as const, title: 'Cálculo', description: '', after: '', payload: { title: 'Cálculo', start: start.toISOString(), end: new Date(start.getTime() + 3_600_000).toISOString() } };
+    useWorkspace.setState({ calendarEvents: [], personalProfile: { answers: { classes: '/Encargo hasta el 28 de mayo de 2099: crear cada semana Cálculo./' }, notes: '', updatedAt: 5 } });
+    complete.mockResolvedValueOnce({ text: 'Hola' }).mockResolvedValueOnce({ text: '', memoryChanges: [], proposals: [missing, missing] });
+    render(<AIChat global />);
+    await ask('hola', 2);
+    expect(complete.mock.calls[1][1].map((item) => item.type)).toContain('calendar-events');
+    await screen.findByText(/Falta 1 evento de lo que me encargaste/);
+    expect(useWorkspace.getState().calendarEvents).toEqual([]);
+    expect(screen.getByText('+ Cálculo')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Approve/ }));
+    expect(useWorkspace.getState().calendarEvents).toMatchObject([{ title: 'Cálculo', start: missing.payload.start }]);
+  });
+
   it('keeps the memory unmarked when a review fails, and reviews again when asked', async () => {
     complete.mockResolvedValueOnce({ text: 'Primera' }).mockRejectedValueOnce(new Error('Sin conexión'))
       .mockResolvedValueOnce({ text: 'Segunda' }).mockResolvedValueOnce({ text: 'La reviso.', reviewMemory: true }).mockResolvedValueOnce({ text: '', memoryChanges: [] });
@@ -73,5 +88,35 @@ describe('memory review in the chat', () => {
     await ask('ordena mi memoria', 5);
     await waitFor(() => expect(profile().lastReviewAt).toBeTypeOf('number'));
     expect(purposes()).toEqual(['chat', 'memory-review', 'chat', 'chat', 'memory-review']);
+  });
+});
+
+describe('calendar changes from the chat', () => {
+  afterEach(cleanup);
+  const event = { id: 'event-a', title: 'Dentista inventado', start: '2027-01-12T10:00:00.000Z', end: '2027-01-12T11:00:00.000Z', color: 'green' as const };
+  const move = { text: 'Propongo moverlo.', proposals: [{ kind: 'calendar.update' as const, title: 'Mover', description: '', after: '', payload: { eventId: 'event-a', start: '2027-01-13T10:00:00Z' } }] };
+  beforeEach(() => {
+    complete.mockReset();
+    useWorkspace.setState({ ...structuredClone(seedWorkspace), chatThreads: {}, chatSessions: {}, activeChatIds: {}, pendingProposals: [], calendarEvents: [event], personalProfile: { answers: {}, notes: '', updatedAt: 5 } });
+    complete.mockResolvedValueOnce({ text: '', readWorkspace: ['calendar'] }).mockResolvedValueOnce(move);
+  });
+
+  it('moves an event when the proposal is approved', async () => {
+    render(<AIChat global />);
+    await ask('Mueve el dentista a mañana', 2);
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
+    expect(useWorkspace.getState().calendarEvents).toEqual([{ ...event, start: '2027-01-13T10:00:00.000Z', end: '2027-01-13T11:00:00.000Z' }]);
+  });
+
+  it('keeps an edit made after the proposal and moves only what was asked', async () => {
+    render(<AIChat global />);
+    await ask('Mueve el dentista a mañana', 2);
+    const approve = await screen.findByRole('button', { name: 'Approve' });
+    act(() => useWorkspace.getState().updateEvent({ ...event, title: 'Otro título' }));
+    fireEvent.click(approve);
+    expect(useWorkspace.getState().calendarEvents[0].start).toBe(event.start);
+    fireEvent.click(await screen.findByRole('button', { name: 'Revisar datos actuales' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    expect(useWorkspace.getState().calendarEvents[0]).toMatchObject({ title: 'Otro título', start: '2027-01-13T10:00:00.000Z' });
   });
 });
