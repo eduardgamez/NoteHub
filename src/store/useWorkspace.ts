@@ -14,6 +14,7 @@ import { seedWorkspace } from '../data/seed';
 import { loadWorkspace, preserveInBackground, scheduleSave } from '../lib/storage';
 import { syncEngine, type SyncOperation } from '../sync/syncEngine';
 import { cloudSync } from '../sync/cloudSync';
+import { mergeWorkspaces } from '../sync/reconcile';
 import { makeBlock } from '../lib/blockFactory';
 import { applyLayout, insertInLayout, layoutOf, moveBlocks, sameArrangement, type BlockDrop } from '../lib/blockLayout';
 import { ensureTitleBlock, titleFromBlock } from '../lib/noteTitle';
@@ -117,6 +118,8 @@ interface WorkspaceStore extends WorkspaceStateData {
   updateProposal: (id: string, changes: Partial<Pick<PendingProposal, 'title' | 'description' | 'before' | 'after' | 'payload'>>) => void;
   resolveProposal: (id: string, resolution: 'approved' | 'rejected') => void;
   hydrate: () => Promise<void>;
+  /** Everything on this device has been queued for the account. */
+  finishSyncCheck: () => void;
   finishSyncRecovery: (cursor?: SyncCursor) => void;
   applyRemote: (operation: SyncOperation, rememberOnly?: boolean, force?: boolean) => void;
 }
@@ -153,6 +156,7 @@ export const workspaceDataFrom = (state: WorkspaceStore): WorkspaceStateData => 
   syncHistoryReady: state.syncHistoryReady,
   syncCursor: state.syncCursor,
   syncUserId: state.syncUserId,
+  syncCheck: state.syncCheck,
   projects: state.projects,
   folders: state.folders,
   notes: state.notes,
@@ -775,8 +779,10 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
       const userId = savedUserId && savedUserId === stored?.syncUserId ? savedUserId : await cloudSync.sessionUserId().catch(() => undefined);
       const localData = stored && (!userId || !stored.syncUserId || stored.syncUserId === userId) ? migrate(stored) : null;
       const keepLocal = Boolean(localData && !isStarterWorkspace(localData));
+      // Used without an account until now: both sides are combined before anything is synchronized.
+      const joining = Boolean(keepLocal && userId && !stored!.syncUserId);
       let remote: WorkspaceStateData | null = null;
-      if (!keepLocal) try {
+      if (!keepLocal || joining) try {
         // A saved session that could not be confirmed is a connection problem, not a signed-out device.
         if (!userId && await cloudSync.savedSessionUserId().catch(() => undefined)) throw new Error('The session could not be confirmed.');
         remote = await cloudSync.loadSnapshot();
@@ -789,10 +795,11 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
       }
       if (attempt !== hydration) return;
       const remoteData = remote ? migrate(remote) : null;
-      const data = keepLocal ? localData! : remoteData ?? localData ?? { ...seedWorkspace, notes: Object.fromEntries(Object.entries(seedWorkspace.notes).map(([id, note]) => [id, ensureTitleBlock(note)])) };
+      const data = joining && remoteData && !isStarterWorkspace(remoteData) ? mergeWorkspaces(remoteData, localData!) : keepLocal ? localData! : remoteData ?? localData ?? { ...seedWorkspace, notes: Object.fromEntries(Object.entries(seedWorkspace.notes).map(([id, note]) => [id, ensureTitleBlock(note)])) };
       // Without a copy here or in the cloud, the whole history is applied from the beginning.
       const fromScratch = userId && !keepLocal && !remoteData ? { syncReceipts: [], syncHistoryReady: true, syncCursor: undefined } : {};
-      set({ ...data, ...fromScratch, cloudUnavailable: false, activeChatIds: {}, syncUserId: userId ?? data.syncUserId, activeProjectId: data.notes[data.activeNoteId]?.projectId ?? data.projects[0]?.id ?? '', hydrated: true });
+      const syncCheck = !cloudSync.configured ? 'unsent' : joining ? 'merged' : data.syncCheck;
+      set({ ...data, ...fromScratch, syncCheck, ...(joining && !remoteData ? { syncHistoryReady: true } : {}), cloudUnavailable: false, activeChatIds: {}, syncUserId: userId ?? data.syncUserId, activeProjectId: data.notes[data.activeNoteId]?.projectId ?? data.projects[0]?.id ?? '', hydrated: true });
       const source = stored ?? remote;
       const hadDemoItems = Boolean(source?.calendarEvents?.some((event) => demoEventIds.has(event.id))
         || source?.tasks?.some((task) => demoTaskIds.has(task.id))
@@ -801,6 +808,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
       if (!remote || keepLocal || hadDemoItems) persist(get());
     } catch { set({ hydrated: true }); }
   },
+  finishSyncCheck() { set({ syncCheck: 'done' }); persist(get()); },
   finishSyncRecovery(cursor) {
     const { syncHistoryReady, syncCursor } = get();
     if (syncHistoryReady && (!cursor || (cursor.userId === syncCursor?.userId && cursor.at === syncCursor.at))) return;

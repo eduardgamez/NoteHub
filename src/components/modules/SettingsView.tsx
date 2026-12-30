@@ -12,11 +12,11 @@ import { navigate, tabBehind } from '../../lib/navigate';
 import { setGymOn, useGymOn } from '../../gym/section';
 import { useNarrow } from '../../lib/responsive';
 import { PageHeader } from '../PageHeader';
-import { Brain, Check, ChevronRight, Laptop, Moon, RefreshCw, Save, Server, Sun, Trash2 } from 'lucide-react';
+import { Brain, Check, ChevronRight, Laptop, Moon, RefreshCw, Save, Sun, Trash2 } from 'lucide-react';
 import { beginCodexLogin, getActiveProvider, getClaudePairingCode, getCodexLoginStatus, getProviderStatus, isSubscriptionProvider, setActiveProvider, type CodexLoginState, type ProviderId, type ProviderStatus } from '../../ai/provider';
 import { hasProviderKey, removeProviderKey, saveProviderKey } from '../../ai/keyVault';
 import { useTheme } from '../../hooks/useTheme';
-import { cloudSync, type CloudSyncStatus } from '../../sync/cloudSync';
+import { AccountSettings } from './AccountSettings';
 import { getAIPermissions, saveAIPermissions, type AIPermissions } from '../../ai/permissions';
 
 const windowsInstaller = 'https://eduardgamez.github.io/NoteHub/conectar-claude.cmd';
@@ -42,15 +42,6 @@ export function SettingsView() {
   const [keyDraft, setKeyDraft] = useState('');
   const [keyMessage, setKeyMessage] = useState('');
   const [checking, setChecking] = useState(true);
-  const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>({ configured: cloudSync.configured, connected: false });
-  const [email, setEmail] = useState('');
-  const [emailProof, setEmailProof] = useState('');
-  const [codeSent, setCodeSent] = useState(false);
-  const [passwordMode, setPasswordMode] = useState(true);
-  const [syncBusy, setSyncBusy] = useState(false);
-  const [syncPassword, setSyncPassword] = useState('');
-  const [passwordConfirm, setPasswordConfirm] = useState('');
-  const [syncMessage, setSyncMessage] = useState('');
   const [permissions, setPermissions] = useState<AIPermissions>(getAIPermissions);
   const [codexLogin, setCodexLogin] = useState<CodexLoginState>({ status: 'idle' });
   const [pairing, setPairing] = useState<{ code?: string; minutes?: number; error?: string } | null>(null);
@@ -58,7 +49,6 @@ export function SettingsView() {
   const product = active === 'claude' ? { cli: 'Claude Code', account: 'Claude', installed: status?.claudeInstalled, docs: 'https://code.claude.com/docs' } : { cli: 'Codex', account: 'ChatGPT', installed: status?.codexInstalled, docs: 'https://learn.chatgpt.com/docs/codex/cli' };
   useEffect(() => {
     void Promise.all(providers.map(async ({ id }) => [id, isSubscriptionProvider(id) ? false : await hasProviderKey(id)] as const)).then((entries) => setLocalKeys(Object.fromEntries(entries) as Record<ProviderId, boolean>));
-    void cloudSync.status().then(setSyncStatus);
   }, []);
 
   useEffect(() => {
@@ -87,15 +77,6 @@ export function SettingsView() {
     return () => clearInterval(timer);
   }, [codexLogin.status, active]);
 
-  async function signOut() {
-    setSyncMessage('');
-    try {
-      await cloudSync.signOut();
-      setSyncStatus({ configured: true, connected: false });
-      setSyncPassword(''); setPasswordConfirm(''); setEmailProof(''); setCodeSent(false);
-      setSyncMessage(t('Sesión cerrada en este dispositivo.'));
-    } catch (error) { setSyncMessage(error instanceof Error ? error.message : t('No se ha podido cerrar la sesión.')); }
-  }
   function choose(id: ProviderId) { setActiveProvider(id); setActive(id); setChecking(true); setKeyDraft(''); setKeyMessage(''); setCodexLogin({ status: 'idle' }); setPairing(null); }
   async function pairWindows() {
     try { setPairing(await getClaudePairingCode()); }
@@ -119,37 +100,9 @@ export function SettingsView() {
     catch (error) { setCodexLogin({ status: 'failed', message: error instanceof Error ? error.message : t('No se ha podido conectar la cuenta.') }); }
   }
   function togglePermission(key: keyof AIPermissions) { const next = { ...permissions, [key]: !permissions[key] }; setPermissions(next); saveAIPermissions(next); }
-  async function connect(event: React.FormEvent) {
-    event.preventDefault(); if (syncBusy) return; setSyncBusy(true); setSyncMessage('');
-    try { await cloudSync.sendEmailCode(email); setCodeSent(true); setSyncMessage(t('Copia el enlace del correo y pégalo aquí sin abrirlo. Si el correo trae un código, también vale.')); } catch (error) { setSyncMessage(error instanceof Error ? error.message : t('No se ha podido enviar el correo.')); }
-    finally { setSyncBusy(false); }
-  }
-  async function verifyEmail(event: React.FormEvent) {
-    event.preventDefault(); if (syncBusy) return; setSyncBusy(true); setSyncMessage('');
-    try {
-      if (/^https?:\/\//i.test(emailProof.trim())) await cloudSync.verifyEmailLink(emailProof);
-      else await cloudSync.verifyEmailCode(email, emailProof.trim());
-      window.location.reload();
-    } catch (error) { setSyncMessage(error instanceof Error ? error.message : t('No se ha podido comprobar el correo.')); }
-    finally { setSyncBusy(false); }
-  }
-  async function saveSyncPassword(event: React.FormEvent) {
-    event.preventDefault(); setSyncMessage('');
-    if (syncPassword !== passwordConfirm) { setSyncMessage(t('Las contraseñas no coinciden.')); return; }
-    try {
-      await cloudSync.setPassword(syncPassword);
-      setSyncPassword(''); setPasswordConfirm('');
-      setSyncMessage(t('Contraseña guardada. Ya puedes entrar con ella en tus otros dispositivos.'));
-    } catch (error) { setSyncMessage(error instanceof Error ? error.message : t('No se ha podido guardar la contraseña.')); }
-  }
-  async function signInWithPassword(event: React.FormEvent) {
-    event.preventDefault(); if (syncBusy) return; setSyncBusy(true); setSyncMessage('');
-    try { await cloudSync.signInWithPassword(email, syncPassword); window.location.reload(); }
-    catch (error) { setSyncMessage(error instanceof Error ? error.message : t('No se ha podido entrar.')); }
-    finally { setSyncBusy(false); }
-  }
 
   return <main className="page settings-view" ref={page}><div className="page-column"><PageHeader title={t('Ajustes')} onBack={narrow ? () => navigate(tabBehind()) : undefined} />
+    <AccountSettings />
     {narrow && <button type="button" className="settings-link" onClick={() => navigate('profile')}><Brain size={20} /><span><strong>{t('Memoria')}</strong><small>{t('Lo que la IA sabe de ti')}</small></span><ChevronRight size={19} /></button>}
     <section className="settings-section"><div className="settings-copy"><div><h2>{t('Apariencia')}</h2></div></div><SlidingSet className="theme-setting"><button className={followsSystem ? 'active' : ''} onClick={useSystemTheme}><Laptop size={15} /> {t('Sistema')}</button><button className={!followsSystem && theme === 'light' ? 'active' : ''} onClick={() => chooseTheme('light')}><Sun size={15} /> {t('Claro')}</button><button className={!followsSystem && theme === 'dark' ? 'active' : ''} onClick={() => chooseTheme('dark')}><Moon size={15} /> {t('Oscuro')}</button></SlidingSet></section>
     <section className="settings-section"><div className="settings-copy"><div><h2>{t('Idioma')}</h2></div></div><SlidingSet className="theme-setting" role="group" aria-label={t('Idioma')}>{([['es', 'Español'], ['en', 'English']] as const).map(([id, name]) => <button type="button" key={id} lang={id} className={language === id ? 'active' : ''} aria-pressed={language === id} onClick={() => { if (id !== language) keepPlace({ view: 'settings', tab: tabBehind(), scroll: page.current?.scrollTop ?? 0 }); void chooseLanguage(id, () => saveWorkspace(workspaceDataFrom(useWorkspace.getState()))); }}>{name}</button>)}</SlidingSet></section>
@@ -172,21 +125,6 @@ export function SettingsView() {
     ] as Array<[keyof AIPermissions, string]>).map(([key, label]) => <label key={key}><span>{label}</span><button className={permissions[key] ? 'enabled' : ''} onClick={() => togglePermission(key)} aria-label={label} aria-pressed={permissions[key]}><i /></button></label>)}</div></section>
     <section className="settings-section column"><div className="permission-grid"><label><span className="settings-switch"><strong>{t('Gimnasio')}</strong><small>{t('Si lo desactivas, se oculta la sección de gimnasio. Tus entrenamientos se conservan.')}</small></span><button type="button" className={gymOn ? 'enabled' : ''} aria-label={t('Mostrar el gimnasio')} aria-pressed={gymOn} onClick={() => setGymOn(!gymOn)}><i /></button></label></div>{gymOn && <WorkoutTransfer />}</section>
     <WorkspaceBackups /><NativeSettings onServerChange={() => { setChecking(true); setServerRevision((revision) => revision + 1); }} />
-    <section className="settings-section sync-settings"><div className="settings-copy"><div><h2>{t('Sincronización')}</h2><p>{syncStatus.connected ? <>{t('Has entrado como')} <strong>{syncStatus.email}</strong>. {t('Los cambios se sincronizan al momento; sin conexión, se guardan y se envían después.')}</> : syncStatus.configured ? t('Entra con el mismo correo en todos tus dispositivos.') : t('Tus datos están solo en este dispositivo.')}</p></div></div>
-      {syncStatus.connected ? <form onSubmit={saveSyncPassword}>
-        <input type="password" autoComplete="new-password" minLength={12} required value={syncPassword} onChange={(event) => setSyncPassword(event.target.value)} placeholder={t('Contraseña nueva')} aria-label={t('Contraseña nueva')} />
-        <input type="password" autoComplete="new-password" minLength={12} required value={passwordConfirm} onChange={(event) => setPasswordConfirm(event.target.value)} placeholder={t('Repite la contraseña')} aria-label={t('Repite la contraseña')} />
-        <button className="primary-button" type="submit">{t('Guardar contraseña')}</button>
-        <button className="secondary-button" type="button" onClick={() => void signOut()}>{t('Cerrar sesión')}</button>
-        {syncMessage && <small>{syncMessage}</small>}
-      </form> : syncStatus.configured ? <form onSubmit={passwordMode ? signInWithPassword : codeSent ? verifyEmail : connect}>
-        <input type="email" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={email} onChange={(event) => { setEmail(event.target.value); setCodeSent(false); }} placeholder="tu@correo.com" aria-label={t('Correo')} />
-        {passwordMode ? <input type="password" autoComplete="current-password" required value={syncPassword} onChange={(event) => setSyncPassword(event.target.value)} placeholder={t('Contraseña')} aria-label={t('Contraseña')} /> : codeSent ? <input type="text" autoComplete="one-time-code" required value={emailProof} onChange={(event) => setEmailProof(event.target.value)} placeholder={t('Pega el enlace o el código')} aria-label={t('Enlace o código')} /> : null}
-        <button className="primary-button" type="submit" disabled={syncBusy}>{syncBusy ? t('Conectando…') : passwordMode ? t('Entrar') : codeSent ? t('Comprobar') : t('Enviar correo')}</button>
-        <button className="secondary-button" type="button" disabled={syncBusy} onClick={() => { setPasswordMode(!passwordMode); setCodeSent(false); setSyncMessage(''); }}>{passwordMode ? t('Entrar con un correo') : t('Usar contraseña')}</button>
-        {syncMessage && <small>{syncMessage}</small>}
-      </form> : <div className="status-chip"><Server size={14} /> {t('Solo en este dispositivo')}</div>}
-    </section>
     <section className="settings-section"><div className="settings-copy"><div><h2>{t('Contactar con el creador')}</h2><p>{t('¿Dudas, fallos o ideas? Escríbeme a')} <a href={`mailto:${creatorEmail}?subject=NoteHub`}>{creatorEmail}</a></p></div></div></section>
   </div></main>;
 }
