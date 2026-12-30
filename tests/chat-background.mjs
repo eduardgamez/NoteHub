@@ -63,13 +63,15 @@ try {
  const payload = (await completionRequest).postDataJSON();
  assert.equal(payload.model, 'gpt-6-sol');
  assert.equal(payload.effort, 'low');
- await page.getByText('Estoy comprobando la información disponible.', { exact: true }).waitFor({ timeout: 10000 }).catch(async (error) => { console.log('Chat error:', await page.locator('.ai-error').textContent().catch(() => 'none')); throw error; });
- await page.getByText('Ahora estoy contrastando los datos.', { exact: true }).waitFor();
+ await page.getByText(/^Estoy comprobando la información disponible\s*$/, { exact: true }).waitFor({ timeout: 10000 }).catch(async (error) => { console.log('Chat error:', await page.locator('.ai-error').textContent().catch(() => 'none')); throw error; });
+ await page.getByText(/^Ahora estoy contrastando los datos\s*$/, { exact: true }).waitFor();
  assert.equal(await page.locator('.chat-progress p').count(), 1);
- assert.equal(await page.getByText('Estoy comprobando la información disponible.', { exact: true }).count(), 0);
+ assert.equal(await page.locator('.chat-progress p .typing').count(), 1);
+ if (process.env.SHOT) { await page.setViewportSize({ width: 393, height: 852 }); await page.waitForTimeout(300); await page.locator('.message.assistant').screenshot({ path: process.env.SHOT }); await page.setViewportSize({ width: 1280, height: 720 }); }
+ assert.equal(await page.getByText(/^Estoy comprobando la información disponible\s*$/, { exact: true }).count(), 0);
  await page.getByRole('button', { name: 'Settings', exact: true }).click();
  await page.getByRole('button', { name: 'NoteHub home', exact: true }).click();
- await page.getByText('Ahora estoy contrastando los datos.', { exact: true }).waitFor();
+ await page.getByText(/^Ahora estoy contrastando los datos\s*$/, { exact: true }).waitFor();
  assert.equal(await page.getByRole('button', { name: 'Send', exact: true }).count(), 0);
  await page.getByRole('button', { name: 'Settings', exact: true }).click();
  // Let the response finish while the chat panel is unmounted.
@@ -82,7 +84,7 @@ try {
  // Stopping frees the chat at once and ends the model's process.
  await page.locator('.home-ai textarea').fill('Otra pregunta');
  await page.getByRole('button', { name: 'Send', exact: true }).click();
- await page.getByText('Ahora estoy contrastando los datos.', { exact: true }).waitFor();
+ await page.getByText(/^Ahora estoy contrastando los datos\s*$/, { exact: true }).waitFor();
  const starts = (await readFile(log, 'utf8')).match(/start/g).length;
  await page.getByRole('button', { name: 'Parar respuesta', exact: true }).click();
  await page.getByRole('button', { name: 'Send', exact: true }).waitFor();
