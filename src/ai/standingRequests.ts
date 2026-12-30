@@ -39,6 +39,12 @@ export function repeatingEvents(events: CalendarEvent[], now: Date, weeks?: numb
   }).slice(0, 10).map(({ title, label, starts }) => `${title}: ${label}, last one ${localDateText(new Date(Math.max(...starts)).toISOString())}`);
 }
 
+/** Goes with the review and with a chat answer that reads the calendar, so the AI can offer to take over a routine. */
+export function repeatingContext(events: CalendarEvent[], now: Date, weeks?: number) {
+  const repeating = repeatingEvents(events, now, weeks);
+  return repeating.length ? [{ id: 'repeating-events', type: 'repeating-events', content: repeating.join('\n') }] : [];
+}
+
 const minute = (value: unknown) => Math.floor(new Date(String(value)).getTime() / 60_000);
 const name = (value: unknown) => String(value).trim().toLocaleLowerCase();
 

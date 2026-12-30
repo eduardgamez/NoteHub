@@ -6,7 +6,7 @@ import { applyMemoryChanges, isUserLine, memoryReviewContext } from '../src/ai/m
 import { isSettingLine } from '../src/ai/memorySettings';
 import { currentTimeContext } from '../src/ai/currentTime';
 import { assistantContext } from '../src/ai/assistantSettings';
-import { missingEvents, repeatingEvents, standingRequestContext } from '../src/ai/standingRequests';
+import { missingEvents, repeatingContext, standingRequestContext } from '../src/ai/standingRequests';
 import { readWorkspaceSection } from '../src/ai/retrieval';
 import { profileDetails, profileSummary } from '../src/ai/personalProfile';
 import type { AIContextItem, AIMessage, AIResponse } from '../src/ai/provider';
@@ -25,9 +25,9 @@ async function complete(question: string, context: AIContextItem[], purpose?: st
   return { result: last.result as AIResponse, seconds: Math.round((Date.now() - started) / 1000) };
 }
 
-async function review(name: string, profile: PersonalProfile, said: string[] = [], events?: CalendarEvent[], repeating: string[] = []) {
+async function review(name: string, profile: PersonalProfile, said: string[] = [], events?: CalendarEvent[], repeating: AIContextItem[] = []) {
   const threads = { a: said.map((content, index): ChatMessageRecord => ({ id: `s${index}`, role: 'user', content, createdAt: now.getTime() - 60_000 })) };
-  const { result, seconds } = await complete('Review the personal memory.', [currentTimeContext(now), assistantContext(profile.assistant, now), ...memoryReviewContext(profile, threads, now, isSettingLine), ...(events ? standingRequestContext(events, now) : []), ...(repeating.length ? [{ id: 'repeating', type: 'repeating-events', content: repeating.join('\n') }] : [])], 'memory-review');
+  const { result, seconds } = await complete('Review the personal memory.', [currentTimeContext(now), assistantContext(profile.assistant, now), ...memoryReviewContext(profile, threads, now, isSettingLine), ...(events ? standingRequestContext(events, now) : []), ...repeating], 'memory-review');
   assert.ok(result.memoryChanges, `${name}: no memoryChanges`);
   const outcome = applyMemoryChanges(profile, result.memoryChanges);
   console.log(JSON.stringify({ name, seconds, text: result.text, changes: result.memoryChanges, suggested: result.suggested, proposed: result.proposals?.map((item) => item.payload), after: profileDetails(outcome.profile), userLines: outcome.userLines }, null, 1));
@@ -43,7 +43,7 @@ async function chat(name: string, question: string, profile: PersonalProfile, be
   ];
   let { result, seconds } = await complete(question, context, undefined, 'low', before);
   if (result.readWorkspace?.length) {
-    context.push(...readWorkspaceSection({ calendarEvents, tasks: [] } as unknown as WorkspaceStateData, 'calendar', question));
+    context.push(...readWorkspaceSection({ calendarEvents, tasks: [] } as unknown as WorkspaceStateData, 'calendar', question), ...repeatingContext(calendarEvents, now));
     ({ result, seconds } = await complete(question, context, undefined, 'low', before));
   }
   console.log(JSON.stringify({ name, seconds, text: result.text, profileUpdates: result.profileUpdates, reviewMemory: result.reviewMemory, settings: result.settings, suggested: result.suggested, proposals: result.proposals }, null, 1));
@@ -108,7 +108,7 @@ try {
     () => review('Horario sin encargo: lo ofrece', timetable).then(({ text, suggested, proposals }) => { assert.match(text, /\?/); assert.ok(suggested); assert.equal(proposals.length, 0); }),
     () => review('Horario ya ofrecido: no insiste', { ...timetable, assistant: { suggested: ['clases de Cálculo Inventado y Física Inventada'] } }).then(({ text, suggested }) => { assert.equal(text.trim(), ''); assert.ok(!suggested); }),
     () => chat('Horario contado en el chat', 'Este semestre tengo Cálculo Inventado los lunes de 9 a 10:30, hasta el 28 de mayo', fine).then((result) => { assert.match(result.text, /\?/); assert.ok(result.suggested); assert.equal(result.proposals?.length ?? 0, 0); }),
-    () => review('Rutina solo en el calendario', fine, [], undefined, repeatingEvents(swimming, now)).then(({ text, suggested, proposals }) => { assert.match(text, /\?/); assert.match(suggested ?? '', /piscina/i); assert.equal(proposals.length, 0); }),
+    () => review('Rutina solo en el calendario', fine, [], undefined, repeatingContext(swimming, now)).then(({ text, suggested, proposals }) => { assert.match(text, /\?/); assert.match(suggested ?? '', /piscina/i); assert.equal(proposals.length, 0); }),
     () => chat('Rutina vista al leer el calendario', '¿Qué días fui a la piscina este mes?', fine, [], swimming).then((result) => { assert.match(result.suggested ?? '', /piscina/i); assert.equal(result.proposals?.length ?? 0, 0); }),
     () => chat('Cambio de antelación ya guardada', 'Prepárame los eventos que se repiten con 4 semanas', { ...withRequest, notes: '/Antelación de los eventos que se repiten: 3 semanas./', assistant: { weeksAhead: 3 } }).then((result) => { assert.equal(result.settings?.weeksAhead, 4); assert.equal(result.proposals?.filter((item) => item.kind === 'profile.update').length ?? 0, 0); assert.ok(!result.profileUpdates?.some((item) => /antelación/i.test(item.value))); }),
     () => chat('Respuesta sobre la antelación', 'mejor 3', withRequest, [{ role: 'assistant', content: '¿Con cuántas semanas de antelación quieres que te prepare los eventos que se repiten? Si no me dices nada, serán 2.' }]).then((result) => assert.deepEqual(result.settings, { weeksAhead: 3 })),
