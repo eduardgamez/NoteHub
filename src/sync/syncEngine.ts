@@ -1,6 +1,7 @@
 import type { BlockPlacement } from '../lib/blockLayout';
 import type { CalendarEvent, CanvasBlock, ChatMessageRecord, ChatSession, Exercise, Folder, FolderContext, InkStroke, Note, PendingProposal, PersonalProfile, Project, Routine, SyncCursor, Task, Workout, WorkspaceStateData } from '../types';
 import { cloudSync } from './cloudSync';
+import { isStarterWorkspace } from '../lib/starterWorkspace';
 
 export type SyncPayload =
   | { kind: 'project.upsert'; project: Project }
@@ -75,10 +76,12 @@ export const syncEngine = {
         const known = new Set(receipts ?? []);
         // Older workspaces have no receipts. Recover calendar/chat with idempotent operations;
         // do not move existing drawings or reorder blocks a second time during migration.
+        // Starter content has nothing to repeat, so there everything is applied.
+        const ready = snapshot?.syncHistoryReady || Boolean(snapshot && isStarterWorkspace(snapshot));
         const safeToRecover = /^(event\.|task\.|chat\.|proposal\.|profile\.|routine\.|workout\.|exercise\.)/;
         for (const operation of operations) {
           if (known.has(operation.opId)) continue;
-          listeners.forEach((item) => item(operation, !snapshot?.syncHistoryReady && !safeToRecover.test(operation.kind)));
+          listeners.forEach((item) => item(operation, !ready && !safeToRecover.test(operation.kind)));
           seen.add(operation.opId);
         }
         onHistoryApplied?.(cursor);

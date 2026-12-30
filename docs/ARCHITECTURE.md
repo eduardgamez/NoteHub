@@ -37,6 +37,7 @@ Every local mutation is immediately reflected in Zustand, then debounced to Inde
 When signed in, the client:
 
 - opens the local workspace immediately when it belongs to the saved session, and loads a cloud snapshot only if there is no usable local workspace;
+- on a device without a usable workspace, stays on the opening screen and retries if the snapshot cannot be read, so an incomplete copy is never opened or uploaded; if the account has no snapshot yet, rebuilds from the full history;
 - subscribes to new inserts and lists the operations since its saved cursor (`syncCursor`, minus one hour of overlap for rows that commit late), downloading only the ones without a receipt; without a cursor it lists every identifier once;
 - saves the cursor in the same record as the data and receipts it describes, and only after every operation before it has been applied;
 - catches up again whenever the live connection (re)joins, holding live changes until older ones are applied, and retries with increasing delays;
