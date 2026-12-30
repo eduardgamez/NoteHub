@@ -245,14 +245,14 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
         {share ? <label className="gym-bodyweight">{t('Peso corporal')}<input aria-label={t('Peso corporal')} type="number" inputMode="decimal" min="0" max="400" step=".1" placeholder="—" value={active.bodyweight ?? ''} onFocus={(event) => event.target.select()}
           onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) onChange({ ...active, bodyweight: Math.min(400, value) || undefined }); }} />kg{share < 1 && <small>{t`cuenta el ${Math.round(share * 100)} %`}</small>}</label> : null}
 
-        <div className="gym-set gym-set-head">{log.sets[0] && rests.has(log.sets[0].id) ? <RestMark seconds={rests.get(log.sets[0].id)!} /> : <span>{t('Serie')}</span>}<span>{share == null ? 'kg' : '+kg'}</span><span>{t('Reps')}</span><span title={t('Repeticiones en reserva')}>RIR</span><span /></div>
+        <div className="gym-set gym-set-head"><span>{t('Serie')}</span><span>{share == null ? 'kg' : '+kg'}</span><span>{t('Reps')}</span><span title={t('Repeticiones en reserva')}>RIR</span><span /></div>
         {log.sets.map((set, index) => {
           if (!set.type) position++;
           const before = last[index];
           const isRecord = set.completed && set.type !== 'warmup' && record != null && set.weight > record;
           return <div className={`gym-set ${set.completed ? 'completed' : set.edited ? '' : 'untouched'}`} key={set.id} {...swipe}>
             <button className={`gym-set-number ${set.type ?? ''}`} aria-label={t`Tipo de serie ${index + 1}`} aria-expanded={setMenu === set.id} onClick={() => setSetMenu(setMenu === set.id ? null : set.id)}>{set.type ? typeMark[set.type] : position}</button>
-            {index > 0 && rests.has(set.id) && <RestMark seconds={rests.get(set.id)!} />}
+            {rests.has(set.id) && <RestMark seconds={rests.get(set.id)!} />}
             <span className="gym-cell" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setWeighing(null); }}>{weighing === set.id && exercise && canHaveBase(exercise) && <BaseWeight exercise={exercise} />}<input aria-label={t`Peso serie ${index + 1}`} type="number" inputMode="decimal" min="0" step=".5" value={set.weight} onFocus={(event) => { setWeighing(set.id); event.target.select(); }}
               onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { weight: value, edited: true }); }} />{before && before.weight !== set.weight && <small title={t('La vez anterior')}>{num(before.weight)}</small>}</span>
             <span className="gym-cell"><input id={`reps-${set.id}`} aria-label={t`Repeticiones serie ${index + 1}`} type="number" inputMode="numeric" min="0" step="1" value={set.reps} onFocus={(event) => event.target.select()}
