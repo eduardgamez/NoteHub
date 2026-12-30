@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
-const server = spawn('npm', ['run', 'dev:web', '--', '--host', '127.0.0.1', '--port', '5186', '--strictPort'], { stdio: 'ignore' });
+const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5186', '--strictPort'], { stdio: 'ignore' });
 let browser;
 try {
   browser = await chromium.launch();
