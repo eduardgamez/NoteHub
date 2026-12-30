@@ -44,6 +44,16 @@ describe('daily memory review in the chat', () => {
     expect(reviewed(1)).toBe(false);
   });
 
+  it('applies every update of the review but at most 3 in other messages', async () => {
+    const facts = (prefix: string) => ({ text: prefix, profileUpdates: [1, 2, 3, 4, 5].map((n) => ({ field: 'notes' as const, value: `${prefix} ${n}` })) });
+    complete.mockResolvedValueOnce(facts('Revisado')).mockResolvedValueOnce(facts('Normal'));
+    render(<AIChat global />);
+    await ask('uno', 1);
+    await waitFor(() => expect(useWorkspace.getState().personalProfile.notes.match(/Revisado/g)).toHaveLength(5));
+    await ask('dos', 2);
+    await waitFor(() => expect(useWorkspace.getState().personalProfile.notes.match(/Normal/g)).toHaveLength(3));
+  });
+
   it('tries again with the next message when the first request fails', async () => {
     complete.mockRejectedValueOnce(new Error('Sin conexión')).mockResolvedValue({ text: 'Vale' });
     render(<AIChat global />);

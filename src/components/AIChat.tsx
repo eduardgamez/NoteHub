@@ -277,7 +277,7 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
       for (let round = 0; round < 6; round++) {
         response = await aiProvider.complete(history, context, { global, web: webEnabled, model: providerId === 'gemini' ? selectedModel || undefined : subscription ? selectedCodexModel || undefined : undefined, thinking: providerId === 'gemini' ? extendedReasoning ? 'extended' : 'standard' : undefined, effort: subscription ? codexEffort || undefined : undefined, onProgress: progress });
         if (response.progress?.trim()) progress(response.progress);
-        profileUpdates.splice(0, profileUpdates.length, ...validProfileUpdates(response.profileUpdates));
+        profileUpdates.splice(0, profileUpdates.length, ...validProfileUpdates(response.profileUpdates).slice(0, reviewingProfile ? undefined : 3));
         response.sources?.forEach((source) => { if (/^https?:\/\//.test(source.url)) sourceLinks.set(source.url, source); });
         const searchRequested = searchOnRequest && !greetingOnly && !webEnabled && response.searchWeb === true;
         if (searchRequested) webEnabled = true;

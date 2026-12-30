@@ -45,7 +45,7 @@ export function validProfileUpdates(value: unknown): ProfileUpdate[] {
   return value.filter((item): item is ProfileUpdate =>
     typeof item === 'object' && item !== null && fields.has(item.field) && typeof item.value === 'string' && item.value.trim().length > 0 && item.value.length <= 2400 &&
     (item.replace === undefined || (Array.isArray(item.replace) && item.replace.length <= 12 && item.replace.every((target: { field?: unknown; value?: unknown }) => target && fields.has(String(target.field)) && typeof target.value === 'string' && target.value.trim().length > 0 && target.value.length <= 2400))),
-  ).slice(0, 3).map((item) => ({ field: item.field, value: item.value.trim(), ...(item.replace ? { replace: item.replace.map((target) => ({ field: target.field, value: target.value.trim() })) } : {}) }));
+  ).map((item) => ({ field: item.field, value: item.value.trim(), ...(item.replace ? { replace: item.replace.map((target) => ({ field: target.field, value: target.value.trim() })) } : {}) }));
 }
 
 /** A non-empty marker, so removals also pass through servers that reject empty values. */
