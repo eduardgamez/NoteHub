@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -48,14 +48,14 @@ const startBroker = async () => {
   return child;
 };
 const call = (path, options = {}, user = 'owner') => fetch(`${origin}${path}`, { ...options, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${user}` } });
-const available = async () => { const status = await (await call('/api/ai/status?claude=1')).json(); return status.providers.claude === true && !status.claudeInstalled; }; // Installed is only reported without a paired computer.
+const available = async () => { const status = await (await call('/api/ai/status?claude=1')).json(); return status.providers.claude === true; };
 const ask = async () => {
   const response = await call('/api/ai/complete', { method: 'POST', body: JSON.stringify({ provider: 'claude', messages: [{ role: 'user', content: 'Hola, ¿qué tal? 😀' }], context: [], permissions: {} }) });
   const body = await response.json();
   assert.equal(response.status, 200, JSON.stringify(body));
   assert.match(body.text, /^system \d{4,}$/);
 };
-const powershell = (command) => execFileSync('powershell', ['-NoProfile', '-Command', command], { encoding: 'utf8' }).trim();
+const powershell = (command) => execFileSync('powershell', ['-NoProfile', '-Command', command], { encoding: 'utf8', env: { ...process.env, PSModulePath: '' } }).trim();
 const bridges = () => powershell("(Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | Where-Object { $_.CommandLine -like '*claude-bridge.mjs*' }).ProcessId").split(/\s+/).filter(Boolean);
 let bridge;
 const connect = async () => {
@@ -72,6 +72,7 @@ const connect = async () => {
     bridge = spawn(process.execPath, [program], { env, stdio: 'inherit' });
     started.push(bridge);
   }
+  assert.ok(existsSync(join(folder, 'computers.json')), 'This computer was not paired.');
 };
 
 try {
