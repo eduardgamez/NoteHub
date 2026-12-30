@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight, Plus } from 'lucide-react';
+import { ChevronDown, ChevronRight, Download, Plus, Upload } from 'lucide-react';
 import { locale, t } from '../../i18n';
 import { saveFile } from '../../lib/saveFile';
 import { useWorkspace } from '../../store/useWorkspace';
@@ -35,8 +35,8 @@ export function WorkoutTransfer() {
   }
   return <div className="gym-transfer">
     <input ref={input} type="file" hidden accept=".csv,text/csv,text/comma-separated-values,text/plain" aria-label={t('Archivo de entrenos')} onChange={(event) => { const file = event.currentTarget.files?.[0]; if (file) void open(file); event.currentTarget.value = ''; }} />
-    <button type="button" className="secondary-button" onClick={() => input.current?.click()}>{t('Importar entrenos')}</button>
-    {workouts.length > 0 && <button type="button" className="secondary-button" onClick={() => void saveFile(`NoteHub-${new Date().toLocaleDateString('sv')}.csv`, 'text/csv', hevyCsv(workouts, exercises))}>{t('Exportar entrenos')}</button>}
+    <button type="button" className="secondary-button" onClick={() => input.current?.click()}><Download size={14} />{t('Importar entrenos')}</button>
+    {workouts.length > 0 && <button type="button" className="secondary-button" onClick={() => void saveFile(`NoteHub-${new Date().toLocaleDateString('sv')}.csv`, 'text/csv', hevyCsv(workouts, exercises))}><Upload size={14} />{t('Exportar entrenos')}</button>}
     {plan && <ImportSheet plan={plan} names={names} onClose={() => setPlan(null)}
       pick={(onPick, onClose) => <ExercisePicker single exercises={exercises} exclude={[]} onCreate={createExercise} onClose={onClose} onAdd={([id]) => onPick(id)} />} onSave={(pairing) => {
       const result = applyPlan(plan, pairing, exercises);
