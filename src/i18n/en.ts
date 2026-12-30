@@ -88,6 +88,7 @@ export const en: Record<string, string> = {
   "Crear evento": "Create event",
   "Bloque eliminado": "Block deleted",
   "Resumiendo la parte antigua del chat": "Summarizing the older part of the chat",
+  "Pensando": "Thinking",
   "Revisando la memoria personal…": "Reviewing your personal memory…",
   "No he podido revisar la memoria personal. Vuelve a pedírmelo en un momento.": "I could not review your personal memory. Ask me again in a moment.",
   "Has alcanzado un límite de Gemini API. Prueba otro modelo o consulta tu cuota.": "You have reached a Gemini API limit. Try another model or check your quota.",

@@ -55,7 +55,7 @@ export function watchPanelDismiss(close: (panel: SidePanel) => void) {
     const element = target.closest<HTMLElement>(PANELS[panel])!;
     const sheet = panel === 'ai' && window.matchMedia(OVERLAY).matches;
     // The sheet goes down from its header, or from the conversation once it is scrolled to the top.
-    if (sheet ? Boolean(target.closest('textarea, .ai-model-menu, .ai-chat-history')) || (target.closest('.ai-thread')?.scrollTop ?? 0) > 0 : scrollsSideways(target, element)) return;
+    if (sheet ? Boolean(target.closest('textarea, .ai-model-menu, .ai-chat-history, .chat-thought')) || (target.closest('.ai-thread')?.scrollTop ?? 0) > 0 : scrollsSideways(target, element)) return;
     swipe = { panel, element, axis: sheet ? 'y' : 'x', direction: panel === 'sidebar' ? -1 : 1, x: event.touches[0].clientX, y: event.touches[0].clientY, time: event.timeStamp, dragging: false, moved: 0 };
   };
   const progress = (touch: Touch) => {
