@@ -432,8 +432,8 @@ export function CanvasWorkspace() {
         </div>
         <InkLayer noteId={note.id} mode={tool} toWorld={toPage} layout={layout} moving={inkMove} />
         {marquee && <div className="ink-selection-marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.width, height: marquee.height }} />}
-        {strokeBox && <div className={`ink-selection-box ${strokeBox.x + strokeBox.width + 34 > pageWidth ? 'handle-left' : ''}`} role="group" aria-label="Selected drawing" style={{ left: strokeBox.x + (inkMove?.dx ?? 0), top: strokeBox.y + (inkMove?.dy ?? 0), width: strokeBox.width, height: strokeBox.height }}>
-          <button type="button" className="ink-move-handle" aria-label="Move selected drawing" title="Move drawing" onPointerDown={(event) => {
+        {strokeBox && <div className={`ink-selection-box ${strokeBox.x + strokeBox.width + 34 > pageWidth ? 'handle-left' : ''}`} role="group" aria-label="Dibujo seleccionado" style={{ left: strokeBox.x + (inkMove?.dx ?? 0), top: strokeBox.y + (inkMove?.dy ?? 0), width: strokeBox.width, height: strokeBox.height }}>
+          <button type="button" className="ink-move-handle" aria-label="Mover dibujo" title="Mover dibujo" onPointerDown={(event) => {
             event.preventDefault();
             event.stopPropagation();
             inkMoveRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, ids: selectedStrokeIds };

@@ -55,5 +55,5 @@ export function PanelResizer({ panel }: { panel: Panel }) {
     event.currentTarget.parentElement?.style.removeProperty(VARS[panel]);
     try { localStorage.removeItem(STORAGE[panel]); } catch { /* storage unavailable */ }
   };
-  return <div className={`panel-resizer resize-${panel}`} role="separator" aria-orientation="vertical" aria-label={panel === 'sidebar' ? 'Resize project explorer' : 'Resize AI panel'} onPointerDown={onPointerDown} onDoubleClick={onDoubleClick} />;
+  return <div className={`panel-resizer resize-${panel}`} role="separator" aria-orientation="vertical" aria-label={panel === 'sidebar' ? 'Ancho de los documentos' : 'Ancho de la IA'} onPointerDown={onPointerDown} onDoubleClick={onDoubleClick} />;
 }

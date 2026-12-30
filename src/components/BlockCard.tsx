@@ -257,13 +257,13 @@ export const BlockCard = memo(function BlockCard({ block, zoom, selected, active
     data-block-id={block.id}
   >
     <div className="block-chrome">
-      <button className="drag-handle" title="Drag block" onPointerDown={(event) => startAction(event, 'drag')} onPointerMove={moveAction} onPointerUp={endAction}><GripVertical size={16} /></button>
-      <span className="block-kind">{{ text: 'Text', code: block.language === 'c' ? 'C' : block.language ?? 'Python', checklist: 'Checklist', image: 'Image', table: 'Table', list: 'List', drawing: 'Drawing space' }[block.type]}</span>
+      <button className="drag-handle" title="Arrastrar bloque" onPointerDown={(event) => startAction(event, 'drag')} onPointerMove={moveAction} onPointerUp={endAction}><GripVertical size={16} /></button>
+      <span className="block-kind">{{ text: 'Texto', code: block.language === 'c' ? 'C' : block.language ?? 'Python', checklist: 'Tareas', image: 'Imagen', table: 'Tabla', list: 'Lista', drawing: 'Dibujo' }[block.type]}</span>
       <div className="block-actions">
-        <button title="Ask AI" onClick={() => onAskAI()}><Sparkles size={14} /></button>
-        <button title="Duplicate" onClick={duplicate}><Copy size={14} /></button>
-        {!block.isTitle && <button title="Delete" onClick={() => { if (!selected) selectBlock(block.id); removeSelectedBlocks(); }}><Trash2 size={14} /></button>}
-        <button type="button" className="reorder-handle" title="Move block" aria-label="Move block" onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId); onReorderStart(block.id, event.clientX, event.clientY); }} onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) onReorderMove(block.id, event.clientX, event.clientY); }} onPointerUp={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) { onReorderEnd(block.id); event.currentTarget.releasePointerCapture(event.pointerId); } }} onPointerCancel={() => onReorderEnd(block.id, true)}><GripVertical size={15} /></button>
+        <button title="Preguntar a la IA" onClick={() => onAskAI()}><Sparkles size={14} /></button>
+        <button title="Duplicar" onClick={duplicate}><Copy size={14} /></button>
+        {!block.isTitle && <button title="Eliminar" onClick={() => { if (!selected) selectBlock(block.id); removeSelectedBlocks(); }}><Trash2 size={14} /></button>}
+        <button type="button" className="reorder-handle" title="Mover bloque" aria-label="Mover bloque" onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId); onReorderStart(block.id, event.clientX, event.clientY); }} onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) onReorderMove(block.id, event.clientX, event.clientY); }} onPointerUp={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) { onReorderEnd(block.id); event.currentTarget.releasePointerCapture(event.pointerId); } }} onPointerCancel={() => onReorderEnd(block.id, true)}><GripVertical size={15} /></button>
       </div>
     </div>
 
@@ -271,24 +271,24 @@ export const BlockCard = memo(function BlockCard({ block, zoom, selected, active
         <button type="button" className="format-bubble" title="Editar texto seleccionado" aria-label="Editar texto seleccionado" aria-expanded={formatOpen} onPointerDown={(event) => event.preventDefault()} onClick={() => { setFormatOpen(!formatOpen); setColorPickerOpen(false); }}><Pencil size={15} /></button>
         <button type="button" className="format-bubble selection-ai-bubble" title="Enviar selección a la IA" aria-label="Enviar selección a la IA" onPointerDown={(event) => event.preventDefault()} onClick={askAIAboutSelection}><Sparkles size={15} /></button>
         {formatOpen && (selectionMode !== 'rich' ? <div className={`rich-formatbar code-selection-formatbar ${selectionMode === 'readonly' ? 'readonly-selection-formatbar' : ''}`}>
-          <button title="Copy selected text" onMouseDown={(event) => { event.preventDefault(); format('copy'); }}><Copy size={13} /></button>
-          {selectionMode === 'code' && <button title="Cut selected code" onMouseDown={(event) => { event.preventDefault(); format('cut'); }}><Scissors size={13} /></button>}
+          <button title="Copiar" onMouseDown={(event) => { event.preventDefault(); format('copy'); }}><Copy size={13} /></button>
+          {selectionMode === 'code' && <button title="Cortar" onMouseDown={(event) => { event.preventDefault(); format('cut'); }}><Scissors size={13} /></button>}
         </div> : <div className="rich-formatbar">
-        <label className="font-size-control"><select title="Font size" defaultValue="3" onChange={(event) => format('fontSize', event.target.value)}>
+        <label className="font-size-control"><select title="Tamaño del texto" defaultValue="3" onChange={(event) => format('fontSize', event.target.value)}>
           <option value="2">S</option><option value="3">M</option><option value="4">L</option><option value="5">XL</option>
         </select><span aria-hidden="true">T</span><ChevronDown size={12} aria-hidden="true" /></label>
-        <button title="Bold" onMouseDown={(event) => { event.preventDefault(); format('bold'); }}><Bold size={13} /></button>
-        <button title="Italic" onMouseDown={(event) => { event.preventDefault(); format('italic'); }}><Italic size={13} /></button>
-        <button title="Underline" aria-pressed={underlineActive} onMouseDown={(event) => { event.preventDefault(); format('underline'); }}><Underline size={13} /></button>
-        <button type="button" title="Text color" className="color-tool" aria-expanded={colorPickerOpen} onPointerDown={(event) => event.preventDefault()} onClick={() => setColorPickerOpen(!colorPickerOpen)}><i style={{ background: selectedColor }} /></button>
-        <button title="Highlight" onMouseDown={(event) => { event.preventDefault(); format('hiliteColor', '#f2e9b9'); }}><Highlighter size={13} /></button>
-        <button title="Align left" onMouseDown={(event) => { event.preventDefault(); format('justifyLeft'); }}><AlignLeft size={13} /></button>
-        <button title="Bulleted list" onMouseDown={(event) => { event.preventDefault(); format('insertUnorderedList'); }}><List size={13} /></button>
-        <button title="Link" onMouseDown={(event) => { event.preventDefault(); editLink(); }}><Link size={13} /></button>
-        <button title="Code formatting" onMouseDown={(event) => { event.preventDefault(); toggleCodeFormatting(); }}><Code2 size={13} /></button>
-        {colorPickerOpen && <div className="text-color-palette" role="group" aria-label="Text colors">
+        <button title="Negrita" onMouseDown={(event) => { event.preventDefault(); format('bold'); }}><Bold size={13} /></button>
+        <button title="Cursiva" onMouseDown={(event) => { event.preventDefault(); format('italic'); }}><Italic size={13} /></button>
+        <button title="Subrayado" aria-pressed={underlineActive} onMouseDown={(event) => { event.preventDefault(); format('underline'); }}><Underline size={13} /></button>
+        <button type="button" title="Color del texto" className="color-tool" aria-expanded={colorPickerOpen} onPointerDown={(event) => event.preventDefault()} onClick={() => setColorPickerOpen(!colorPickerOpen)}><i style={{ background: selectedColor }} /></button>
+        <button title="Resaltar" onMouseDown={(event) => { event.preventDefault(); format('hiliteColor', '#f2e9b9'); }}><Highlighter size={13} /></button>
+        <button title="Alinear a la izquierda" onMouseDown={(event) => { event.preventDefault(); format('justifyLeft'); }}><AlignLeft size={13} /></button>
+        <button title="Lista" onMouseDown={(event) => { event.preventDefault(); format('insertUnorderedList'); }}><List size={13} /></button>
+        <button title="Enlace" onMouseDown={(event) => { event.preventDefault(); editLink(); }}><Link size={13} /></button>
+        <button title="Formato de código" onMouseDown={(event) => { event.preventDefault(); toggleCodeFormatting(); }}><Code2 size={13} /></button>
+        {colorPickerOpen && <div className="text-color-palette" role="group" aria-label="Colores del texto">
           <div className="text-color-swatches">{textColors.map(({ name, value }) => <button key={value} type="button" className={selectedColor === value ? 'selected' : ''} style={{ background: value }} aria-label={name} title={name} onPointerDown={(event) => event.preventDefault()} onClick={() => applyTextColor(value)} />)}</div>
-          <label className="text-color-custom">Custom color <input type="color" aria-label="Custom text color" value={selectedColor} onPointerDown={() => { colorDialogRef.current = true; }} onFocus={() => { colorDialogRef.current = true; }} onBlur={() => { requestAnimationFrame(() => { colorDialogRef.current = false; }); }} onChange={(event) => { applyTextColor(event.target.value); requestAnimationFrame(() => { colorDialogRef.current = false; }); }} /></label>
+          <label className="text-color-custom">Otro color <input type="color" aria-label="Otro color del texto" value={selectedColor} onPointerDown={() => { colorDialogRef.current = true; }} onFocus={() => { colorDialogRef.current = true; }} onBlur={() => { requestAnimationFrame(() => { colorDialogRef.current = false; }); }} onChange={(event) => { applyTextColor(event.target.value); requestAnimationFrame(() => { colorDialogRef.current = false; }); }} /></label>
         </div>}
         </div>)}
       </div>, document.body)}
@@ -306,7 +306,7 @@ export const BlockCard = memo(function BlockCard({ block, zoom, selected, active
     {block.type === 'table' && <TableBlock block={block} zoom={zoom} />}
     {block.type === 'drawing' && <div className="drawing-space" />}
 
-    <button className="resize-handle" aria-label={block.type === 'drawing' ? 'Resize drawing height' : 'Resize block'} title={block.type === 'drawing' ? 'Drag to change drawing height' : 'Resize block'} onPointerDown={(event) => startAction(event, 'resize')} onPointerMove={moveAction} onPointerUp={endAction} />
+    <button className="resize-handle" aria-label={block.type === 'drawing' ? 'Cambiar altura del dibujo' : 'Cambiar tamaño'} title={block.type === 'drawing' ? 'Arrastra para cambiar la altura' : 'Cambiar tamaño'} onPointerDown={(event) => startAction(event, 'resize')} onPointerMove={moveAction} onPointerUp={endAction} />
   </article>;
 });
 
@@ -426,17 +426,17 @@ function TableBlock({ block, zoom }: { block: CanvasBlock; zoom: number }) {
         {columnWidths?.length && <colgroup>{columnWidths.map((width, index) => <col key={index} style={{ width: `${width}px` }} />)}</colgroup>}
         <tbody>{rows.map((cells, rowIndex) => <tr key={rowIndex} style={{ height: rowHeights?.[rowIndex] }}>{cells.map((cell, columnIndex) => <td key={columnIndex}>
           <div className="table-cell-editor" data-row={rowIndex} data-column={columnIndex} contentEditable suppressContentEditableWarning onFocus={() => setActiveCell({ row: rowIndex, column: columnIndex })} onBlur={(event) => update(rowIndex, columnIndex, event.currentTarget.innerHTML)} dangerouslySetInnerHTML={{ __html: block.tableRichText ? cell : escapeHtml(cell) }} />
-          <span className="table-column-resizer" role="separator" tabIndex={0} aria-label={`Resize column ${columnIndex + 1}`} title="Drag to resize · Shift: all columns" aria-orientation="vertical" aria-valuenow={columnWidths?.[columnIndex]} onPointerDown={(event) => startResize(event, 'column', columnIndex)} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} onKeyDown={(event) => resizeWithKeyboard(event, 'column', columnIndex)} />
-          <span className="table-row-resizer" role="separator" tabIndex={0} aria-label={`Resize row ${rowIndex + 1}`} title="Drag to resize · Shift: all rows" aria-orientation="horizontal" aria-valuenow={rowHeights?.[rowIndex]} onPointerDown={(event) => startResize(event, 'row', rowIndex)} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} onKeyDown={(event) => resizeWithKeyboard(event, 'row', rowIndex)} />
+          <span className="table-column-resizer" role="separator" tabIndex={0} aria-label={`Ancho de la columna ${columnIndex + 1}`} title="Arrastra para cambiar el ancho · Mayús: todas" aria-orientation="vertical" aria-valuenow={columnWidths?.[columnIndex]} onPointerDown={(event) => startResize(event, 'column', columnIndex)} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} onKeyDown={(event) => resizeWithKeyboard(event, 'column', columnIndex)} />
+          <span className="table-row-resizer" role="separator" tabIndex={0} aria-label={`Alto de la fila ${rowIndex + 1}`} title="Arrastra para cambiar el alto · Mayús: todas" aria-orientation="horizontal" aria-valuenow={rowHeights?.[rowIndex]} onPointerDown={(event) => startResize(event, 'row', rowIndex)} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} onKeyDown={(event) => resizeWithKeyboard(event, 'row', rowIndex)} />
         </td>)}</tr>)}</tbody>
       </table></div>
       <div className="table-control table-column-control">
-        <button type="button" aria-label="Add column" title="Add column" onClick={addColumn}>+</button>
+        <button type="button" aria-label="Añadir columna" title="Añadir columna" onClick={addColumn}>+</button>
         <span>Col</span>
-        <button type="button" aria-label="Remove last column" title="Remove last column" disabled={columnCount === 0} onClick={() => updateStructure(rows.map((cells) => cells.slice(0, -1)), columnWidths?.slice(0, -1), rowHeights, columnCount - 1)}>−</button>
+        <button type="button" aria-label="Quitar última columna" title="Quitar última columna" disabled={columnCount === 0} onClick={() => updateStructure(rows.map((cells) => cells.slice(0, -1)), columnWidths?.slice(0, -1), rowHeights, columnCount - 1)}>−</button>
       </div>
     </div>
-    <div className="table-control table-row-control"><button type="button" onClick={addRow}>+ Row</button><button type="button" aria-label="Remove last row" title="Remove last row" disabled={rows.length === 0} onClick={() => updateStructure(rows.slice(0, -1), columnWidths, rowHeights?.slice(0, -1))}>−</button></div>
+    <div className="table-control table-row-control"><button type="button" onClick={addRow}>+ Fila</button><button type="button" aria-label="Quitar última fila" title="Quitar última fila" disabled={rows.length === 0} onClick={() => updateStructure(rows.slice(0, -1), columnWidths, rowHeights?.slice(0, -1))}>−</button></div>
   </div>;
 }
 

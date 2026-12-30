@@ -43,5 +43,5 @@ export function PWAStatus() {
   }, []);
 
   if (dismissed || (!installPrompt && !waiting)) return null;
-  return <div className="pwa-toast">{waiting ? <RefreshCw size={16} /> : <Download size={16} />}<div><strong>{waiting ? 'NoteHub update ready' : 'Install NoteHub'}</strong><small>{waiting ? 'Reload to use the latest version.' : 'Use it like an app, even when the network drops.'}</small></div><button onClick={() => { if (waiting) waiting.postMessage({ type: 'SKIP_WAITING' }); else void installPrompt?.prompt(); }}>{waiting ? 'Update' : 'Install'}</button><button className="dismiss" onClick={() => setDismissed(true)}><X size={14} /></button></div>;
+  return <div className="pwa-toast">{waiting ? <RefreshCw size={16} /> : <Download size={16} />}<div><strong>{waiting ? 'Hay una versión nueva' : 'Instalar NoteHub'}</strong><small>{waiting ? 'Actualiza para usarla.' : 'Úsalo como una app, también sin conexión.'}</small></div><button onClick={() => { if (waiting) waiting.postMessage({ type: 'SKIP_WAITING' }); else void installPrompt?.prompt(); }}>{waiting ? 'Actualizar' : 'Instalar'}</button><button className="dismiss" aria-label="Cerrar aviso" onClick={() => setDismissed(true)}><X size={14} /></button></div>;
 }

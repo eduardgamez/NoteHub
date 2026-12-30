@@ -27,7 +27,7 @@ import { eventTime } from '../ai/standingRequests';
 import { REMOVED_LINE, mayRetryReview, runMemoryReview } from '../ai/runMemoryReview';
 import { profileDetails, profileSummary, validProfileUpdates } from '../ai/personalProfile';
 
-interface AIChatProps { global?: boolean; compact?: boolean; home?: boolean }
+interface AIChatProps { global?: boolean; compact?: boolean }
 const AIMessageContent = lazy(() => import('./AIMessageContent').then((module) => ({ default: module.AIMessageContent })));
 
 function formatModelLabel(providerName: string, modelName: string) {
@@ -40,8 +40,10 @@ function formatModelLabel(providerName: string, modelName: string) {
 }
 
 function effortLabel(effort: string) {
-  return ({ minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max', ultra: 'Ultra' } as Record<string, string>)[effort] ?? effort;
+  return ({ minimal: 'Mínimo', low: 'Bajo', medium: 'Medio', high: 'Alto', xhigh: 'Muy alto', max: 'Máximo', ultra: 'Ultra' } as Record<string, string>)[effort] ?? effort;
 }
+
+const chatTitle = (title: string) => title === 'New chat' ? 'Chat nuevo' : title;
 
 function newChatMessage(role: ChatMessageRecord['role'], content: string, sources?: ChatMessageRecord['sources']): ChatMessageRecord {
   return { id: crypto.randomUUID(), role, content, sources, createdAt: Date.now() };
@@ -62,7 +64,7 @@ function cachedTranscripts(data: WorkspaceStateData, visuals: AIContextItem[]): 
 const CALENDAR_TARGET_KINDS = ['calendar.update', 'calendar.delete', 'task.update', 'task.delete'];
 const CHANGED_TARGET_MESSAGE = 'Este elemento cambió desde que la IA lo consultó. Revisa sus datos actuales antes de aprobar.';
 
-export function AIChat({ global = false, compact = false, home = false }: AIChatProps) {
+export function AIChat({ global = false, compact = false }: AIChatProps) {
   const attachmentInputRef = useRef<HTMLInputElement>(null);
   const [attachments, setAttachments] = useState<Record<string, ChatAttachment[]>>({});
   const [preparing, setPreparing] = useState(false);
@@ -205,7 +207,7 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
     if (!modelMenuOpen || !modelMenuRef.current) return;
     const menu = modelMenuRef.current;
     const updateHeight = () => {
-      const panel = menu.closest('.home-ai, .ai-panel');
+      const panel = menu.closest('.ai-panel');
       const bottom = Math.min(window.innerHeight, panel?.getBoundingClientRect().bottom ?? window.innerHeight);
       menu.style.maxHeight = `${Math.max(0, Math.min(390, bottom - menu.getBoundingClientRect().top - 12))}px`;
     };
@@ -335,7 +337,7 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
           }
           break;
         }
-        if (round === 5) throw new Error('The assistant needs more document sections to finish this request. Try narrowing the question.');
+        if (round === 5) throw new Error('La IA necesita leer demasiadas partes para terminar. Prueba con una pregunta más concreta.');
         const files = readWorkspaceFiles(data, requestedFiles, access);
         const workspaceSections = requestedSections.flatMap((section) => section === 'profile'
           ? [{ id: 'personal-profile', type: 'personal-profile', content: profileDetails(useWorkspace.getState().personalProfile) }]
@@ -373,7 +375,7 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
         context.push(...files, ...workspaceSections.filter((item) => { if (item.type !== 'calendar-event' && item.type !== 'task') return true; const key = `${item.type}:${item.id}`; if (supplied.has(key)) return false; supplied.add(key); return true; }), ...blocks, ...blockVisuals, ...ink, ...transcripts);
         if (searchRequested) context.push({ id: 'web-search-ready', type: 'tool-status', content: 'Web search is now available. Use it if current public information is needed.' });
       }
-      if (!response) throw new Error('The assistant could not respond.');
+      if (!response) throw new Error('La IA no ha podido responder.');
       const invalidDeletion = response.proposals?.some((proposal) => {
         if (!CALENDAR_TARGET_KINDS.includes(proposal.kind)) return false;
         const event = proposal.kind.startsWith('calendar.');
@@ -389,13 +391,13 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
         const blockId = proposal.payload.blockId;
         return typeof blockId !== 'string' || !data.notes[noteId].blocks.some((block) => block.id === blockId && (proposal.kind !== 'file.block.delete' || !block.isTitle)) || !readBlockIds.has(`${noteId}:${blockId}`) && !selectedBlockIds.includes(`${noteId}:${blockId}`);
       });
-      if (uninspectedFileChange) throw new Error('The assistant must inspect the target document before proposing a change. Please try again.');
+      if (uninspectedFileChange) throw new Error('La IA debe leer la nota antes de proponer un cambio. Vuelve a intentarlo.');
       const invalidNewFile = response.proposals?.some((proposal) => {
         if (proposal.kind !== 'file.create') return false;
         const { projectId, folderId, title, content: fileContent } = proposal.payload;
         return typeof projectId !== 'string' || projectId === 'gym' || !data.projects.some((item) => item.id === projectId) || typeof title !== 'string' || !title.trim() || typeof fileContent !== 'string' || (folderId !== undefined && !data.folders.some((item) => item.id === folderId && item.projectId === projectId));
       });
-      if (invalidNewFile) throw new Error('The assistant could not choose a valid project or folder for the new document. Please try again.');
+      if (invalidNewFile) throw new Error('La IA no ha encontrado un proyecto o carpeta válidos para la nota nueva. Vuelve a intentarlo.');
       const invalidProfileChange = response.proposals?.some((proposal) => proposal.kind === 'profile.update' && (typeof proposal.payload.value !== 'string' || !isUserLine(useWorkspace.getState().personalProfile, proposal.payload.field, proposal.payload.line)));
       if (invalidProfileChange) throw new Error('La IA no ha encontrado el texto exacto de tu memoria que quería cambiar. Vuelve a intentarlo.');
       const invalidChange = response.proposals?.some(({ kind, payload }) => {
@@ -430,7 +432,7 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
           if (proposal.kind === 'calendar.create') return { ...proposal, title: `${proposal.payload.title} · ${eventTime(proposal.payload.start as string, proposal.payload.end as string)}`, description: 'Crear evento', after: proposal.payload.title as string, id: crypto.randomUUID(), threadId: sendingThreadId, status: 'pending' as const, createdAt: Date.now() };
           if (proposal.kind === 'profile.update') return { ...proposal, title: 'Actualizar tu memoria personal', before: proposal.payload.line as string, after: (proposal.payload.value as string).trim() || REMOVED_LINE, id: crypto.randomUUID(), threadId: sendingThreadId, status: 'pending' as const, createdAt: Date.now() };
           const block = proposal.kind === 'file.block.delete' ? data.notes[proposal.payload.noteId as string]?.blocks.find((item) => item.id === proposal.payload.blockId) : undefined;
-          return { ...proposal, ...(block ? { before: block.type === 'image' ? `[Image] ${block.caption ?? ''}` : block.content.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160) || `[${block.type} block]`, after: 'Block deleted' } : {}), id: crypto.randomUUID(), threadId: sendingThreadId, status: 'pending' as const, createdAt: Date.now() };
+          return { ...proposal, ...(block ? { before: block.type === 'image' ? `[Imagen] ${block.caption ?? ''}` : block.content.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160) || `[${block.type} block]`, after: 'Bloque eliminado' } : {}), id: crypto.randomUUID(), threadId: sendingThreadId, status: 'pending' as const, createdAt: Date.now() };
         }));
         if (textSelection && useWorkspace.getState().aiTextSelection === textSelection) state.setAiTextSelection(null);
         const chat = useWorkspace.getState();
@@ -454,7 +456,7 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
     } catch (caught) {
       // Stopped by the user: the message stays in the chat, ready to be resent.
       if (signal?.aborted) return;
-      if (useWorkspace.getState().chatSessions[sendingThreadId]) setError({ threadId: sendingThreadId, message: caught instanceof AIQuotaError ? 'Has alcanzado un límite de Gemini API. Prueba otro modelo o consulta tu cuota.' : caught instanceof AIConfigurationError ? 'This provider has no server-side API key yet. Open Settings to configure it securely.' : caught instanceof AIUnavailableError ? 'Gemini is busy right now. Please try again shortly.' : caught instanceof Error ? caught.message : 'The assistant could not respond.', settings: caught instanceof AIConfigurationError, quota: caught instanceof AIQuotaError, retryContent: content });
+      if (useWorkspace.getState().chatSessions[sendingThreadId]) setError({ threadId: sendingThreadId, message: caught instanceof AIQuotaError ? 'Has alcanzado un límite de Gemini API. Prueba otro modelo o consulta tu cuota.' : caught instanceof AIConfigurationError ? 'Este proveedor aún no tiene clave. Configúrala en Ajustes.' : caught instanceof AIUnavailableError ? 'Gemini está ocupado ahora. Vuelve a intentarlo en un momento.' : caught instanceof Error ? caught.message : 'La IA no ha podido responder.', settings: caught instanceof AIConfigurationError, quota: caught instanceof AIQuotaError, retryContent: content });
     } finally { finishChatRun(sendingThreadId); }
   }
 
@@ -498,7 +500,7 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
 
   function resolveAll(resolution: 'approved' | 'rejected') {
     const deletions = pending.filter((proposal) => proposal.kind.endsWith('.delete')).length;
-    if (resolution === 'approved' && deletions && !window.confirm(`Approve all ${pending.length} proposals? ${deletions === 1 ? '1 of them deletes' : `${deletions} of them delete`} content.`)) return;
+    if (resolution === 'approved' && deletions && !window.confirm(`¿Aprobar las ${pending.length} propuestas? ${deletions === 1 ? 'Una elimina' : `${deletions} eliminan`} contenido.`)) return;
     pending.forEach((proposal) => state.resolveProposal(proposal.id, resolution));
     // A deletion whose target changed stays pending until its current data is reviewed.
     const ids = new Set(pending.map((proposal) => proposal.id));
@@ -508,7 +510,7 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
   }
 
   function modify(id: string, current: string) {
-    const after = window.prompt('Edit the proposed result', current);
+    const after = window.prompt('Cambia el resultado propuesto', current);
     if (after?.trim()) {
       const proposal = state.pendingProposals.find((item) => item.id === id);
       const payload = proposal ? { ...proposal.payload } : {};
@@ -519,59 +521,60 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
     }
   }
 
-  const headerModel = subscription ? `${currentModelLabel}${codexEffortText ? ` · ${codexEffortText}` : ''}` : formatModelLabel(providerName, providerId === 'gemini' ? selectedModel || session?.model || modelName : session?.model || modelName);
+  const headerModel = subscription ? currentModelLabel : formatModelLabel(providerName, providerId === 'gemini' ? selectedModel || session?.model || modelName : session?.model || modelName);
   const canChooseModel = providerId === 'gemini' || subscription;
-  const titleContent = <><strong>{home ? 'AI · Quick Access' : 'AI'}</strong><span>· {headerModel || providerName}</span>{canChooseModel && !home && <ChevronDown size={12} aria-hidden="true" />}</>;
+  const titleContent = <><strong>{headerModel || providerName}</strong>{subscription && codexEffortText && <span>{codexEffortText}</span>}{canChooseModel && <ChevronDown size={16} aria-hidden="true" />}</>;
   const selectedCount = !global && note ? note.blocks.filter((block) => state.selectedIds.includes(block.id)).length : 0;
   const textSelection = !global && state.aiTextSelection?.noteId === note?.id ? state.aiTextSelection : null;
-  const contextLabel = textSelection ? `Texto seleccionado · ${textSelection.blockIds.length} ${textSelection.blockIds.length === 1 ? 'bloque' : 'bloques'}` : selectedCount ? `${note.title} · ${selectedCount} selected block${selectedCount === 1 ? '' : 's'}` : state.activeView === 'note' ? note?.title ?? 'Document' : project?.title ?? 'Project';
+  const contextLabel = textSelection ? `Texto seleccionado · ${textSelection.blockIds.length} ${textSelection.blockIds.length === 1 ? 'bloque' : 'bloques'}` : selectedCount ? `${note.title} · ${selectedCount} ${selectedCount === 1 ? 'bloque' : 'bloques'}` : state.activeView === 'note' ? note?.title ?? 'Nota' : project?.title ?? 'Proyecto';
 
   return <div className={`ai-chat ${compact ? 'compact' : ''} ${global && !compact ? 'global-chat' : ''}`} onDragOver={(event) => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }} onDrop={(event) => { if (event.dataTransfer.files.length) { event.preventDefault(); void attachFiles(Array.from(event.dataTransfer.files)); } }}>
-    {compact && <div className={`ai-chat-toolbar ${home ? 'home-chat-toolbar' : ''}`} ref={toolbarRef}>
-      {home ? <div className="ai-chat-title"><strong>AI · Quick Access</strong>{canChooseModel ? <button type="button" className="ai-chat-model-trigger home-chat-model-trigger" title={headerModel} aria-label="Choose AI model" aria-expanded={modelMenuOpen} onClick={() => { setModelMenuOpen(!modelMenuOpen); setHistoryOpen(false); }}><span>· {headerModel || providerName}</span><ChevronDown size={12} aria-hidden="true" /></button> : <span>· {headerModel || providerName}</span>}</div> : canChooseModel ? <button type="button" className="ai-chat-title ai-chat-model-trigger" title={headerModel} aria-label="Choose AI model" aria-expanded={modelMenuOpen} onClick={() => { setModelMenuOpen(!modelMenuOpen); setHistoryOpen(false); }}>{titleContent}</button> : <div className="ai-chat-title">{titleContent}</div>}
+    {compact && <div className="ai-chat-toolbar" ref={toolbarRef}>
+      {canChooseModel ? <button type="button" className="ai-chat-title ai-chat-model-trigger" title={headerModel} aria-label="Elegir modelo de IA" aria-expanded={modelMenuOpen} onClick={() => { setModelMenuOpen(!modelMenuOpen); setHistoryOpen(false); }}>{titleContent}</button> : <div className="ai-chat-title">{titleContent}</div>}
         <div className="ai-chat-toolbar-actions">
-        <button type="button" title="Chat history" aria-label="Chat history" aria-expanded={historyOpen} onClick={() => { setHistoryOpen(!historyOpen); setModelMenuOpen(false); }}><Clock3 size={17} /></button>
-        <button type="button" title="New chat" aria-label="New chat" onClick={() => { if (!session || messages.length > 0) state.createChatSession(scope); state.setAiTextSelection(null); setHistoryOpen(false); setModelMenuOpen(false); setError(null); if (inputRef.current) { inputRef.current.value = ''; resizeComposer(); } inputRef.current?.focus(); }}><Plus size={18} /></button>
-        {!home && <button type="button" className="ai-chat-close" title="Close AI panel" aria-label="Close AI panel" onClick={() => state.setAiOpen(false)}><X size={20} /></button>}
+        <button type="button" title="Chats anteriores" aria-label="Chats anteriores" aria-expanded={historyOpen} onClick={() => { setHistoryOpen(!historyOpen); setModelMenuOpen(false); }}><Clock3 size={17} /></button>
+        <button type="button" title="Chat nuevo" aria-label="Chat nuevo" onClick={() => { if (!session || messages.length > 0) state.createChatSession(scope); state.setAiTextSelection(null); setHistoryOpen(false); setModelMenuOpen(false); setError(null); if (inputRef.current) { inputRef.current.value = ''; resizeComposer(); } inputRef.current?.focus(); }}><Plus size={18} /></button>
+        <button type="button" className="ai-chat-close" title="Cerrar la IA" aria-label="Cerrar la IA" onClick={() => state.setAiOpen(false)}><X size={20} /></button>
       </div>
-      {modelMenuOpen && <div className="ai-model-menu" ref={modelMenuRef} role="dialog" aria-label="AI models">
+      {modelMenuOpen && <div className="ai-model-menu" ref={modelMenuRef} role="dialog" aria-label="Modelos de IA">
         {subscription ? codexModels.length ? <>
-          <div className="ai-model-group"><strong>Reasoning effort</strong>{codexEfforts.length ? codexEfforts.map((option) => <button type="button" key={option.reasoningEffort} className={option.reasoningEffort === codexEffort ? 'selected' : ''} title={option.description || undefined} onClick={() => { setSelectedCodexEffort(option.reasoningEffort); localStorage.setItem(`notehub-${providerId}-effort:${selectedCodexModel}`, option.reasoningEffort); setModelMenuOpen(false); }}><span>{effortLabel(option.reasoningEffort)}</span>{option.reasoningEffort === codexEffort && <Check size={13} />}</button>) : <p>Default for this model</p>}</div>
-          <div className="ai-model-group"><strong>Model</strong>{codexModels.map((option) => <button type="button" key={option.id} className={option.id === selectedCodexModel ? 'selected' : ''} onClick={() => { setSelectedCodexModel(option.id); setSelectedCodexEffort(localStorage.getItem(`notehub-${providerId}-effort:${option.id}`) ?? ''); localStorage.setItem(`notehub-${providerId}-model`, option.id); }}><span>{option.label}</span>{option.id === selectedCodexModel && <Check size={13} />}</button>)}</div>
-        </> : <p>Models unavailable right now</p> : modelOptions.length === 0 ? <p>Models unavailable right now</p> : (['fast', 'reasoning'] as const).map((profile) => {
+          <div className="ai-model-group"><strong>Razonamiento</strong>{codexEfforts.length ? codexEfforts.map((option) => <button type="button" key={option.reasoningEffort} className={option.reasoningEffort === codexEffort ? 'selected' : ''} title={option.description || undefined} onClick={() => { setSelectedCodexEffort(option.reasoningEffort); localStorage.setItem(`notehub-${providerId}-effort:${selectedCodexModel}`, option.reasoningEffort); setModelMenuOpen(false); }}><span>{effortLabel(option.reasoningEffort)}</span>{option.reasoningEffort === codexEffort && <Check size={13} />}</button>) : <p>El normal de este modelo</p>}</div>
+          <div className="ai-model-group"><strong>Modelo</strong>{codexModels.map((option) => <button type="button" key={option.id} className={option.id === selectedCodexModel ? 'selected' : ''} onClick={() => { setSelectedCodexModel(option.id); setSelectedCodexEffort(localStorage.getItem(`notehub-${providerId}-effort:${option.id}`) ?? ''); localStorage.setItem(`notehub-${providerId}-model`, option.id); }}><span>{option.label}</span>{option.id === selectedCodexModel && <Check size={13} />}</button>)}</div>
+        </> : <p>Los modelos no están disponibles ahora</p> : modelOptions.length === 0 ? <p>Los modelos no están disponibles ahora</p> : (['fast', 'reasoning'] as const).map((profile) => {
           const options = modelOptions.filter((option) => option.profile === profile);
-          return options.length > 0 && <div className="ai-model-group" key={profile}><strong>{profile === 'fast' ? 'Fast' : 'Reasoning'}</strong>{options.map((option) => {
+          return options.length > 0 && <div className="ai-model-group" key={profile}><strong>{profile === 'fast' ? 'Rápido' : 'Con razonamiento'}</strong>{options.map((option) => {
             const duplicate = modelOptions.some((other) => other.id === option.id && other.profile !== profile);
             const active = option.id === selectedModel && (!duplicate || extendedReasoning === (profile === 'reasoning'));
-            return <button type="button" key={`${profile}:${option.id}`} className={active ? 'selected' : ''} onClick={() => { const extended = profile === 'reasoning'; setSelectedModel(option.id); setExtendedReasoning(extended); localStorage.setItem('notehub-gemini-model', option.id); localStorage.setItem('notehub-gemini-extended-reasoning', String(extended)); setModelMenuOpen(false); }}><span>{formatModelLabel(providerName, option.id)}{duplicate && profile === 'reasoning' ? ' · Extended' : ''}</span>{active && <Check size={13} />}</button>;
+            return <button type="button" key={`${profile}:${option.id}`} className={active ? 'selected' : ''} onClick={() => { const extended = profile === 'reasoning'; setSelectedModel(option.id); setExtendedReasoning(extended); localStorage.setItem('notehub-gemini-model', option.id); localStorage.setItem('notehub-gemini-extended-reasoning', String(extended)); setModelMenuOpen(false); }}><span>{formatModelLabel(providerName, option.id)}{duplicate && profile === 'reasoning' ? ' · Ampliado' : ''}</span>{active && <Check size={13} />}</button>;
           })}</div>;
         })}
       </div>}
-      {historyOpen && <div className="ai-chat-history" role="dialog" aria-label="Chat history">
-        <strong>Previous chats</strong>
-        {sessions.length === 0 ? <p>No chats yet</p> : sessions.map((item) => <div className={`ai-chat-history-row ${item.id === threadId ? 'active' : ''}`} key={item.id}>
-          <button type="button" className="ai-chat-history-open" onClick={() => { state.selectChatSession(scope, item.id); setHistoryOpen(false); setError(null); }} title={item.title}>{item.title}</button>
-          <button type="button" className="ai-chat-history-delete" aria-label={`Delete ${item.title}`} title="Delete chat" onClick={() => { if (window.confirm(`Delete “${item.title}”?`)) state.deleteChatSession(item.id); }}><Trash2 size={14} /></button>
+      {historyOpen && <div className="ai-chat-history" role="dialog" aria-label="Chats anteriores">
+        <strong>Chats anteriores</strong>
+        {sessions.length === 0 ? <p>Aún no hay chats</p> : sessions.map((item) => <div className={`ai-chat-history-row ${item.id === threadId ? 'active' : ''}`} key={item.id}>
+          <button type="button" className="ai-chat-history-open" onClick={() => { state.selectChatSession(scope, item.id); setHistoryOpen(false); setError(null); }} title={item.title}>{chatTitle(item.title)}</button>
+          <button type="button" className="ai-chat-history-delete" aria-label={`Eliminar ${chatTitle(item.title)}`} title="Eliminar chat" onClick={() => { if (window.confirm(`¿Eliminar «${chatTitle(item.title)}»?`)) state.deleteChatSession(item.id); }}><Trash2 size={14} /></button>
         </div>)}
       </div>}
     </div>}
     {global && !compact && <div className="global-ai-intro"><div className="global-ai-mark"><Sparkles size={22} /></div><div><p className="eyebrow">NOTEHUB AI</p><h1>Your workspace inbox</h1><p>Ask a question or turn a thought into reviewed, structured actions.</p></div><span className="provider-pill">{getActiveProvider()}</span></div>}
     <div className="ai-thread" ref={threadRef}><div className="ai-thread-content">
-      {compact && messages.length === 0 && providerConnected !== null && <div className="provider-empty">{providerConnected ? `Using ${currentModelLabel}${subscription && codexEffortText ? ` · ${codexEffortText}` : ''}` : providerId === 'claude' ? 'Tu Mac no está disponible' : 'No API connected'}</div>}
+      {compact && messages.length === 0 && providerConnected !== null && <div className="provider-empty">{providerConnected ? <><strong>{global ? '¿En qué te ayudo?' : state.activeView === 'note' ? 'Pregunta sobre esta nota' : 'Pregunta sobre el proyecto'}</strong>{(global ? ['¿Qué me queda hoy?', '¿Qué entrené la última vez?'] : state.activeView === 'note' ? ['Resume esta nota', 'Hazme tres preguntas'] : ['Resume el proyecto']).map((prompt) => <button type="button" key={prompt} onClick={() => void send(prompt)}>{prompt}</button>)}</> : <strong>{providerId === 'claude' ? 'Tu Mac no está disponible' : 'La IA no está conectada'}</strong>}</div>}
       {messages.length === 0 && !compact && <div className="message assistant"><div className="ai-avatar"><Sparkles size={13} /></div><div>{greeting}</div></div>}
-      {messages.map((message, index) => <div key={message.id} className={`message ${message.role}${message.role === 'user' && index > lastAnswerIndex ? ' unanswered' : ''}`}>{message.role === 'user' && index > lastAnswerIndex && <div className="chat-message-actions">{unansweredCount > 1 && <button type="button" disabled={thinking} aria-label="Eliminar mensaje" title="Eliminar este mensaje" onClick={() => removeUnanswered(message.id)}><Trash2 size={14} /></button>}<button type="button" disabled={thinking} aria-label="Reintentar desde este mensaje" title="Reenviar hasta este mensaje y eliminar los posteriores" onClick={() => retryMessage(message.id)}><RotateCcw size={14} /></button></div>}{message.role === 'assistant' && !compact && <div className="ai-avatar"><Sparkles size={13} /></div>}<div className="message-body">{message.role === 'assistant' ? <Suspense fallback={null}><AIMessageContent content={message.content} /></Suspense> : <>{message.content}{message.attachments?.length ? <div className="chat-message-attachments">{message.attachments.map((attachment) => <div key={attachment.id}><Paperclip size={13} /><span>{attachment.name}</span>{attachment.images[0] && <img src={attachment.images[0]} alt={attachment.name} />}</div>)}</div> : null}</>}{message.sources && message.sources.length > 0 && <div className="message-sources">Sources: {message.sources.map((source, index) => <a key={`${source.url}:${index}`} href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a>)}</div>}</div></div>)}
+      {messages.map((message, index) => <div key={message.id} className={`message ${message.role}${message.role === 'user' && index > lastAnswerIndex ? ' unanswered' : ''}`}>{message.role === 'user' && index > lastAnswerIndex && <div className="chat-message-actions">{unansweredCount > 1 && <button type="button" disabled={thinking} aria-label="Eliminar mensaje" title="Eliminar este mensaje" onClick={() => removeUnanswered(message.id)}><Trash2 size={14} /></button>}<button type="button" disabled={thinking} aria-label="Reintentar desde este mensaje" title="Reenviar hasta este mensaje y eliminar los posteriores" onClick={() => retryMessage(message.id)}><RotateCcw size={14} /></button></div>}{message.role === 'assistant' && !compact && <div className="ai-avatar"><Sparkles size={13} /></div>}<div className="message-body">{message.role === 'assistant' ? <Suspense fallback={null}><AIMessageContent content={message.content} /></Suspense> : <>{message.content}{message.attachments?.length ? <div className="chat-message-attachments">{message.attachments.map((attachment) => <div key={attachment.id}><Paperclip size={13} /><span>{attachment.name}</span>{attachment.images[0] && <img src={attachment.images[0]} alt={attachment.name} />}</div>)}</div> : null}</>}{message.sources && message.sources.length > 0 && <div className="message-sources">Fuentes: {message.sources.map((source, index) => <a key={`${source.url}:${index}`} href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a>)}</div>}</div></div>)}
       {thinking && <div className="message assistant">{!compact && <div className="ai-avatar"><Sparkles size={13} /></div>}<div className="chat-progress" role="status" aria-live="polite"><p>{run?.progress.at(-1) && `${run.progress.at(-1)!.replace(/[\s.…]+$/, '')}\u00a0`}<span className="typing"><i /><i /><i /></span></p></div></div>}
-      {error?.threadId === threadId && <div className="ai-error"><Settings size={16} /><span>{error.message}</span>{CALENDAR_TARGET_KINDS.includes(state.pendingProposals.find((item) => item.id === error.proposalId)?.kind ?? '') && <button onClick={() => reviewChangedDeletion(error.proposalId!)}>Revisar datos actuales</button>}{error.retryContent && !error.settings && <button onClick={() => void send(error.retryContent, true)}>Reintentar</button>}{error.settings && <button onClick={() => state.setActiveView('settings')}>Open settings</button>}{error.quota && <>{compact && <button onClick={() => setModelMenuOpen(true)}>Cambiar modelo</button>}<a href="https://ai.dev/rate-limit" target="_blank" rel="noopener noreferrer">Ver cuota</a></>}</div>}
-      {pending.length > 0 && <div className="proposal-queue"><div className="proposal-heading"><span>First proposal</span><span>{pending.length} pending</span></div>
-        <div className="proposal"><strong>{pending[0].title}</strong><p>{pending[0].description}</p>{pending[0].before && <div className="diff-row removed">− {pending[0].before}</div>}<div className="diff-row added">+ {pending[0].after}</div>
-          <div className="proposal-actions"><button onClick={() => { state.resolveProposal(pending[0].id, 'rejected'); if (error?.proposalId === pending[0].id) setError(null); }}>Reject</button>{!['file.block.delete', ...CALENDAR_TARGET_KINDS].includes(pending[0].kind) && !isGymKind(pending[0].kind) && pending[0].payload.value !== '' && <button onClick={() => modify(pending[0].id, pending[0].after)}><Pencil size={13} /> Modify</button>}<button className="primary" onClick={() => { state.resolveProposal(pending[0].id, 'approved'); if ((isGymKind(pending[0].kind) || [...CALENDAR_TARGET_KINDS, 'profile.update'].includes(pending[0].kind)) && useWorkspace.getState().pendingProposals.find((item) => item.id === pending[0].id)?.status === 'pending') setError(changedTargetError(pending[0])); else if (error?.proposalId === pending[0].id) setError(null); }}><Check size={14} /> Approve</button></div>
-        </div>{pending.length > 1 && <><div className="proposal-rest"><span>Next</span><ul>{pending.slice(1).map((proposal) => <li key={proposal.id}>{proposal.title}</li>)}</ul></div>
-          <div className="proposal-actions proposal-all"><button onClick={() => resolveAll('rejected')}><X size={14} /> Reject all</button><button onClick={() => resolveAll('approved')}><CheckCheck size={14} /> Approve all ({pending.length})</button></div></>}</div>}
+      {error?.threadId === threadId && <div className="ai-error"><Settings size={16} /><span>{error.message}</span>{CALENDAR_TARGET_KINDS.includes(state.pendingProposals.find((item) => item.id === error.proposalId)?.kind ?? '') && <button onClick={() => reviewChangedDeletion(error.proposalId!)}>Revisar datos actuales</button>}{error.retryContent && !error.settings && <button onClick={() => void send(error.retryContent, true)}>Reintentar</button>}{error.settings && <button onClick={() => state.setActiveView('settings')}>Abrir Ajustes</button>}{error.quota && <>{compact && <button onClick={() => setModelMenuOpen(true)}>Cambiar modelo</button>}<a href="https://ai.dev/rate-limit" target="_blank" rel="noopener noreferrer">Ver cuota</a></>}</div>}
+      {pending.length > 0 && <div className="proposal-queue"><p className="proposal-heading">{pending.length === 1 ? '1 propuesta' : `${pending.length} propuestas`}. Nada cambia hasta que lo apruebes.</p>
+        {pending.map((proposal) => <div className="proposal" key={proposal.id}>
+          <div className="proposal-text"><small>{proposal.description}</small><strong>{proposal.title}</strong>{proposal.before && <span className="diff-row removed">{proposal.before}</span>}{!proposal.title.startsWith(proposal.after) && <span className="diff-row added">{proposal.after}</span>}</div>
+          <div className="proposal-actions"><button type="button" aria-label="Rechazar" title="Rechazar" onClick={() => { state.resolveProposal(proposal.id, 'rejected'); if (error?.proposalId === proposal.id) setError(null); }}><X size={19} /></button>{!['file.block.delete', ...CALENDAR_TARGET_KINDS].includes(proposal.kind) && !isGymKind(proposal.kind) && proposal.payload.value !== '' && <button type="button" aria-label="Modificar" title="Modificar" onClick={() => modify(proposal.id, proposal.after)}><Pencil size={17} /></button>}<button type="button" className="primary" aria-label="Aprobar" title="Aprobar" onClick={() => { state.resolveProposal(proposal.id, 'approved'); if ((isGymKind(proposal.kind) || [...CALENDAR_TARGET_KINDS, 'profile.update'].includes(proposal.kind)) && useWorkspace.getState().pendingProposals.find((item) => item.id === proposal.id)?.status === 'pending') setError(changedTargetError(proposal)); else if (error?.proposalId === proposal.id) setError(null); }}><Check size={19} /></button></div>
+        </div>)}
+        {pending.length > 1 && <div className="proposal-all"><button type="button" onClick={() => resolveAll('rejected')}>Rechazar todas</button><button type="button" className="primary" onClick={() => resolveAll('approved')}><CheckCheck size={18} /> Aprobar las {pending.length}</button></div>}</div>}
       {global && messages.length === 0 && !compact && <div className="prompt-suggestions"><button onClick={() => void send('When is my next exam?')}><CalendarDays size={15} />When is my next exam?</button><button onClick={() => void send('What did I train last week?')}><Dumbbell size={15} />What did I train last week?</button><button onClick={() => void send('Summarize my recent university notes')}><FileText size={15} />Summarize recent notes</button></div>}
     </div></div>
     <div className="ai-composer-wrap">
       <input ref={attachmentInputRef} type="file" multiple accept={ATTACHMENT_ACCEPT} hidden aria-label="Archivos para el chat" onChange={(event) => { void attachFiles(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = ''; }} />
       {(draftAttachments.length > 0 || preparing || attachmentError) && <div className="chat-attachment-drafts">{draftAttachments.map((attachment) => <div className="chat-attachment-chip" key={attachment.id}>{attachment.images[0] ? <img src={attachment.images[0]} alt="" /> : <FileText size={15} />}<span title={attachment.name}>{attachment.name}</span><button type="button" aria-label={`Quitar ${attachment.name}`} disabled={preparing} onClick={() => setAttachments((current) => ({ ...current, [draftKey]: (current[draftKey] ?? []).filter((item) => item.id !== attachment.id) }))}><X size={13} /></button></div>)}{preparing && <small role="status">Preparando archivos…</small>}{attachmentError && <small role="alert">{attachmentError}</small>}</div>}
-      {!global && <div className="ai-context-tag"><span className="ai-context-text" title={textSelection?.text ?? contextLabel}>{contextLabel}</span>{textSelection && <button type="button" className="ai-context-remove" aria-label="Quitar texto seleccionado del contexto" onClick={() => state.setAiTextSelection(null)}><X size={12} /></button>}<button ref={contextHelpRef} type="button" className="ai-context-help" aria-label="Ayuda para seleccionar bloques" aria-expanded={contextTipOpen} onClick={() => setContextTipOpen((open) => !open)} onBlur={() => setContextTipOpen(false)}><Lightbulb size={12} /></button><span className={`ai-context-tip ${contextTipOpen ? 'open' : ''}`} role="tooltip">Mayús + clic para seleccionar bloques</span></div>}<div className="ai-composer"><textarea ref={inputRef} rows={1} placeholder={home || global ? 'Ask or update anything...' : 'Ask about this project…'} onPaste={(event) => { const files = Array.from(event.clipboardData.files); if (files.length) { event.preventDefault(); void attachFiles(files); } }} onInput={resizeComposer} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} /><div className="composer-actions"><button type="button" aria-label="Adjuntar archivos" title="Adjuntar imágenes, PDF, documentos o texto" disabled={preparing || thinking} onClick={() => attachmentInputRef.current?.click()}><Paperclip size={17} /></button>{thinking ? <button type="button" className="send-button" onClick={() => stopChatRun(threadId)} aria-label="Parar respuesta" title="Parar respuesta"><Square size={12} fill="currentColor" /></button> : <button disabled={preparing} className="send-button" onClick={() => void send()} aria-label="Send"><ArrowUp size={17} /></button>}</div></div></div>
+      {!global && <div className="ai-context-tag"><span className="ai-context-text" title={textSelection?.text ?? contextLabel}>{contextLabel}</span>{textSelection && <button type="button" className="ai-context-remove" aria-label="Quitar texto seleccionado del contexto" onClick={() => state.setAiTextSelection(null)}><X size={12} /></button>}<button ref={contextHelpRef} type="button" className="ai-context-help" aria-label="Ayuda para seleccionar bloques" aria-expanded={contextTipOpen} onClick={() => setContextTipOpen((open) => !open)} onBlur={() => setContextTipOpen(false)}><Lightbulb size={12} /></button><span className={`ai-context-tip ${contextTipOpen ? 'open' : ''}`} role="tooltip">Mayús + clic para seleccionar bloques</span></div>}<div className="ai-composer"><textarea ref={inputRef} rows={1} placeholder={global ? 'Pregunta o pide algo' : 'Pregunta sobre la nota'} onPaste={(event) => { const files = Array.from(event.clipboardData.files); if (files.length) { event.preventDefault(); void attachFiles(files); } }} onInput={resizeComposer} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} /><div className="composer-actions"><button type="button" aria-label="Adjuntar archivos" title="Adjuntar imágenes, PDF, documentos o texto" disabled={preparing || thinking} onClick={() => attachmentInputRef.current?.click()}><Paperclip size={17} /></button>{thinking ? <button type="button" className="send-button" onClick={() => stopChatRun(threadId)} aria-label="Parar respuesta" title="Parar respuesta"><Square size={12} fill="currentColor" /></button> : <button disabled={preparing} className="send-button" onClick={() => void send()} aria-label="Enviar"><ArrowUp size={17} /></button>}</div></div></div>
   </div>;
 }

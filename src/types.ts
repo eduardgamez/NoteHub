@@ -118,7 +118,7 @@ export interface Exercise {
 export interface RoutineExercise { exerciseId: string; targetSets: number; repRange: string; restSeconds?: number }
 export interface Routine { id: string; name: string; exercises: RoutineExercise[] }
 export type WorkoutSetType = 'warmup' | 'failure' | 'drop';
-export interface WorkoutSet { id: string; reps: number; weight: number; rir?: number; completed: boolean; type?: WorkoutSetType; metrics?: Record<string, number> }
+export interface WorkoutSet { id: string; reps: number; weight: number; rir?: number; completed: boolean; type?: WorkoutSetType; edited?: boolean; metrics?: Record<string, number> }
 export interface WorkoutExerciseLog { exerciseId: string; sets: WorkoutSet[]; notes?: string; restSeconds?: number }
 export interface Workout {
   id: string;
@@ -155,7 +155,7 @@ export interface PendingProposal {
   createdAt: number;
 }
 
-export type AppView = 'note' | 'project' | 'calendar' | 'gym' | 'settings' | 'context' | 'profile';
+export type AppView = 'note' | 'project' | 'calendar' | 'gym' | 'settings' | 'context' | 'profile' | 'projects' | 'search';
 
 export interface SyncCursor { userId: string; at: string }
 
