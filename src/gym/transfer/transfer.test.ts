@@ -84,7 +84,7 @@ it('recognizes the names of Hevy only when the equipment agrees', () => {
     ['Extensión de tríceps por encima de la cabeza (cable)', 'Extensión sobre la cabeza en polea'], ['Elevación Lateral a un Brazo (Cable)', 'Elevaciones laterales en polea'], ['Jalón de Tríceps en Polea', 'Tríceps en polea con barra'],
     ['Sentadilla (Barra)', 'Sentadilla'], ['Sentadilla (Máquina)', 'Sentadilla hack'], ['Extensión de Pierna', 'Extensión de cuádriceps'], ['Curl de Piernas Acostado (Máquina)', 'Curl femoral tumbado'],
     ['Elevación de Gemelos de Pie (Máquina Smith)', 'Gemelos en Smith'], ['Press de Pantorrilla (Máquina)', 'Gemelos en prensa'], ['Levantamiento de Piernas en Barra', 'Elevación de piernas en barra'],
-    ['Dominada Supina', 'Dominadas de bíceps'], ['Curl de Bíceps (Barra)', 'Curl con barra'], ['Bench Press (Barbell)', 'Press de banca'], ['Lat Pulldown (Cable)', 'Jalón al pecho'],
+    ['Dominada Supina', 'Dominadas de espalda'], ['Dominadas de espalda', 'Dominadas de espalda'], ['Dominadas de bíceps', 'Dominadas de bíceps'], ['Curl de Bíceps (Barra)', 'Curl con barra'], ['Bench Press (Barbell)', 'Press de banca'], ['Lat Pulldown (Cable)', 'Jalón al pecho'],
     ['Sentadilla (Máquina Smith)', undefined], ['Dominada (Asistida)', undefined], ['Pull Up (Assisted)', undefined], ['Press de Banca (Máquina Smith)', undefined], ['Remo (Banda)', undefined],
   ];
   expect(names.map(([name]) => [name, library.find((exercise) => exercise.id === recognize(name, library))?.name])).toEqual(names);
@@ -97,7 +97,7 @@ it('writes the same rows it read', () => {
   const lines = hevyCsv(workouts, allExercises(exercises)).split('\n');
   expect(lines[0]).toBe(header);
   expect(hevyCsv(workouts, allExercises(exercises))).toContain('"Con prisa, ""casi"" entero\nfin","Press de banca",0,"Agarre medio · Otra vez",1,"normal",62.5,8,,,8.5');
-  expect(lines.at(-2)).toBe('"libre","1 ene 2026, 09:00","1 ene 2026, 09:00","","Dominadas de bíceps",,"",0,"normal",,9,,,');
+  expect(lines.at(-2)).toBe('"libre","1 ene 2026, 09:00","1 ene 2026, 09:00","","Dominadas de espalda",,"",0,"normal",,9,,,');
   const again = applyPlan(planImport(readWorkouts(hevyCsv(workouts, allExercises(exercises)))!, [], allExercises(exercises)), new Map(), allExercises(exercises));
   const values = (items: Workout[]) => JSON.parse(JSON.stringify(items, (key, value) => key === 'sets' ? value.map((set: object) => ({ ...set, id: '' })) : value));
   expect(values(again.workouts)).toEqual(values(workouts));
