@@ -6,12 +6,12 @@ import { useWorkspace } from '../store/useWorkspace';
 import { captureTextSelection } from '../ai/textSelection';
 import type { AITextSelection, BlockType, CanvasBlock, Point } from '../types';
 import { makeBlock } from '../lib/blockFactory';
-import { blockRows, findBlockDrop } from '../lib/blockLayout';
+import { blockRows, findBlockDrop, moveBlocks, sameArrangement, type DropTarget } from '../lib/blockLayout';
 import { BlockCard } from './BlockCard';
 import { CanvasToolbar } from './CanvasToolbar';
 import { InkLayer } from './InkLayer';
 import { isNativeIOS, nativeBridge } from '../native/bridge';
-import { documentPageWidth, documentPoint, documentRowWidth, documentSideCrop, fitDocumentScale, projectStroke, readDocumentLayout, strokeIntersectsRect, type DocumentLayout, type DocumentRect } from '../lib/documentInk';
+import { documentPageWidth, documentPoint, documentRowWidth, documentSideCrop, fitDocumentScale, projectStroke, readDocumentLayout, readDocumentScale, strokeIntersectsRect, type DocumentLayout, type DocumentRect } from '../lib/documentInk';
 
 const isTextField = (element: Element | null): element is HTMLElement => element instanceof HTMLElement && (element.isContentEditable || element.tagName === 'TEXTAREA' || element.tagName === 'INPUT');
 
@@ -41,13 +41,13 @@ const columnMinWidth = (blocks: CanvasBlock[], rowWidth: number) => Math.min(row
 export function CanvasWorkspace() {
   const pageRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLInputElement>(null);
-  const dragRef = useRef<{ blockId: string; startX: number; startY: number; clientX: number; clientY: number; grabOffset: number; targetId?: string; before?: boolean; side?: boolean; row?: boolean } | null>(null);
+  const dragRef = useRef<{ blockId: string; blockIds: string[]; startX: number; startY: number; clientX: number; clientY: number; grabOffset: number; moved: boolean; drop: DropTarget | null } | null>(null);
   const marqueeRef = useRef<{ pointerId: number; start: Point; dragging: boolean } | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const inkMoveRef = useRef<{ pointerId: number; startX: number; startY: number; ids: string[] } | null>(null);
   const crossTextRangeRef = useRef<Range | null>(null);
   const crossTextToolsRef = useRef<HTMLDivElement>(null);
-  const [dropTarget, setDropTarget] = useState<{ blockId: string; targetId: string; before: boolean; side: boolean; row: boolean } | null>(null);
+  const [dragging, setDragging] = useState<{ blockIds: string[]; mark: DocumentRect | null; slot: boolean } | null>(null);
   const [marquee, setMarquee] = useState<DocumentRect | null>(null);
   const [selectedStrokeIds, setSelectedStrokeIds] = useState<string[]>([]);
   const [inkMove, setInkMove] = useState<{ ids: string[]; dx: number; dy: number } | null>(null);
@@ -70,7 +70,6 @@ export function CanvasWorkspace() {
   const setActiveBlockId = useWorkspace((state) => state.setActiveBlockId);
   const clearSelection = useWorkspace((state) => state.clearSelection);
   const insertBlockAfter = useWorkspace((state) => state.insertBlockAfter);
-  const reorderBlock = useWorkspace((state) => state.reorderBlock);
   const tool = useWorkspace((state) => state.tool);
   const setTool = useWorkspace((state) => state.setTool);
   const setAiOpen = useWorkspace((state) => state.setAiOpen);
@@ -82,7 +81,7 @@ export function CanvasWorkspace() {
   const redo = useWorkspace((state) => state.redo);
   const moveStrokes = useWorkspace((state) => state.moveStrokes);
 
-  useEffect(() => { setSelectedStrokeIds([]); setMarquee(null); setInkMove(null); marqueeRef.current = null; inkMoveRef.current = null; dragRef.current = null; setDropTarget(null); }, [note.id]);
+  useEffect(() => { setSelectedStrokeIds([]); setMarquee(null); setInkMove(null); marqueeRef.current = null; inkMoveRef.current = null; dragRef.current = null; setDragging(null); }, [note.id]);
 
   useEffect(() => {
     if (tool !== 'ink') return;
@@ -309,60 +308,74 @@ export function CanvasWorkspace() {
     requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.ai-panel .ai-composer textarea')?.focus());
   }, [setAiOpen, setAiTextSelection]);
   const startReorder = useCallback((blockId: string, clientX: number, clientY: number) => {
-    // The move handle floats above the block, so the pointer sits over the gap
-    // or the row above. Aim with the block's top edge instead of the handle.
+    // The move handle floats above the block, so at first the pointer sits over
+    // the gap or the row above: aim just inside the block's top edge instead.
+    const { selectedIds, notes, activeNoteId } = useWorkspace.getState();
     const top = pageRef.current?.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(blockId)}"]`)?.getBoundingClientRect().top;
-    dragRef.current = { blockId, startX: clientX, startY: clientY, clientX, clientY, grabOffset: top === undefined ? 0 : Math.max(0, top - clientY) };
+    const above = top === undefined ? 0 : top - clientY;
+    const blockIds = selectedIds.length > 1 && selectedIds.includes(blockId) ? notes[activeNoteId].blocks.filter((block) => selectedIds.includes(block.id) && !block.isTitle).map((block) => block.id) : [blockId];
+    dragRef.current = { blockId, blockIds, startX: clientX, startY: clientY, clientX, clientY, grabOffset: above > 0 && above < 80 ? above + 8 : 0, moved: false, drop: null };
   }, []);
   const moveReorder = useCallback((blockId: string, clientX: number, clientY: number) => {
     const drag = dragRef.current;
     if (!drag || drag.blockId !== blockId) return;
     drag.clientX = clientX;
     drag.clientY = clientY;
-    if (Math.hypot(clientX - drag.startX, clientY - drag.startY) < 5) return;
+    if (!drag.moved && Math.hypot(clientX - drag.startX, clientY - drag.startY) < 5) return;
+    drag.moved = true;
     const page = pageRef.current;
-    if (!page) return;
-    const viewport = page.closest<HTMLElement>('.document-viewport');
-    const horizontalBounds = (viewport ?? page).getBoundingClientRect();
-    if (clientX < horizontalBounds.left || clientX > horizontalBounds.right) { setDropTarget(null); drag.targetId = undefined; return; }
-    const candidates = [...page.querySelectorAll<HTMLElement>('.document-block-column > [data-block-id]')].map((element) => {
-      const rect = element.getBoundingClientRect();
-      return { id: element.dataset.blockId!, rowId: element.closest<HTMLElement>('.document-block-row')!.dataset.rowId!, title: element.classList.contains('title-block'), drawing: element.classList.contains('type-drawing'), left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
-    });
-    const drop = findBlockDrop(candidates.filter((item) => item.id !== blockId), clientX, clientY + drag.grabOffset);
-    if (!drop) { setDropTarget(null); drag.targetId = undefined; return; }
-    drag.targetId = drop.targetId;
-    drag.before = drop.before;
-    drag.side = drop.side;
-    drag.row = drop.row;
-    setDropTarget((previous) => previous?.blockId === blockId && previous.targetId === drop.targetId && previous.before === drop.before && previous.side === drop.side && previous.row === drop.row ? previous : { blockId, ...drop });
-    if (viewport) {
-      const edge = viewport.getBoundingClientRect();
-      if (clientX < edge.left + 40) viewport.scrollBy(-18, 0);
-      else if (clientX > edge.right - 40) viewport.scrollBy(18, 0);
-      if (clientY < edge.top + 55) viewport.scrollBy(0, -18);
-      else if (clientY > edge.bottom - 55) viewport.scrollBy(0, 18);
-    }
-  }, []);
+    const viewport = viewportRef.current;
+    if (!page || !viewport) return;
+    const bounds = viewport.getBoundingClientRect();
+    const inside = clientX >= bounds.left && clientX <= bounds.right;
+    const rows = [...page.querySelectorAll<HTMLElement>('.document-block-row')].map((row) => [...row.querySelectorAll<HTMLElement>('.document-block-column')].map((column) => {
+      const { left, right } = column.getBoundingClientRect();
+      return { left, right, blocks: [...column.querySelectorAll<HTMLElement>('[data-block-id]')].map((element) => {
+        const rect = element.getBoundingClientRect();
+        return { id: element.dataset.blockId!, title: element.classList.contains('title-block'), left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+      }) };
+    }));
+    // The handle's offset fades as the pointer moves up or down, so the block
+    // goes exactly where the pointer is once it has left its place.
+    const offset = drag.grabOffset * Math.max(0, 1 - Math.abs(clientY - drag.startY) / (drag.grabOffset * 3 || 1));
+    const target = inside ? findBlockDrop(rows, drag.blockIds, clientX, clientY + offset, readDocumentScale(page)) : null;
+    const { notes, activeNoteId } = useWorkspace.getState();
+    const current = notes[activeNoteId].blocks;
+    drag.drop = target && !sameArrangement(current, moveBlocks(current, drag.blockIds, target)) ? target : null;
+    const { mark, slot } = drag.drop ?? {};
+    // On a phone the blocks reach the screen edge: keep the line in sight.
+    const frame = page.parentElement!.getBoundingClientRect();
+    const visible = (x: number) => Math.max(Math.max(frame.left, bounds.left) + 3, Math.min(Math.min(frame.right, bounds.right) - 3, x));
+    const line = mark && mark.left === mark.right ? visible(mark.left) : null;
+    const start = mark && toPage(line ?? mark.left, mark.top), end = mark && toPage(line ?? mark.right, mark.bottom);
+    const next = { blockIds: drag.blockIds, mark: start && end ? { x: start.x, y: start.y, width: end.x - start.x, height: end.y - start.y } : null, slot: Boolean(slot) };
+    setDragging((previous) => previous && JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
+    if (!inside) return;
+    if (clientX < bounds.left + 40) viewport.scrollBy(-18, 0);
+    else if (clientX > bounds.right - 40) viewport.scrollBy(18, 0);
+    if (clientY < bounds.top + 55) viewport.scrollBy(0, -18);
+    else if (clientY > bounds.bottom - 55) viewport.scrollBy(0, 18);
+  }, [toPage]);
+  const isDragging = Boolean(dragging);
   useEffect(() => {
-    if (!dropTarget) return;
+    if (!isDragging) return;
     const timer = window.setInterval(() => {
       const drag = dragRef.current;
       if (drag) moveReorder(drag.blockId, drag.clientX, drag.clientY);
     }, 40);
     return () => window.clearInterval(timer);
-  }, [dropTarget, moveReorder]);
+  }, [isDragging, moveReorder]);
   const endReorder = useCallback((blockId: string, cancel = false) => {
     const drag = dragRef.current;
-    if (!cancel && drag?.blockId === blockId) moveReorder(blockId, drag.clientX, drag.clientY);
+    if (!drag || drag.blockId !== blockId) return;
     dragRef.current = null;
-    setDropTarget(null);
-    if (!cancel && drag?.blockId === blockId && drag.targetId) {
-      const { selectedIds, moveSelectedBlocks } = useWorkspace.getState();
-      if (selectedIds.length > 1 && selectedIds.includes(blockId)) moveSelectedBlocks(drag.targetId, Boolean(drag.before), Boolean(drag.side), Boolean(drag.row));
-      else reorderBlock(note.id, blockId, drag.targetId, Boolean(drag.before), Boolean(drag.side), true, true, Boolean(drag.row));
-    }
-  }, [note.id, reorderBlock, moveReorder]);
+    setDragging(null);
+    if (cancel || !drag.drop) return;
+    // Text still being written is saved before the block changes place.
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && pageRef.current?.contains(focused)) focused.blur();
+    useWorkspace.getState().moveBlocks(note.id, drag.blockIds, drag.drop);
+  }, [note.id]);
 
   const selectedStrokes = note.strokes.filter((stroke) => selectedStrokeIds.includes(stroke.id)).map((stroke) => projectStroke(stroke, note.blocks, layout)).filter((stroke) => stroke !== null);
   const strokeBox = selectedStrokes.length ? selectedStrokes.reduce<DocumentRect>((box, stroke) => {
@@ -430,14 +443,13 @@ export function CanvasWorkspace() {
       <div className="document-page-frame" style={{ width: frameWidth, height: pageHeight ? pageHeight * documentZoom : undefined }}>
       <article ref={pageRef} className="document-page" style={{ width: pageWidth, minWidth: pageWidth, maxWidth: pageWidth, marginLeft: -sideCrop, transform: `scale(${documentZoom})`, '--doc-zoom': documentZoom } as CSSProperties}>
         <div className="document-blocks">
-          {rows.map((row) => {
-            const rowDrop = dropTarget?.row && row.columns.some((column) => column.blocks.some((block) => block.id === dropTarget.targetId)) ? dropTarget.before ? 'drop-row-before' : 'drop-row-after' : '';
-            return <div className={`document-block-row ${rowDrop}`} data-row-id={row.id} key={row.id} style={{ width: row.width }}>
+          {rows.map((row) => <div className="document-block-row" data-row-id={row.id} key={row.id} style={{ width: row.width }}>
             {row.columns.map((column, index) => <div className={`document-block-column ${column.blocks.some((block) => block.type === 'table') ? 'has-table' : ''}`} key={column.id} style={{ minWidth: row.minimums[index] }}>
-              {column.blocks.map((block) => <BlockCard key={block.id} block={block} zoom={documentZoom} selected={selectedIds.includes(block.id)} active={activeBlockId === block.id} onAskAI={askAI} onReorderStart={startReorder} onReorderMove={moveReorder} onReorderEnd={endReorder} reorderClass={`${dropTarget?.blockId === block.id ? 'is-reordering' : ''} ${dropTarget?.targetId === block.id && !dropTarget.row ? dropTarget.side ? dropTarget.before ? 'drop-left' : 'drop-right' : dropTarget.before ? 'drop-before' : 'drop-after' : ''}`} />)}
+              {column.blocks.map((block) => <BlockCard key={block.id} block={block} zoom={documentZoom} selected={selectedIds.includes(block.id)} active={activeBlockId === block.id} onAskAI={askAI} onReorderStart={startReorder} onReorderMove={moveReorder} onReorderEnd={endReorder} reorderClass={dragging?.blockIds.includes(block.id) ? 'is-reordering' : ''} />)}
             </div>)}
-          </div>; })}
+          </div>)}
         </div>
+        {dragging?.mark && <div className={`block-drop-mark ${dragging.slot ? 'slot' : ''}`} style={{ left: dragging.mark.x, top: dragging.mark.y, width: dragging.mark.width, height: dragging.mark.height }} />}
         <InkLayer noteId={note.id} mode={tool} toWorld={toPage} layout={layout} moving={inkMove} />
         {marquee && <div className="ink-selection-marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.width, height: marquee.height }} />}
         {strokeBox && <div className={`ink-selection-box ${strokeBox.x + strokeBox.width + 34 > pageWidth ? 'handle-left' : ''}`} role="group" aria-label={t('Dibujo seleccionado')} style={{ left: strokeBox.x + (inkMove?.dx ?? 0), top: strokeBox.y + (inkMove?.dy ?? 0), width: strokeBox.width, height: strokeBox.height }}>

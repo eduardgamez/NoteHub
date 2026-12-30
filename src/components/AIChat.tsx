@@ -20,13 +20,14 @@ import { chatWindow, needsSummary, summarizeChat } from '../ai/chatContext';
 import { validBlockContent } from '../ai/blockContent';
 import { getInkTranscript } from '../ai/inkTranscript';
 import { isUserLine, needsDailyReview } from '../ai/memoryReview';
-import { askPending } from '../ai/askPending';
-import { assistantContext, validSettings, withSuggestion } from '../ai/assistantSettings';
+import { askCleanup, withWeeksQuestion } from '../ai/askPending';
+import { assistantContext, validSettings, weeksAhead, withSuggestion } from '../ai/assistantSettings';
 import { GymProposalError, isGymKind, prepareGymProposal, queryGym } from '../ai/gymAccess';
 import { useGymDraft } from '../gym/draft';
 import { gymIsOn, useGymOn } from '../gym/section';
-import { eventTime } from '../ai/standingRequests';
-import { REMOVED_LINE, mayRetryReview, runMemoryReview } from '../ai/runMemoryReview';
+import { eventTime, repeatingContext, repeatingEvents } from '../ai/standingRequests';
+import { settingSuggestions } from '../ai/memorySettings';
+import { REMOVED_LINE, mayRetryReview, runMemoryReview, userLineProposal } from '../ai/runMemoryReview';
 import { profileDetails, profileSummary, validProfileUpdates } from '../ai/personalProfile';
 
 interface AIChatProps { global?: boolean; compact?: boolean }
@@ -347,6 +348,7 @@ export function AIChat({ global = false, compact = false }: AIChatProps) {
         const workspaceSections = requestedSections.flatMap((section) => section === 'profile'
           ? [{ id: 'personal-profile', type: 'personal-profile', content: profileDetails(useWorkspace.getState().personalProfile) }]
           : readWorkspaceSection(section === 'gym' ? useWorkspace.getState() : data, section, content, { ...access, activeWorkout: useGymDraft.getState().workout }));
+        if (requestedSections.includes('calendar') && permissions.inspectCalendar) workspaceSections.push(...repeatingContext(data.calendarEvents, new Date(), weeksAhead(useWorkspace.getState().personalProfile.assistant)));
         if (gymQueries.length) {
           const answers = permissions.inspectGym ? queryGym(useWorkspace.getState(), gymQueries) : { items: [{ id: 'gym', type: 'tool-status', content: 'Gym access is disabled in Settings.' }], workoutIds: [] };
           workspaceSections.push(...answers.items);
@@ -418,8 +420,10 @@ export function AIChat({ global = false, compact = false }: AIChatProps) {
       if (useWorkspace.getState().chatSessions[sendingThreadId]) {
         if (profileChanged && !greetingOnly && useWorkspace.getState().personalProfile.updatedAt === profileAtSend.updatedAt) state.readProfileForChat(sendingThreadId);
         if (response.model) state.setChatSessionModel(sendingThreadId, subscription ? codexModels.find((item) => item.id === response.model)?.label ?? response.model : formatModelLabel(providerName, response.model));
-        state.appendChatMessage(sendingThreadId, newChatMessage('assistant', response.text, [...sourceLinks.values()]));
+        state.appendChatMessage(sendingThreadId, newChatMessage('assistant', withWeeksQuestion(response.text, response.suggested), [...sourceLinks.values()]));
         if (profileUpdates.length && useWorkspace.getState().personalProfile.updatedAt === profileAtSend.updatedAt) state.applyProfileUpdates(profileUpdates);
+        const settingChanges = settingSuggestions(useWorkspace.getState().personalProfile, validSettings(response.settings));
+        if (settingChanges.length) state.enqueueProposals(settingChanges.map((change) => userLineProposal(change, sendingThreadId)));
         state.updateAssistant({ ...validSettings(response.settings), ...withSuggestion(profileAtSend.assistant, response.suggested), ...(response.suggested ? { lastQuestionAt: Date.now() } : {}) });
         if (response.proposals?.length) state.enqueueProposals(response.proposals.map((proposal) => {
           if (proposal.kind === 'calendar.delete' || proposal.kind === 'task.delete') {
@@ -450,13 +454,13 @@ export function AIChat({ global = false, compact = false }: AIChatProps) {
         // The answer is already on screen. The review is a request of its own because, mixed with the answer, a short
         // message or a low effort left it undone; the chat stays busy because the server may take one request at a time.
         const requested = response.reviewMemory === true;
-        if (requested || needsDailyReview(useWorkspace.getState().personalProfile, new Date()) && mayRetryReview()) {
+        if (requested || needsDailyReview(useWorkspace.getState().personalProfile, new Date(), permissions.inspectCalendar && repeatingEvents(useWorkspace.getState().calendarEvents, new Date(), weeksAhead(useWorkspace.getState().personalProfile.assistant)).length > 0) && mayRetryReview()) {
           progress(t('Revisando la memoria personal…'));
           const reviewEffort = codexEfforts.some((item) => item.reasoningEffort === 'medium') ? 'medium' : codexEffort || undefined;
           const reviewed = await runMemoryReview(sendingThreadId, { model: providerId === 'gemini' ? selectedModel || undefined : subscription ? selectedCodexModel || undefined : undefined, effort: subscription ? reviewEffort : undefined, signal });
           if (!reviewed && requested && !signal?.aborted) setError({ threadId: sendingThreadId, message: t('No he podido revisar la memoria personal. Vuelve a pedírmelo en un momento.') });
         }
-        if (!signal?.aborted) askPending(sendingThreadId);
+        if (!signal?.aborted) askCleanup(sendingThreadId);
       }
     } catch (caught) {
       // Stopped by the user: the message stays in the chat, ready to be resent.

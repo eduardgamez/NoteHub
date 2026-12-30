@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { seedWorkspace } from '../data/seed';
 import { useWorkspace } from '../store/useWorkspace';
-import { askPending } from './askPending';
+import { askCleanup, askWeeksAhead, withWeeksQuestion } from './askPending';
 import { assistantContext, cleanupDue, validSettings, withSuggestion } from './assistantSettings';
 
 vi.mock('../lib/storage', () => ({ loadWorkspace: vi.fn(), preserveWorkspace: vi.fn(), scheduleSave: vi.fn() }));
@@ -25,7 +25,7 @@ describe('questions the AI asks on its own', () => {
   }));
 
   it('offers to delete what is over a week old and deletes only that, once approved', () => {
-    askPending('chat', now);
+    askCleanup('chat', now);
     const proposal = store().pendingProposals[0];
     expect(texts()[0]).toMatch(/2 eventos y 2 recordatorios.*una vez por semana/);
     expect(proposal.before).toMatch(/viejo.*\nmovido.*\naviso.*\nhecha/);
@@ -37,11 +37,11 @@ describe('questions the AI asks on its own', () => {
   });
 
   it('waits a week after asking, unless the user chose another frequency', () => {
-    askPending('chat', now);
+    askCleanup('chat', now);
     store().resolveProposal(store().pendingProposals[0].id, 'rejected');
-    askPending('chat', later(3));
+    askCleanup('chat', later(3));
     expect(texts()).toHaveLength(1);
-    askPending('chat', later(7));
+    askCleanup('chat', later(7));
     expect(texts()).toHaveLength(2);
     expect(texts()[1]).not.toContain('frecuencia');
     expect(cleanupDue({ lastCleanupAt: now.getTime(), cleanupEveryDays: 2 }, later(3))).toBe(true);
@@ -50,12 +50,21 @@ describe('questions the AI asks on its own', () => {
 
   it('asks one thing a day: first how far ahead to prepare events, then the cleanup', () => {
     store().setProfileField('classes', '/Encargo hasta el 28 de mayo de 2099: crear cada semana Cálculo./');
-    askPending('chat', now); askPending('chat', now);
+    askWeeksAhead('chat', now); askCleanup('chat', now); askWeeksAhead('chat', now);
     expect(texts()).toHaveLength(1);
     expect(texts()[0]).toMatch(/cuántas semanas de antelación.*serán 2/);
-    askPending('chat', later(1));
+    askWeeksAhead('chat', later(1)); askCleanup('chat', later(1));
     expect(texts()).toHaveLength(2);
     expect(texts()[1]).toContain('¿Los borro?');
+  });
+
+  it('asks how far ahead only once, together with the first routine it offers', () => {
+    expect(withWeeksQuestion('Hola')).toBe('Hola');
+    expect(withWeeksQuestion('¿Los creo?', 'clases')).toMatch(/^¿Los creo\?\n\n.*semanas de antelación/);
+    expect(withWeeksQuestion('¿Y estos?', 'piscina')).toBe('¿Y estos?');
+    store().setProfileField('classes', '/Encargo hasta el 28 de mayo de 2099: crear cada semana Cálculo./');
+    askWeeksAhead('chat', now);
+    expect(texts()).toEqual([]);
   });
 
   it('gives the model the dates of each weekday instead of letting it count them', () => {

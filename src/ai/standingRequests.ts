@@ -19,6 +19,32 @@ export function standingRequestContext(events: CalendarEvent[], now: Date, weeks
   ];
 }
 
+/** Things the user keeps adding by hand on the same weekday and time, and that are about to run out. */
+export function repeatingEvents(events: CalendarEvent[], now: Date, weeks?: number): string[] {
+  const DAY = 86_400_000, WEEKS_SEEN = 3;
+  const groups = new Map<string, { title: string; label: string; starts: Set<number> }>();
+  for (const event of events) {
+    const start = new Date(event.start), end = new Date(event.end);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start.getTime() < now.getTime() - 70 * DAY) continue;
+    const time = (date: Date) => `${date.getHours()}:${String(date.getMinutes()).padStart(2, '0')}`;
+    const label = `${start.toLocaleDateString('en-US', { weekday: 'long' })} ${time(start)}-${time(end)}`;
+    const key = `${name(event.title)}|${label}`;
+    const group = groups.get(key) ?? { title: event.title.trim(), label, starts: new Set<number>() };
+    group.starts.add(start.getTime()); groups.set(key, group);
+  }
+  const until = preparedUntil(now, weeks).getTime();
+  return [...groups.values()].filter(({ starts }) => {
+    const last = Math.max(...starts);
+    return starts.size >= WEEKS_SEEN && last >= now.getTime() - 7 * DAY && last <= until;
+  }).slice(0, 10).map(({ title, label, starts }) => `${title}: ${label}, last one ${localDateText(new Date(Math.max(...starts)).toISOString())}`);
+}
+
+/** Goes with the review and with a chat answer that reads the calendar, so the AI can offer to take over a routine. */
+export function repeatingContext(events: CalendarEvent[], now: Date, weeks?: number) {
+  const repeating = repeatingEvents(events, now, weeks);
+  return repeating.length ? [{ id: 'repeating-events', type: 'repeating-events', content: repeating.join('\n') }] : [];
+}
+
 const minute = (value: unknown) => Math.floor(new Date(String(value)).getTime() / 60_000);
 const name = (value: unknown) => String(value).trim().toLocaleLowerCase();
 

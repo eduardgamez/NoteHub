@@ -13,11 +13,12 @@ import { loadWorkspace, preserveInBackground, scheduleSave } from '../lib/storag
 import { syncEngine, type SyncOperation } from '../sync/syncEngine';
 import { cloudSync } from '../sync/cloudSync';
 import { makeBlock } from '../lib/blockFactory';
-import { applyLayout, insertInLayout, layoutOf, moveInLayout } from '../lib/blockLayout';
+import { applyLayout, insertInLayout, layoutOf, moveBlocks, sameArrangement, type BlockDrop } from '../lib/blockLayout';
 import { ensureTitleBlock, titleFromBlock } from '../lib/noteTitle';
 import { isStarterWorkspace } from '../lib/starterWorkspace';
 import { oldItems } from '../ai/assistantSettings';
 import { replaceUserLine } from '../ai/memoryReview';
+import { adoptSettings, copySettings, saveSettings } from '../ai/memorySettings';
 import { updateAIProfile, migrateAIProfileText, profileSummary, validProfileUpdates } from '../ai/personalProfile';
 import type { AssistantState,
   AITextSelection, AppView, CalendarEvent, CanvasBlock, ChatMessageRecord, ChatSession, Exercise, Folder, FolderContext, InkStroke,
@@ -68,7 +69,7 @@ interface WorkspaceStore extends WorkspaceStateData {
   upsertBlock: (noteId: string, block: CanvasBlock, broadcast?: boolean, recordHistory?: boolean) => void;
   insertBlockAfter: (noteId: string, block: CanvasBlock, afterBlockId?: string | null, broadcast?: boolean, recordHistory?: boolean) => void;
   reorderBlock: (noteId: string, blockId: string, targetId: string, before: boolean, side?: boolean, broadcast?: boolean, recordHistory?: boolean, row?: boolean) => void;
-  moveSelectedBlocks: (targetId: string, before: boolean, side: boolean, row: boolean) => void;
+  moveBlocks: (noteId: string, blockIds: string[], drop: BlockDrop, broadcast?: boolean, recordHistory?: boolean) => void;
   duplicateSelectedBlocks: () => void;
   removeSelectedBlocks: () => void;
   copySelectedBlocks: () => void;
@@ -175,11 +176,11 @@ function migrate(stored: Partial<WorkspaceStateData>): WorkspaceStateData {
   const chatThreads = stored.chatThreads ?? {};
   const chatSessions = { ...(stored.chatSessions ?? {}) };
   const sourceProfile = stored.personalProfile ?? seedWorkspace.personalProfile;
-  const personalProfile = {
+  const personalProfile = adoptSettings({
     ...sourceProfile,
     answers: Object.fromEntries(Object.entries(sourceProfile.answers ?? {}).map(([field, value]) => [field, migrateAIProfileText(value)])),
     notes: migrateAIProfileText(sourceProfile.notes ?? ''),
-  };
+  });
   if (JSON.stringify(personalProfile) !== JSON.stringify(sourceProfile)) {
     for (const [id, session] of Object.entries(chatSessions)) {
       chatSessions[id] = { ...session, profileSummary: undefined, profileReadAt: undefined };
@@ -404,13 +405,17 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
       notes: { ...state.notes, [noteId]: { ...state.notes[noteId], blocks, updatedAt: Date.now() } },
     }));
     persist(get());
-    if (broadcast) syncEngine.publish({ kind: 'block.upsert', noteId, block, ...(afterBlockId ? { afterBlockId } : {}) });
+    // Sent with its row and column, so every device puts it in the same place.
+    if (broadcast) syncEngine.publish({ kind: 'block.upsert', noteId, block: blocks.find((item) => item.id === block.id)!, ...(afterBlockId ? { afterBlockId } : {}) });
   },
   reorderBlock(noteId, blockId, targetId, before, side = false, broadcast = true, recordHistory = true, row = false) {
+    get().moveBlocks(noteId, [blockId], { kind: row ? 'row' : side ? 'side' : 'stack', targetId, before }, broadcast, recordHistory);
+  },
+  moveBlocks(noteId, blockIds, drop, broadcast = true, recordHistory = true) {
     const note = get().notes[noteId];
     if (!note) return;
-    const next = moveInLayout(note.blocks, blockId, targetId, before, side, row);
-    if (next === note.blocks || next.every((item, index) => item.id === note.blocks[index].id && (item.layoutGroupId ?? item.id) === (note.blocks[index].layoutGroupId ?? note.blocks[index].id) && (item.layoutColumnId ?? item.id) === (note.blocks[index].layoutColumnId ?? note.blocks[index].id))) return;
+    const next = moveBlocks(note.blocks, blockIds, drop);
+    if (sameArrangement(note.blocks, next)) return;
     set((state) => ({
       ...(recordHistory ? withCheckpoint(state, noteId) : {}),
       notes: { ...state.notes, [noteId]: { ...state.notes[noteId], blocks: next, updatedAt: Date.now() } },
@@ -418,13 +423,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     persist(get());
     // The resulting layout travels with the move, so every device ends up with
     // exactly these rows and columns even if its copy had drifted.
-    if (broadcast) syncEngine.publish({ kind: 'block.reorder', noteId, blockId, targetId, before, side, row, layout: layoutOf(next) });
-  },
-  moveSelectedBlocks(targetId, before, side, row) {
-    const { activeNoteId, selectedIds, notes } = get();
-    const ids = notes[activeNoteId]?.blocks.filter((block) => selectedIds.includes(block.id) && !block.isTitle && block.id !== targetId).map((block) => block.id) ?? [];
-    // One undo step for the whole group; the rest follow the first one, in document order.
-    ids.forEach((id, index) => get().reorderBlock(activeNoteId, id, index ? ids[index - 1] : targetId, index ? false : before, index ? false : side, true, !index, index ? false : row));
+    if (broadcast) syncEngine.publish({ kind: 'block.reorder', noteId, blockId: blockIds[0], targetId: drop.targetId, before: drop.before, side: drop.kind === 'side', row: drop.kind === 'row', layout: layoutOf(next) });
   },
   duplicateSelectedBlocks() {
     const kept = blockClipboard;
@@ -593,21 +592,27 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     return summary;
   },
   setProfileField(field, value) {
-    set((state) => ({ personalProfile: field === 'notes'
+    set((state) => ({ personalProfile: copySettings(field === 'notes'
       ? { ...state.personalProfile, notes: value, updatedAt: Math.max(Date.now(), state.personalProfile.updatedAt + 1) }
-      : { ...state.personalProfile, answers: { ...state.personalProfile.answers, [field]: value }, updatedAt: Math.max(Date.now(), state.personalProfile.updatedAt + 1) } }));
+      : { ...state.personalProfile, answers: { ...state.personalProfile.answers, [field]: value }, updatedAt: Math.max(Date.now(), state.personalProfile.updatedAt + 1) }) }));
     persist(get()); syncEngine.publish({ kind: 'profile.upsert', profile: get().personalProfile });
   },
   updateAssistant(changes) {
     if (!Object.keys(changes).length) return;
-    set((state) => ({ personalProfile: { ...state.personalProfile, assistant: { ...state.personalProfile.assistant, ...changes } } }));
+    // How far ahead to prepare events and how often to clean up live in the memory text; the rest is only the AI's own record.
+    const { weeksAhead, cleanupEveryDays, ...record } = changes;
+    set((state) => {
+      const profile = saveSettings(state.personalProfile, { weeksAhead, cleanupEveryDays });
+      const changed = profile.notes !== state.personalProfile.notes || profile.answers !== state.personalProfile.answers;
+      return { personalProfile: { ...profile, assistant: { ...profile.assistant, ...record }, ...(changed ? { updatedAt: Math.max(Date.now(), profile.updatedAt + 1) } : {}) } };
+    });
     persist(get()); syncEngine.publish({ kind: 'profile.upsert', profile: get().personalProfile });
   },
   finishMemoryReview(profile) {
     set((state) => {
       const changed = profile.notes !== state.personalProfile.notes || JSON.stringify(profile.answers) !== JSON.stringify(state.personalProfile.answers);
       // Without changes updatedAt stays the same, so open chats need not read the memory again.
-      return { personalProfile: { ...profile, assistant: state.personalProfile.assistant, lastReviewAt: Date.now(), updatedAt: changed ? Math.max(Date.now(), state.personalProfile.updatedAt + 1) : state.personalProfile.updatedAt } };
+      return { personalProfile: { ...copySettings({ ...profile, assistant: state.personalProfile.assistant }), lastReviewAt: Date.now(), updatedAt: changed ? Math.max(Date.now(), state.personalProfile.updatedAt + 1) : state.personalProfile.updatedAt } };
     });
     persist(get()); syncEngine.publish({ kind: 'profile.upsert', profile: get().personalProfile });
   },
@@ -616,7 +621,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     if (!accepted.length) return;
     const previous = get().personalProfile;
     set((state) => {
-      const profile = updateAIProfile(state.personalProfile, accepted);
+      const profile = copySettings(updateAIProfile(state.personalProfile, accepted));
       const changed = JSON.stringify(profile) !== JSON.stringify(state.personalProfile);
       return changed ? { personalProfile: { ...profile, updatedAt: Math.max(Date.now(), state.personalProfile.updatedAt + 1) } } : state;
     });
@@ -677,7 +682,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
         const profile = typeof line === 'string' && typeof value === 'string' ? replaceUserLine(get().personalProfile, { field: field as ProfileField | 'notes', line, value }) : null;
         // The user has edited that line since: leave the proposal pending rather than guess.
         if (!profile) return;
-        set({ personalProfile: { ...profile, updatedAt: Math.max(Date.now(), profile.updatedAt + 1) } });
+        set({ personalProfile: { ...copySettings(profile), updatedAt: Math.max(Date.now(), profile.updatedAt + 1) } });
         syncEngine.publish({ kind: 'profile.upsert', profile: get().personalProfile });
       }
       if (proposal.kind === 'calendar.update' || proposal.kind === 'task.update') {
@@ -794,11 +799,11 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     if (rememberOnly) { persist(get()); return; }
     // Another device can still send edits to a document deleted here; applying them would stop the whole recovery.
     if ('noteId' in operation && operation.kind !== 'note.remove' && !get().notes[operation.noteId]) { persist(get()); return; }
-    if (operation.kind === 'profile.upsert' && operation.profile.updatedAt >= get().personalProfile.updatedAt) set({ personalProfile: {
+    if (operation.kind === 'profile.upsert' && operation.profile.updatedAt >= get().personalProfile.updatedAt) set({ personalProfile: adoptSettings({
       ...operation.profile,
       answers: Object.fromEntries(Object.entries(operation.profile.answers).map(([field, value]) => [field, migrateAIProfileText(value)])),
       notes: migrateAIProfileText(operation.profile.notes),
-    } });
+    }, get().personalProfile) });
     if (operation.kind === 'project.upsert') set((state) => ({ projects: state.projects.some((item) => item.id === operation.project.id) ? state.projects.map((item) => item.id === operation.project.id ? operation.project : item) : [...state.projects, operation.project] }));
     if (operation.kind === 'project.remove') set((state) => {
       const notes = Object.fromEntries(Object.entries(state.notes).filter(([, note]) => note.projectId !== operation.projectId));
