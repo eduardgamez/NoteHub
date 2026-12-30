@@ -1,0 +1,59 @@
+name: Check Claude on Windows
+
+# Nobody working on NoteHub has a Windows computer, so its installer is checked here.
+on:
+  push:
+    branches: [main]
+    paths:
+      - scripts/windows/**
+      - scripts/build-windows.mjs
+      - scripts/claude-bridge.ts
+      - server/claudeBridge.ts
+      - server/claudeCode.ts
+      - tests/claude-computer.mjs
+      - .github/workflows/windows.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install the real Claude Code and check the options NoteHub uses
+        shell: powershell
+        run: |
+          Invoke-RestMethod https://claude.ai/install.ps1 | Invoke-Expression
+          $claude = "$env:USERPROFILE\.local\bin\claude.exe"
+          & $claude --version
+          $status = (& $claude auth status) -join "`n"
+          if ($status -notmatch '"loggedIn"\s*:\s*false') { throw "Unexpected status: $status" }
+          npx tsx -e "import('./server/claudeCode.ts').then(async (code) => { console.log('signed in:', await code.claudeSignedIn()); await code.completeWithClaude({ system: 'S'.repeat(60000), prompt: 'Hola', images: [] }).then(() => { throw new Error('Answered without an account') }, (error) => { console.log('expected error:', error.message); if (!/login|log in|authenticat/i.test(error.message)) process.exit(1); }); })"
+          exit $LASTEXITCODE
+      - name: Replace it with an invented one that answers without an account
+        shell: powershell
+        run: |
+          Remove-Item "$env:USERPROFILE\.local\bin\claude.exe" -Force
+          Add-Type -OutputType ConsoleApplication -OutputAssembly "$env:USERPROFILE\.local\bin\claude.exe" -TypeDefinition @'
+          using System; using System.IO;
+          class Fake { static void Main(string[] args) {
+            if (args.Length > 0 && args[0] == "auth") { Console.WriteLine("{\"loggedIn\":true,\"authMethod\":\"claude.ai\"}"); return; }
+            long size = new FileInfo(args[Array.IndexOf(args, "--system-prompt-file") + 1]).Length;
+            Console.In.ReadToEnd();
+            Console.WriteLine("{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"{\\\"text\\\":\\\"system " + size + "\\\"}\"}");
+          } }
+          '@
+          exit 0
+      - run: node tests/claude-computer.mjs
+      - name: Show the bridge log
+        if: always()
+        shell: powershell
+        run: Get-Content "$env:LOCALAPPDATA\NoteHub\claude-bridge.log" -ErrorAction SilentlyContinue; exit 0

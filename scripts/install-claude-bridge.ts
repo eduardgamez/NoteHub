@@ -24,6 +24,18 @@ mkdirSync(support, { recursive: true });
 const program = join(support, 'claude-bridge.mjs');
 await build({ entryPoints: [join(import.meta.dirname, 'claude-bridge.ts')], outfile: program, bundle: true, platform: 'node', format: 'esm', target: 'node20' });
 
+// Updating Node can remove the version used today, so the launcher looks for one every time it starts.
+const launcher = join(support, 'claude-bridge.sh');
+const quote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
+writeFileSync(launcher, `#!/bin/sh
+for node in /opt/homebrew/bin/node /usr/local/bin/node ${quote(process.execPath)} "$(/bin/zsh -lic 'command -v node' 2>/dev/null | tail -n 1)"; do
+  [ -x "$node" ] && exec "$node" ${quote(program)}
+done
+echo "Node.js was not found." >&2
+exit 1
+`, { mode: 0o700 });
+chmodSync(launcher, 0o700);
+
 const label = 'com.notehub.claude-bridge';
 const agents = join(homedir(), 'Library', 'LaunchAgents');
 mkdirSync(agents, { recursive: true });
@@ -34,10 +46,11 @@ writeFileSync(plist, `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>Label</key><string>${label}</string>
-<key>ProgramArguments</key><array><string>${xml(process.execPath)}</string><string>${xml(program)}</string></array>
+<key>ProgramArguments</key><array><string>/bin/sh</string><string>${xml(launcher)}</string></array>
 <key>RunAtLoad</key><true/>
 <key>KeepAlive</key><true/>
-<key>ThrottleInterval</key><integer>30</integer>
+<key>ThrottleInterval</key><integer>10</integer>
+<key>ProcessType</key><string>Interactive</string>
 <key>StandardOutPath</key><string>${xml(log)}</string>
 <key>StandardErrorPath</key><string>${xml(log)}</string>
 </dict></plist>

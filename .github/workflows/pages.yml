@@ -33,6 +33,7 @@ jobs:
         run: |
           test -n "$VITE_SUPABASE_PUBLISHABLE_KEY"
           npm run build
+          node scripts/build-windows.mjs dist https://eduardgamez.github.io/NoteHub "$VITE_API_ORIGIN"
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist

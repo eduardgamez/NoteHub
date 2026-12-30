@@ -5,6 +5,7 @@ import OpenAI from 'openai';
 import Anthropic from '@anthropic-ai/sdk';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { createHash } from 'node:crypto';
+import { resolve } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
 import { isGeminiQuotaExceeded, isGeminiUnavailable, runGeminiWithFailover } from './geminiFailover';
 import { selectGeminiModels } from './geminiModels';
@@ -12,7 +13,7 @@ import { beginCodexLogin, codexAvailable, codexInstalled, codexLoginStatus, comp
 import { parseModelResponse } from './parseModelResponse';
 import { remoteCodexAccess } from './codexAccess';
 import { claudeAvailable, claudeInstalled, completeWithClaude, listClaudeModels } from './claudeCode';
-import { ClaudeBridge, ClaudeMacError, parseJobEvent } from './claudeBridge';
+import { ClaudeBridge, ClaudeComputerError, parseJobEvent } from './claudeBridge';
 
 type ProviderId = 'openai' | 'anthropic' | 'gemini' | 'codex' | 'claude';
 interface Message { role: 'user' | 'assistant'; content: string }
@@ -42,10 +43,10 @@ const localRequest = (request: express.Request) => {
   return true;
 };
 const codexAccess = (request: express.Request) => localRequest(request) ? Promise.resolve(true) : remoteCodexAccess(authClient, request.headers.authorization, process.env.NOTEHUB_CODEX_REMOTE_EMAILS ?? '');
-// With a paired Mac, Claude runs there; otherwise it runs on the computer hosting this server.
-const claudeBridge = new ClaudeBridge(process.env.NOTEHUB_CLAUDE_BRIDGE_TOKEN_SHA256);
+// With a paired computer, Claude runs there; otherwise it runs on the computer hosting this server.
+const claudeBridge = new ClaudeBridge(process.env.NOTEHUB_CLAUDE_BRIDGE_TOKEN_SHA256, process.env.NOTEHUB_CLAUDE_COMPUTERS ?? (requireAuth ? resolve('claude-computers.json') : undefined));
 const claudeProblem = () => claudeBridge.enabled ? claudeBridge.problem : claudeAvailable() ? null : 'Claude Code no tiene la sesión iniciada en este ordenador. Ábrelo e inicia sesión.';
-// The Claude Code subscription session is owner-only, and through the Mac it always needs the owner's NoteHub login.
+// The Claude Code subscription session is owner-only, and through a paired computer it always needs the owner's NoteHub login.
 const claudeAccess = (request: express.Request) => !claudeBridge.enabled && localRequest(request) ? Promise.resolve(true) : remoteCodexAccess(authClient, request.headers.authorization, process.env.NOTEHUB_CLAUDE_REMOTE_EMAILS ?? process.env.NOTEHUB_CODEX_REMOTE_EMAILS ?? '');
 const configured = (canUseCodex: boolean, canUseClaude: boolean) => ({
   openai: Boolean(process.env.OPENAI_API_KEY),
@@ -59,7 +60,7 @@ app.get('/api/health', (_request, response) => response.json({ ok: true, authReq
 app.get('/api/ai/status', async (request, response) => {
   const canUseCodex = request.query.codex === '1' && await codexAccess(request);
   const canUseClaude = request.query.claude === '1' && await claudeAccess(request);
-  response.json({ providers: configured(canUseCodex, canUseClaude), codexInstalled: canUseCodex && codexInstalled(), claudeInstalled: canUseClaude && !claudeBridge.enabled && claudeInstalled(), claudeProblem: canUseClaude ? claudeProblem() : null, models: {
+  response.json({ providers: configured(canUseCodex, canUseClaude), codexInstalled: canUseCodex && codexInstalled(), claudeInstalled: canUseClaude && !claudeBridge.enabled && claudeInstalled(), claudeProblem: canUseClaude ? claudeProblem() : null, claudeCanPair: canUseClaude && claudeBridge.canPair, models: {
   openai: process.env.OPENAI_MODEL ?? 'gpt-5-mini',
   anthropic: anthropicModel(),
   gemini: process.env.GEMINI_MODEL ?? 'gemini-3.8-flash',
@@ -94,17 +95,27 @@ app.get('/api/ai/codex/models', aiAuth, async (request, response) => {
   try { response.json({ models: await listCodexModels() }); }
   catch { response.status(502).json({ error: 'Could not list Codex models.' }); }
 });
-// The paired Mac waits here for requests and posts its answers back.
+// The owner asks for a one-time code in the app and types it on the computer to connect.
+app.post('/api/ai/claude/pair', aiAuth, async (request, response) => {
+  if (!claudeBridge.canPair || !await claudeAccess(request)) { response.status(403).json({ error: 'Claude solo está disponible para el dueño de este servidor.' }); return; }
+  response.json(claudeBridge.startPairing());
+});
+app.post('/api/ai/claude/bridge/pair', (request, response) => {
+  response.status(claudeBridge.pair(request.body?.code, request.body?.tokenSha256) ? 204 : 403).end();
+});
+// The paired computers wait here for requests and post their answers back.
 app.get('/api/ai/claude/bridge', async (request, response) => {
-  if (!claudeBridge.authorized(request.headers.authorization)) { response.status(401).end(); return; }
-  const job = await claudeBridge.poll(request.query.ready === '1', (abandon) => response.on('close', abandon));
+  const computer = claudeBridge.identify(request.headers.authorization);
+  if (!computer) { response.status(401).end(); return; }
+  const job = await claudeBridge.poll(computer, request.query.ready === '1', (abandon) => response.on('close', abandon));
   if (job) response.json(job); else response.status(204).end();
 });
 app.post('/api/ai/claude/bridge/:id', (request, response) => {
-  if (!claudeBridge.authorized(request.headers.authorization)) { response.status(401).end(); return; }
+  const computer = claudeBridge.identify(request.headers.authorization);
+  if (!computer) { response.status(401).end(); return; }
   const event = parseJobEvent(request.body);
   if (!event) { response.status(400).end(); return; }
-  response.status(claudeBridge.receive(request.params.id, event) ? 204 : 410).end();
+  response.status(claudeBridge.receive(computer, request.params.id, event) ? 204 : 410).end();
 });
 app.get('/api/ai/claude/models', aiAuth, async (request, response) => {
   if (!await claudeAccess(request)) { response.status(403).json({ error: 'Claude solo está disponible para el dueño de este servidor.' }); return; }
@@ -185,7 +196,7 @@ app.post('/api/ai/complete', aiAuth, async (request, response) => {
   } catch (error) {
     if (signal.aborted) return;
     if (response.headersSent) { console.error(`[ai:${body.provider}]`, error instanceof Error ? error.message : error); if (!response.destroyed) response.end(`data: ${JSON.stringify({ type: 'error', error: error instanceof Error ? error.message : 'La solicitud de IA ha fallado.' })}\n\n`); return; }
-    if (error instanceof ClaudeMacError) { response.status(503).json({ code: 'CLAUDE_UNAVAILABLE', error: error.message }); return; }
+    if (error instanceof ClaudeComputerError) { response.status(503).json({ code: 'CLAUDE_UNAVAILABLE', error: error.message }); return; }
     if (body.provider === 'gemini' && isGeminiQuotaExceeded(error)) {
       response.status(429).json({ code: 'QUOTA_EXCEEDED', error: 'Gemini API limit reached for this project. Check its quota or choose another model.' });
       return;
