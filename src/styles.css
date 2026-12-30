@@ -164,15 +164,10 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [contentedita
 .document-mode .canvas-block.active-block:not(.selected) { border-color: var(--line-strong); }
 .document-mode .canvas-block.selected { border-color: color-mix(in srgb, var(--purple) 75%, var(--line)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--purple) 20%, transparent); }
 .document-mode .canvas-block.is-reordering { opacity: .52; }
-.document-mode .canvas-block.drop-before::before, .document-mode .canvas-block.drop-after::after { content: ''; position: absolute; z-index: 6; left: 0; right: 0; height: 2px; border-radius: 2px; background: var(--purple); pointer-events: none; }
-.document-mode .canvas-block.drop-before::before { top: -8px; }
-.document-mode .canvas-block.drop-after::after { bottom: -8px; }
-.document-mode .document-block-row.drop-row-before::before, .document-mode .document-block-row.drop-row-after::after { content: ''; position: absolute; z-index: 6; left: 0; right: 0; height: 2px; border-radius: 2px; background: var(--purple); pointer-events: none; }
-.document-mode .document-block-row.drop-row-before::before { top: -8px; }
-.document-mode .document-block-row.drop-row-after::after { bottom: -8px; }
-.document-mode .canvas-block.drop-left::before, .document-mode .canvas-block.drop-right::after { content: ''; position: absolute; z-index: 6; top: 0; bottom: 0; width: 2px; border-radius: 2px; background: var(--purple); pointer-events: none; }
-.document-mode .canvas-block.drop-left::before { left: -8px; }
-.document-mode .canvas-block.drop-right::after { right: -8px; }
+/* Where a dragged block will land: a line between blocks, or the free corner it will fill. Its thickness ignores the page zoom. */
+.block-drop-mark { --mark: calc(3px / var(--doc-zoom, 1)); position: absolute; z-index: 6; pointer-events: none; }
+.block-drop-mark:not(.slot)::before { content: ''; position: absolute; inset: calc(var(--mark) / -2); border-radius: var(--mark); background: var(--purple); }
+.block-drop-mark.slot { border: calc(2px / var(--doc-zoom, 1)) dashed var(--purple); border-radius: 8px; background: color-mix(in srgb, var(--purple) 12%, transparent); }
 .document-mode .title-block .reorder-handle { display: none; }
 .document-mode .drag-handle, .document-mode .block-kind, .document-mode .resize-handle { display: none; }
 .document-mode .canvas-block.type-drawing { min-height: 120px; }
@@ -264,7 +259,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [contentedita
 .table-column-control { position: absolute; top: 0; right: -23px; bottom: 0; width: 20px; }
 .table-row-control { position: absolute; top: 100%; left: 0; margin: 2px 0 0; }
 .document-mode .canvas-block.type-table { width: min(100%, var(--table-width)) !important; margin-bottom: 20px; }
-.document-mode .canvas-block.type-table.drop-after::after { bottom: -27px; }
 
 /* Keep one document coordinate system on every screen so ink and text share
    the same geometry. Narrow screens scroll the page rather than reflow it. */
