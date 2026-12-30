@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { navigate } from '../../lib/navigate';
 import { useNarrow } from '../../lib/responsive';
 import { PageHeader } from '../PageHeader';
-import { Brain, Check, ChevronRight, Cloud, KeyRound, Laptop, Moon, RefreshCw, Save, Server, ShieldCheck, Sun, Trash2 } from 'lucide-react';
+import { Brain, Check, ChevronRight, Laptop, Moon, RefreshCw, Save, Server, Sun, Trash2 } from 'lucide-react';
 import { beginCodexLogin, getActiveProvider, getCodexLoginStatus, getProviderStatus, isSubscriptionProvider, setActiveProvider, type CodexLoginState, type ProviderId, type ProviderStatus } from '../../ai/provider';
 import { hasProviderKey, removeProviderKey, saveProviderKey } from '../../ai/keyVault';
 import { useTheme } from '../../hooks/useTheme';

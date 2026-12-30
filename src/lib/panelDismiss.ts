@@ -1,6 +1,6 @@
 export type SidePanel = 'sidebar' | 'ai';
 
-const PANELS: Record<SidePanel, string> = { sidebar: '.project-sidebar', ai: '.ai-panel' };
+const PANELS: Record<SidePanel, string> = { sidebar: '.project-sidebar:not([data-closing])', ai: '.ai-panel:not([data-closing])' };
 // Taps here belong to the panels (their toggles, menus and popovers), so they never close them.
 const KEEPS_OPEN = '.project-sidebar, .ai-panel, .project-sidebar-toggle, .ai-panel-opener, .project-context-menu, .text-selection-tools, [role="menu"], [role="dialog"]';
 const OVERLAY = '(max-width: 820px)';

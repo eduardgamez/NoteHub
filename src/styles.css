@@ -1,91 +1,94 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600;650;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400;500&family=Inter:wght@400;500;600;650;700&display=swap');
 
 :root {
-  font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #252523;
-  background: #f4f4f1;
+  color-scheme: light;
+  font-family: Geist, Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--text);
+  background: var(--panel);
   font-synthesis: none;
-  --sidebar: #f6f6f3;
-  --surface: #fff;
-  --canvas: #fafaf8;
-  --line: #e5e5e0;
-  --line-strong: #d8d8d2;
-  --muted: #777771;
-  --faint: #a2a29c;
-  --accent: #315c54;
-  --accent-soft: #e6efec;
-  --purple: #7656a4;
-  --purple-soft: #eee9f5;
-  --text: #252523;
-  --text-soft: #555550;
-  --panel: #ffffff;
-  --panel-raised: #ffffff;
-  --hover: #f0f0ed;
-  --project-hover: #fbfbfa;
-  --ai-edge: #ececea;
-  --ai-chat-edge: #edf1f5;
-  --input: #ffffff;
-  --overlay: rgba(22, 23, 21, .3);
-  --shadow: 0 8px 30px rgba(35, 36, 33, .08), 0 1px 3px rgba(35, 36, 33, .06);
+  /* Document text keeps this font: changing it would move lines under existing handwriting. */
+  --document-font: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono: 'Geist Mono', var(--mono);
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --panel: #fff;
+  --canvas: #fff;
+  --panel-raised: #fff;
+  --side: #f3f4f3;
+  --hover: #f3f4f3;
+  --line: #e9ebea;
+  --line-strong: #d3d7d5;
+  --text: #141615;
+  --text-soft: #474c49;
+  --muted: #6a706d;
+  --faint: #949a97;
+  --accent: #1f5f50;
+  --on-accent: #fff;
+  --accent-soft: #dcebe6;
+  --on-soft: #164a3e;
+  --purple: #1f5f50;
+  --red: #c93a34;
+  --orange: #a8620f;
+  --figure: #fff;
+  --overlay: rgb(12 16 14 / .34);
+  --shadow: 0 0 0 1px rgb(0 0 0 / .05), 0 8px 28px rgb(0 0 0 / .13);
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  color: #e9e9e9;
-  background: #0b0b0c;
-  --sidebar: #101011;
-  --surface: #141415;
-  --canvas: #101011;
-  --line: #2b2b2d;
-  --line-strong: #3b3b3e;
-  --muted: #a4a4a6;
-  --faint: #777779;
-  --accent: #82b3a7;
-  --accent-soft: #263d37;
-  --purple: #b59cdb;
-  --purple-soft: #352e43;
-  --text: #e9e9e9;
-  --text-soft: #b9b9bb;
-  --panel: #141415;
-  --panel-raised: #1d1d1f;
-  --hover: #262628;
-  --project-hover: #1d1d1f;
-  --ai-edge: #242426;
-  --ai-chat-edge: #29292c;
-  --input: #1a1a1c;
-  --overlay: rgba(0, 0, 0, .58);
-  --shadow: 0 8px 30px rgba(0, 0, 0, .24), 0 1px 3px rgba(0, 0, 0, .28);
+  --panel: #101211;
+  --canvas: #101211;
+  --panel-raised: #232726;
+  --side: #161918;
+  --hover: #1f2322;
+  --line: #252928;
+  --line-strong: #3b413f;
+  --text: #f0f2f1;
+  --text-soft: #c3c8c5;
+  --muted: #969d99;
+  --faint: #747b77;
+  --accent: #8fd3bf;
+  --on-accent: #0c1a16;
+  --accent-soft: #21382f;
+  --on-soft: #c0ebde;
+  --purple: #8fd3bf;
+  --red: #f0837c;
+  --orange: #e3a75d;
+  --figure: #dfe3e1;
+  --overlay: rgb(0 0 0 / .58);
+  --shadow: 0 0 0 1px rgb(255 255 255 / .07), 0 8px 28px rgb(0 0 0 / .5);
 }
 
 * { box-sizing: border-box; }
 html, body, #root { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 button, input, textarea { font: inherit; }
 button { color: inherit; }
-button:focus-visible, input:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible { outline: 2px solid rgba(49, 92, 84, .35); outline-offset: 2px; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
 
 .canvas-shell { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--canvas); }
 
 /* --keyboard-lift is how much of the document the on-screen keyboard covers while writing. */
 
-.canvas-block { position: absolute; display: flex; flex-direction: column; border: 1px solid #e2e2dc; border-radius: 11px; background: rgba(255,255,255,.98); box-shadow: 0 4px 16px rgba(35,36,32,.055), 0 1px 2px rgba(35,36,32,.035); overflow: visible; pointer-events: auto; transition: border-color .12s, box-shadow .12s; }
-.canvas-block:hover { border-color: #d4d4ce; box-shadow: 0 7px 23px rgba(35,36,32,.075), 0 1px 3px rgba(35,36,32,.04); }
+.canvas-block { position: absolute; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 11px; background: rgba(255,255,255,.98); box-shadow: 0 4px 16px rgba(35,36,32,.055), 0 1px 2px rgba(35,36,32,.035); overflow: visible; pointer-events: auto; transition: border-color .12s, box-shadow .12s; }
+.canvas-block:hover { border-color: var(--line-strong); box-shadow: 0 7px 23px rgba(35,36,32,.075), 0 1px 3px rgba(35,36,32,.04); }
 .canvas-block.selected { border-color: color-mix(in srgb, var(--purple) 75%, var(--line)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--purple) 20%, transparent), 0 8px 25px rgba(35,36,32,.08); }
 .block-chrome { position: absolute; z-index: 3; left: 7px; right: 7px; top: -26px; height: 25px; display: flex; align-items: center; opacity: 0; pointer-events: none; transition: opacity .12s; }
 .canvas-block:hover .block-chrome, .canvas-block.selected .block-chrome, .canvas-block.active-block .block-chrome { opacity: 1; pointer-events: auto; }
-.block-chrome button { width: 24px; height: 23px; padding: 0; display: grid; place-items: center; border: 0; background: rgba(255,255,255,.94); color: #777; cursor: pointer; }
-.block-chrome button:hover { color: #222; background: #f0f0ed; }
-.drag-handle { border: 1px solid #deded8 !important; border-radius: 6px 0 0 6px; cursor: grab !important; }
-.block-kind { height: 23px; padding: 0 7px; display: flex; align-items: center; border: 1px solid #deded8; border-left: 0; border-radius: 0 6px 6px 0; background: rgba(255,255,255,.94); color: #85857e; font-size: 9px; user-select: none; }
-.block-actions { display: flex; margin-left: auto; border: 1px solid #deded8; border-radius: 6px; overflow: hidden; box-shadow: 0 2px 5px rgba(0,0,0,.04); }
-.block-actions button + button { border-left: 1px solid #e6e6e1; }
+.block-chrome button { width: 24px; height: 23px; padding: 0; display: grid; place-items: center; border: 0; background: var(--panel-raised); color: var(--text-soft); cursor: pointer; }
+.block-chrome button:hover { color: var(--text); background: var(--hover); }
+.drag-handle { border: 1px solid var(--line-strong) !important; border-radius: 6px 0 0 6px; cursor: grab !important; }
+.block-kind { height: 23px; padding: 0 7px; display: flex; align-items: center; border: 1px solid var(--line-strong); border-left: 0; border-radius: 0 6px 6px 0; background: var(--panel-raised); color: var(--muted); font-size: 9px; user-select: none; }
+.block-actions { display: flex; margin-left: auto; border: 1px solid var(--line-strong); border-radius: 6px; overflow: hidden; box-shadow: 0 2px 5px rgba(0,0,0,.04); }
+.block-actions button + button { border-left: 1px solid var(--line); }
 .block-actions .reorder-handle { cursor: grab; touch-action: none; }
 .block-actions .reorder-handle:active { cursor: grabbing; }
-.resize-handle { position: absolute; z-index: 4; right: -5px; bottom: -5px; width: 14px; height: 14px; border: 2px solid white; border-radius: 50%; background: #688d84; opacity: 0; cursor: nwse-resize; }
+.resize-handle { position: absolute; z-index: 4; right: -5px; bottom: -5px; width: 14px; height: 14px; border: 2px solid white; border-radius: 50%; background: var(--accent); opacity: 0; cursor: nwse-resize; }
 .canvas-block.selected .resize-handle, .canvas-block.active-block .resize-handle { opacity: 1; }
 
-.rich-block { height: 100%; padding: 27px 31px; overflow: auto; border-radius: inherit; line-height: 1.55; color: #343431; font-size: 14px; scrollbar-width: thin; }
-.rich-block h1 { margin: 4px 0 14px; font-family: Georgia, 'Times New Roman', serif; font-size: 29px; line-height: 1.12; font-weight: 500; letter-spacing: -.025em; color: #252523; }
-.rich-block h2 { margin: 0 0 12px; font-family: Georgia, serif; font-size: 23px; font-weight: 500; }
+.rich-block { height: 100%; padding: 27px 31px; overflow: auto; border-radius: inherit; line-height: 1.55; color: var(--text); font-size: 14px; scrollbar-width: thin; }
+.rich-block h1 { margin: 4px 0 14px; font-family: Geist, sans-serif; font-size: 29px; line-height: 1.12; font-weight: 500; letter-spacing: -.025em; color: var(--text); }
+.rich-block h2 { margin: 0 0 12px; font-family: Geist, sans-serif; font-size: 23px; font-weight: 500; }
 .rich-block h3 { margin: 0 0 10px; font-size: 17px; font-weight: 650; }
 /* Enter starts a new line with no extra gap. Browsers wrap that line in a
    <p> or a <div> depending on where the caret was (iPhone notes often end up
@@ -97,25 +100,25 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [contentedita
 .rich-block :is(div, pre, ul, ol) { margin-top: 0; margin-bottom: 0; }
 :is(.rich-block, .checklist-item span[contenteditable], .table-cell-editor, .image-block figcaption, .code-block pre) { line-height: 1.55; }
 .rich-block pre { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
-.eyebrow { margin: 0 0 10px !important; color: #85857e; font-size: 8.5px !important; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; }
-.rich-block mark { padding: 1px 4px; border-radius: 3px; background: #f2e9b9; color: inherit; }
-.rich-block .formula { margin-top: 16px; padding: 10px 12px; border-left: 2px solid #7b9e96; background: #f4f7f6; font-family: Georgia, serif; font-size: 18px; font-style: italic; }
+.eyebrow { margin: 0 0 10px !important; color: var(--muted); font-size: 8.5px !important; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; }
+.rich-block mark { padding: 1px 4px; border-radius: 3px; background: #f6e7a1; color: inherit; }
+.rich-block .formula { margin-top: 16px; padding: 10px 12px; border-left: 2px solid #7b9e96; background: #f4f7f6; font-family: Geist, sans-serif; font-size: 18px; font-style: italic; }
 .rich-block table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .rich-block th, .rich-block td { padding: 9px 8px; border-bottom: 1px solid var(--line); text-align: left; }
 .rich-block th { color: var(--muted); font-size: 9px; letter-spacing: .05em; text-transform: uppercase; }
 
-.code-block { height: 100%; overflow: hidden; display: flex; flex-direction: column; border-radius: inherit; background: #202421; color: #e3e8e4; }
-.code-header { height: 37px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; border-bottom: 1px solid rgba(255,255,255,.07); color: #9da7a0; font-family: 'DM Mono', monospace; font-size: 9px; text-transform: uppercase; letter-spacing: .06em; }
+.code-block { height: 100%; overflow: hidden; display: flex; flex-direction: column; border-radius: inherit; background: #1c211f; color: #e3e8e4; }
+.code-header { height: 37px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; border-bottom: 1px solid rgba(255,255,255,.07); color: #9da7a0; font-family: var(--mono); font-size: 9px; text-transform: uppercase; letter-spacing: .06em; }
 .code-header span { display: flex; align-items: center; gap: 6px; }
 .code-header select { border: 0; outline: 0; background: transparent; color: inherit; font: inherit; text-transform: uppercase; letter-spacing: inherit; }
 .python-dot { width: 7px; height: 7px; border-radius: 50%; background: #76a9df; box-shadow: 5px 2px 0 -1px #e1b753; }
 .code-header button { height: 24px; display: flex; align-items: center; gap: 5px; padding: 0 8px; border: 1px solid rgba(255,255,255,.11); border-radius: 5px; background: rgba(255,255,255,.05); color: #d9dfdb; cursor: pointer; font-family: Inter, sans-serif; font-size: 9px; text-transform: none; letter-spacing: 0; }
 .code-header button:hover { background: rgba(255,255,255,.1); }
-.code-block pre { flex: 1; min-height: 0; margin: 0; padding: 16px 19px; overflow: auto; font-family: 'DM Mono', SFMono-Regular, Consolas, monospace; font-size: 11px; line-height: 1.75; white-space: pre-wrap; }
+.code-block pre { flex: 1; min-height: 0; margin: 0; padding: 16px 19px; overflow: auto; font-family: var(--mono); font-size: 11px; line-height: 1.75; white-space: pre-wrap; }
 .syn-keyword { color: #d79be6; }.syn-string { color: #b9d58e; }.syn-number { color: #e8b67a; }.syn-comment { color: #758279; font-style: italic; }
-.code-output { height: 35px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 15px; border-top: 1px solid rgba(255,255,255,.07); color: #727c75; font-family: 'DM Mono', monospace; font-size: 9px; }
+.code-output { height: 35px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 15px; border-top: 1px solid rgba(255,255,255,.07); color: #727c75; font-family: var(--mono); font-size: 9px; }
 .code-output span:first-child { color: #71998f; }
-.code-result { max-height: 44%; flex: none; padding: 10px 15px; overflow: auto; border-top: 1px solid rgba(255,255,255,.08); background: #191c1a; font-family: 'DM Mono', monospace; font-size: 9px; line-height: 1.55; }
+.code-result { max-height: 44%; flex: none; padding: 10px 15px; overflow: auto; border-top: 1px solid rgba(255,255,255,.08); background: #191c1a; font-family: var(--mono); font-size: 9px; line-height: 1.55; }
 .code-result pre { margin: 0 0 6px; padding: 0; overflow: visible; font: inherit; white-space: pre-wrap; }
 .code-result small { display: block; color: #687069; text-align: right; }
 .code-result.error { background: #271d1e; }.code-result .traceback { color: #e29c9c; }
@@ -125,13 +128,13 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [contentedita
 
 .checklist-block { height: 100%; padding: 24px 26px; overflow: auto; }
 .checklist-items { display: flex; flex-direction: column; gap: 5px; }
-.checklist-item { display: flex; align-items: center; gap: 9px; min-height: 27px; color: #444440; font-size: 11px; }
-.checklist-item.done span { color: #969690; text-decoration: line-through; }
+.checklist-item { display: flex; align-items: center; gap: 9px; min-height: 27px; color: var(--text); font-size: 11px; }
+.checklist-item.done span { color: var(--muted); text-decoration: line-through; }
 .checklist-item span[contenteditable] { flex: 1; min-width: 0; outline: 0; cursor: text; overflow-wrap: anywhere; }
 .checklist-item span[contenteditable] pre { margin: 0; white-space: pre-wrap; }
-.check-button { width: 17px; height: 17px; flex: none; padding: 0; display: grid; place-items: center; border: 1px solid #c9c9c3; border-radius: 4px; background: #fff; color: white; cursor: pointer; }
-.done .check-button { border-color: #698e85; background: #698e85; }
-.add-item { margin: 10px 0 0 26px; border: 0; background: transparent; color: #999993; font-size: 10px; cursor: pointer; }
+.check-button { width: 17px; height: 17px; flex: none; padding: 0; display: grid; place-items: center; border: 1px solid var(--line-strong); border-radius: 4px; background: transparent; color: var(--on-accent); cursor: pointer; }
+.done .check-button { border-color: var(--accent); background: var(--accent); }
+.add-item { margin: 10px 0 0 26px; border: 0; background: transparent; color: var(--muted); font-size: 10px; cursor: pointer; }
 .add-item:hover { color: var(--accent); }
 .image-block { height: 100%; margin: 0; overflow: hidden; display: flex; flex-direction: column; border-radius: inherit; }
 .image-block img { width: 100%; min-height: 0; flex: 1; object-fit: cover; border-radius: 10px 10px 0 0; }
@@ -149,7 +152,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [contentedita
 
 /* Document notes */
 .document-viewport { position: absolute; inset: 0; padding: 82px 24px 100px; overflow-x: hidden; overflow-y: auto; background: var(--canvas); }
-.document-page { position: relative; width: min(760px, 100%); min-height: calc(100vh - 150px); margin: 0 auto; padding: 66px 76px 100px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); box-shadow: 0 5px 24px rgba(35,35,32,.05); }
+.document-page { position: relative; font-family: var(--document-font); width: min(760px, 100%); min-height: calc(100vh - 150px); margin: 0 auto; padding: 66px 76px 100px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); box-shadow: 0 5px 24px rgba(35,35,32,.05); }
 .document-blocks { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 14px; }
 .document-block-row { position: relative; width: 100%; min-width: 0; display: flex; align-items: flex-start; gap: 14px; }
 .document-block-column { min-width: 0; flex: 1 1 0; display: flex; flex-direction: column; gap: 14px; }
@@ -213,8 +216,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [contentedita
 .document-mode .rich-block th { font-size: .75em; }
 .document-mode .rich-block .formula { font-size: 1.29em; }
 .document-mode .rich-block .eyebrow { font-size: .6em !important; }
-.document-mode .title-block .rich-block { min-height: 52px; padding-top: 0; padding-bottom: 0; color: var(--text); font-family: Georgia, 'Times New Roman', serif; font-size: 46px; line-height: 1.18; }
-.document-mode .title-block .rich-block h1 { margin: 0; color: var(--text); font-size: 46px; line-height: 1.18; }
+.document-mode .title-block .rich-block { min-height: 52px; padding-top: 0; padding-bottom: 0; color: var(--text); font-family: Geist, sans-serif; font-size: 46px; font-weight: 650; letter-spacing: -.035em; line-height: 1.18; }
+.document-mode .title-block .rich-block h1 { margin: 0; color: var(--text); font-size: 46px; font-weight: 650; letter-spacing: -.035em; line-height: 1.18; }
 .document-mode .code-block { height: auto; }
 .document-mode .code-block > pre { min-height: 110px; flex: none; overflow: visible; }
 .document-mode .code-result { max-height: none; overflow: visible; }
@@ -233,20 +236,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [contentedita
 .ink-move-handle:active { cursor: grabbing; }
 @keyframes pulse { to { opacity: .25; transform: translateY(-2px); } }
 
-/* Product modules */
-
-/* Calendar */
-
-/* Tasks */
-
-/* Gym */
-
-/* Context and settings */
-
-/* Global AI */
-
-/* Dark theme keeps the same hierarchy while lowering contrast between panels. */
-
 [data-theme='dark'] .canvas-block { border-color: #39393b; background: rgba(29, 29, 31, .98); box-shadow: 0 5px 18px rgba(0,0,0,.2), 0 1px 2px rgba(0,0,0,.25); }
 [data-theme='dark'] .canvas-block:hover { border-color: #50534f; box-shadow: 0 8px 26px rgba(0,0,0,.27); }
 [data-theme='dark'] .canvas-block.selected { border-color: color-mix(in srgb, var(--purple) 75%, var(--line)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--purple) 20%, transparent), 0 8px 25px rgba(0,0,0,.25); }
@@ -255,43 +244,19 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [contentedita
 [data-theme='dark'] .document-mode .canvas-block:hover { border-color: var(--line); box-shadow: none; }
 [data-theme='dark'] .document-mode .canvas-block.active-block:not(.selected) { border-color: var(--line-strong); }
 [data-theme='dark'] .document-mode .canvas-block.selected { border-color: color-mix(in srgb, var(--purple) 75%, var(--line)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--purple) 20%, transparent); }
-[data-theme='dark'] .block-chrome button,
-[data-theme='dark'] .block-kind { border-color: #484b48 !important; background: rgba(43,45,44,.96); color: #a5a8a3; }
-[data-theme='dark'] .block-chrome button:hover { background: #373937; color: #f0f0ec; }
-[data-theme='dark'] .block-actions { border-color: #484b48; box-shadow: 0 2px 7px rgba(0,0,0,.2); }
-[data-theme='dark'] .block-actions button + button { border-color: #454744; }
-[data-theme='dark'] .resize-handle { border-color: #262827; background: var(--accent); }
-[data-theme='dark'] .rich-block { color: #d7d8d4; }
-[data-theme='dark'] .rich-block h1 { color: #f0f0ec; }
-[data-theme='dark'] .eyebrow { color: #8d908b; }
 [data-theme='dark'] .rich-block mark { background: #625b35; color: #f1ead0; }
 [data-theme='dark'] [style*='242, 233, 185'], [data-theme='dark'] [style*='242, 233, 185'] *, [data-theme='dark'] [style*='#f2e9b9' i], [data-theme='dark'] [style*='#f2e9b9' i] * { color: #1f1f1d !important; }
 [data-theme='dark'] .rich-block .formula { border-color: var(--accent); background: #29322f; }
-[data-theme='dark'] .checklist-item { color: #d0d2cd; }
-[data-theme='dark'] .checklist-item.done span { color: #777a76; }
-[data-theme='dark'] .check-button { border-color: #5a5d59; background: #2a2c2b; }
-[data-theme='dark'] .done .check-button { border-color: #719f94; background: #719f94; }
-[data-theme='dark'] .add-item { color: #828580; }
 
 @media (max-width: 820px) {
   .document-viewport { padding: 68px 10px 70px; }.document-page { padding: 48px 28px 80px; }
-}
-
-@media (max-width: 520px) {
-  /* All twelve tools share the width so none ends up cut off at the edge. */
 }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
 
-/* Workspace redesign */.root-document { margin-left: 1px; }
-@container (max-width: 650px) {
-}
-@container (max-width: 760px) {
-}
-@container (max-width: 520px) {
-}
+.root-document { margin-left: 1px; }
 .table-block { position: relative; overflow: visible; }
 .table-main { display: block; }
 .table-scroll { width: 100%; min-height: 28px; }
@@ -320,25 +285,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [contentedita
 .canvas-shell.document-fitted .document-viewport { overflow-x: hidden; }
 /* Room to scroll the last lines above the iPhone keyboard; it stays until scrolled out of sight so nothing jumps when the keyboard closes. */
 .document-viewport::after { content: ''; display: block; height: var(--keyboard-room, 0px); }
-@media (max-width: 820px) {
-  /* The open AI panel covers this button instead of having it sit on top of its text box. */
-  /* The page starts below the two round buttons in the top corners. */
-}
-/* The keyboard already covers the home indicator; the document keeps its own keyboard handling. */
-/* Blurring the whole calendar behind the sheet stutters while the iPhone keyboard slides in. */
 
-/* Gym follows the workspace's paper surfaces, serif titles and quiet controls. */
-/* Gym: one quiet column, hairlines instead of cards. */
-
-/* Sticky offsets start inside the scroller's padding, so cancel it: otherwise sets show through above the bar. */
-/* Exercise animations: transparent pictures, so they sit on any theme. */
-
-/* Keep iPhone form text readable without WebKit zooming the page on focus.
-   Document text keeps its own size so lines are spaced exactly as on desktop
-   (the native viewport already blocks focus zoom). */
-
-/* Reserve room for the time toggle even with iPhone's 16px form controls. */
-/* iOS gives native date/time inputs an intrinsic width that ignores the grid track, so they spilled over each other. */
 @media (hover: none) and (pointer: coarse) {
   .block-chrome, .document-mode .block-chrome { top: -32px; height: 30px; }
   .block-chrome button { width: 32px; height: 28px; }
@@ -348,4 +295,4 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [contentedita
   /* The page is scaled to fit the screen; undo it so the toolbar keeps the same on-screen size. */
   .document-mode .block-chrome { transform: scale(calc(1 / var(--doc-zoom, 1))); transform-origin: right bottom; }
 }
-/* Desktop: everything in the AI panel (text, icons, spacing) a bit larger, like the project explorer. The close X already has its own enlarged size. */
+

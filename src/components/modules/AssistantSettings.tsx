@@ -3,7 +3,7 @@ import { useWorkspace } from '../../store/useWorkspace';
 
 /** How far ahead repeating events are prepared, and how often the AI offers to delete old ones. */
 export function AssistantSettings() {
-  const assistant = useWorkspace((state) => state.assistant);
+  const assistant = useWorkspace((state) => state.personalProfile.assistant);
   const update = useWorkspace((state) => state.updateAssistant);
   const weeks = weeksAhead(assistant), days = cleanupEveryDays(assistant);
   return <section className="settings-section"><div><h2>Calendario</h2><p>Lo que la IA prepara y lo que te propone borrar.</p></div>

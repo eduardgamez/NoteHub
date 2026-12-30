@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { AlignLeft, Bold, Check, ChevronDown, Code2, Copy, GripVertical, Highlighter, Italic, Link, List, LoaderCircle, Pencil, Play, Scissors, Sparkles, Trash2, Underline } from 'lucide-react';
+import { AlignLeft, Bold, Check, ChevronDown, CircleCheck, Code2, Copy, GripVertical, Highlighter, Italic, Link, List, LoaderCircle, Pencil, Play, Scissors, Sparkles, Trash2, Underline } from 'lucide-react';
 import { useWorkspace } from '../store/useWorkspace';
 import { captureTextSelection } from '../ai/textSelection';
 import type { AITextSelection, CanvasBlock } from '../types';
@@ -252,7 +252,13 @@ export const BlockCard = memo(function BlockCard({ block, zoom, selected, active
       event.stopPropagation();
       if (event.target instanceof Element && event.target.closest('.block-actions, .drag-handle, .resize-handle')) return;
       if (event.shiftKey) { event.preventDefault(); selectBlock(block.id, true); }
+      // While selecting by touch, a tap adds or removes the block; the finger may also just be scrolling.
+      else if (event.pointerType === 'touch' && useWorkspace.getState().selectedIds.length) return;
       else { clearSelection(); setActiveBlockId(block.id); }
+    }}
+    onClickCapture={(event) => {
+      if ((event.nativeEvent as PointerEvent).pointerType !== 'touch' || !useWorkspace.getState().selectedIds.length || event.target instanceof Element && event.target.closest('.block-actions')) return;
+      event.preventDefault(); event.stopPropagation(); selectBlock(block.id, true);
     }}
     data-block-id={block.id}
   >
@@ -261,6 +267,7 @@ export const BlockCard = memo(function BlockCard({ block, zoom, selected, active
       <span className="block-kind">{{ text: 'Texto', code: block.language === 'c' ? 'C' : block.language ?? 'Python', checklist: 'Tareas', image: 'Imagen', table: 'Tabla', list: 'Lista', drawing: 'Dibujo' }[block.type]}</span>
       <div className="block-actions">
         <button title="Preguntar a la IA" onClick={() => onAskAI()}><Sparkles size={14} /></button>
+        <button title="Seleccionar varios" onClick={() => selectBlock(block.id, true)}><CircleCheck size={14} /></button>
         <button title="Duplicar" onClick={duplicate}><Copy size={14} /></button>
         {!block.isTitle && <button title="Eliminar" onClick={() => { if (!selected) selectBlock(block.id); removeSelectedBlocks(); }}><Trash2 size={14} /></button>}
         <button type="button" className="reorder-handle" title="Mover bloque" aria-label="Mover bloque" onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId); onReorderStart(block.id, event.clientX, event.clientY); }} onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) onReorderMove(block.id, event.clientX, event.clientY); }} onPointerUp={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) { onReorderEnd(block.id); event.currentTarget.releasePointerCapture(event.pointerId); } }} onPointerCancel={() => onReorderEnd(block.id, true)}><GripVertical size={15} /></button>
