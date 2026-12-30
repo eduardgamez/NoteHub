@@ -1,8 +1,8 @@
 import { watchChatScroll } from '../lib/chatScroll';
 import { deletionPreview } from '../ai/deletionProposal';
-import { useChatRuns, startChatRun, chatProgress, setChatRunError, finishChatRun, type ChatRunError } from '../ai/chatRuns';
+import { useChatRuns, chatRunSignal, startChatRun, stopChatRun, chatProgress, setChatRunError, finishChatRun, type ChatRunError } from '../ai/chatRuns';
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, CalendarDays, Check, CheckCheck, ChevronDown, Clock3, Dumbbell, FileText, Lightbulb, Paperclip, Pencil, Plus, RotateCcw, Settings, Sparkles, Trash2, X } from 'lucide-react';
+import { ArrowUp, CalendarDays, Check, CheckCheck, ChevronDown, Clock3, Dumbbell, FileText, Lightbulb, Paperclip, Pencil, Plus, RotateCcw, Settings, Sparkles, Square, Trash2, X } from 'lucide-react';
 import { AIConfigurationError, AIQuotaError, AIUnavailableError, aiProvider, getActiveProvider, getCodexModels, getGeminiModels, getProviderStatus, isSubscriptionProvider } from '../ai/provider';
 import { ATTACHMENT_ACCEPT, MAX_ATTACHMENT_BYTES, attachmentContext, attachmentSize, prepareAttachment } from '../ai/attachments';
 import { hasProviderKey } from '../ai/keyVault';
@@ -16,6 +16,7 @@ import { currentTimeContext } from '../ai/currentTime';
 import { validBlockContent } from '../ai/blockContent';
 import { getInkTranscript } from '../ai/inkTranscript';
 import { isUserLine, needsDailyReview } from '../ai/memoryReview';
+import { eventTime } from '../ai/standingRequests';
 import { REMOVED_LINE, mayRetryReview, runMemoryReview } from '../ai/runMemoryReview';
 import { profileDetails, profileSummary, validProfileUpdates } from '../ai/personalProfile';
 
@@ -240,6 +241,7 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
     if (!reuseLastMessage) state.appendChatMessage(sendingThreadId, userMessage);
     if (!startChatRun(sendingThreadId)) return;
     const progress = (message: string) => chatProgress(sendingThreadId, message);
+    const signal = chatRunSignal(sendingThreadId);
     try {
       const conversation = (reuseLastMessage ? sendingMessages : [...sendingMessages, userMessage]).slice(-20);
       const permissions = getAIPermissions();
@@ -276,7 +278,9 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
       if (providerId === 'claude' && !greetingOnly) context.push({ id: 'web-search-status', type: 'tool-status', content: 'Web search is off in this step. Only if the request needs current public information, return "searchWeb":true with an empty text and the next step will enable it.' });
       let response: AIResponse | undefined;
       for (let round = 0; round < 6; round++) {
-        response = await aiProvider.complete(history, context, { global, web: webEnabled, model: providerId === 'gemini' ? selectedModel || undefined : subscription ? selectedCodexModel || undefined : undefined, thinking: providerId === 'gemini' ? extendedReasoning ? 'extended' : 'standard' : undefined, effort: subscription ? codexEffort || undefined : undefined, onProgress: progress });
+        signal?.throwIfAborted();
+        response = await aiProvider.complete(history, context, { global, web: webEnabled, model: providerId === 'gemini' ? selectedModel || undefined : subscription ? selectedCodexModel || undefined : undefined, thinking: providerId === 'gemini' ? extendedReasoning ? 'extended' : 'standard' : undefined, effort: subscription ? codexEffort || undefined : undefined, onProgress: progress, signal });
+        signal?.throwIfAborted();
         if (response.progress?.trim()) progress(response.progress);
         profileUpdates.splice(0, profileUpdates.length, ...validProfileUpdates(response.profileUpdates));
         response.sources?.forEach((source) => { if (/^https?:\/\//.test(source.url)) sourceLinks.set(source.url, source); });
@@ -363,7 +367,8 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
             const date = target && ('start' in target ? target.start : target.due);
             return { ...proposal, before: `${target?.title ?? ''}${date ? ` · ${new Date(date).toLocaleString()}` : ''}`, after: event ? 'Eliminar evento' : 'Eliminar recordatorio/tarea', payload: { ...proposal.payload, expected: JSON.stringify(target) }, id: crypto.randomUUID(), threadId: sendingThreadId, status: 'pending' as const, createdAt: Date.now() };
           }
-          if (proposal.kind === 'profile.update') return { ...proposal, before: proposal.payload.line as string, after: (proposal.payload.value as string).trim() || REMOVED_LINE, id: crypto.randomUUID(), threadId: sendingThreadId, status: 'pending' as const, createdAt: Date.now() };
+          if (proposal.kind === 'calendar.create') return { ...proposal, title: `${proposal.payload.title} · ${eventTime(proposal.payload.start as string, proposal.payload.end as string)}`, description: 'Crear evento', after: proposal.payload.title as string, id: crypto.randomUUID(), threadId: sendingThreadId, status: 'pending' as const, createdAt: Date.now() };
+          if (proposal.kind === 'profile.update') return { ...proposal, title: 'Actualizar tu memoria personal', before: proposal.payload.line as string, after: (proposal.payload.value as string).trim() || REMOVED_LINE, id: crypto.randomUUID(), threadId: sendingThreadId, status: 'pending' as const, createdAt: Date.now() };
           const block = proposal.kind === 'file.block.delete' ? data.notes[proposal.payload.noteId as string]?.blocks.find((item) => item.id === proposal.payload.blockId) : undefined;
           return { ...proposal, ...(block ? { before: block.type === 'image' ? `[Image] ${block.caption ?? ''}` : block.content.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160) || `[${block.type} block]`, after: 'Block deleted' } : {}), id: crypto.randomUUID(), threadId: sendingThreadId, status: 'pending' as const, createdAt: Date.now() };
         }));
@@ -374,11 +379,13 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
         if (requested || needsDailyReview(useWorkspace.getState().personalProfile, new Date()) && mayRetryReview()) {
           progress('Revisando la memoria personal…');
           const reviewEffort = codexEfforts.some((item) => item.reasoningEffort === 'medium') ? 'medium' : codexEffort || undefined;
-          const reviewed = await runMemoryReview(sendingThreadId, { model: providerId === 'gemini' ? selectedModel || undefined : subscription ? selectedCodexModel || undefined : undefined, effort: subscription ? reviewEffort : undefined });
-          if (!reviewed && requested) setError({ threadId: sendingThreadId, message: 'No he podido revisar la memoria personal. Vuelve a pedírmelo en un momento.' });
+          const reviewed = await runMemoryReview(sendingThreadId, { model: providerId === 'gemini' ? selectedModel || undefined : subscription ? selectedCodexModel || undefined : undefined, effort: subscription ? reviewEffort : undefined, signal });
+          if (!reviewed && requested && !signal?.aborted) setError({ threadId: sendingThreadId, message: 'No he podido revisar la memoria personal. Vuelve a pedírmelo en un momento.' });
         }
       }
     } catch (caught) {
+      // Stopped by the user: the message stays in the chat, ready to be resent.
+      if (signal?.aborted) return;
       if (useWorkspace.getState().chatSessions[sendingThreadId]) setError({ threadId: sendingThreadId, message: caught instanceof AIQuotaError ? 'Has alcanzado un límite de Gemini API. Prueba otro modelo o consulta tu cuota.' : caught instanceof AIConfigurationError ? 'This provider has no server-side API key yet. Open Settings to configure it securely.' : caught instanceof AIUnavailableError ? 'Gemini is busy right now. Please try again shortly.' : caught instanceof Error ? caught.message : 'The assistant could not respond.', settings: caught instanceof AIConfigurationError, quota: caught instanceof AIQuotaError, retryContent: content });
     } finally { finishChatRun(sendingThreadId); }
   }
@@ -489,6 +496,6 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
     <div className="ai-composer-wrap">
       <input ref={attachmentInputRef} type="file" multiple accept={ATTACHMENT_ACCEPT} hidden aria-label="Archivos para el chat" onChange={(event) => { void attachFiles(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = ''; }} />
       {(draftAttachments.length > 0 || preparing || attachmentError) && <div className="chat-attachment-drafts">{draftAttachments.map((attachment) => <div className="chat-attachment-chip" key={attachment.id}>{attachment.images[0] ? <img src={attachment.images[0]} alt="" /> : <FileText size={15} />}<span title={attachment.name}>{attachment.name}</span><button type="button" aria-label={`Quitar ${attachment.name}`} disabled={preparing} onClick={() => setAttachments((current) => ({ ...current, [draftKey]: (current[draftKey] ?? []).filter((item) => item.id !== attachment.id) }))}><X size={13} /></button></div>)}{preparing && <small role="status">Preparando archivos…</small>}{attachmentError && <small role="alert">{attachmentError}</small>}</div>}
-      {!global && <div className="ai-context-tag"><span className="ai-context-text" title={textSelection?.text ?? contextLabel}>{contextLabel}</span>{textSelection && <button type="button" className="ai-context-remove" aria-label="Quitar texto seleccionado del contexto" onClick={() => state.setAiTextSelection(null)}><X size={12} /></button>}<button ref={contextHelpRef} type="button" className="ai-context-help" aria-label="Ayuda para seleccionar bloques" aria-expanded={contextTipOpen} onClick={() => setContextTipOpen((open) => !open)} onBlur={() => setContextTipOpen(false)}><Lightbulb size={12} /></button><span className={`ai-context-tip ${contextTipOpen ? 'open' : ''}`} role="tooltip">Mayús + clic para seleccionar bloques</span></div>}<div className="ai-composer"><textarea ref={inputRef} rows={1} placeholder={home || global ? 'Ask or update anything...' : 'Ask about this project…'} onPaste={(event) => { const files = Array.from(event.clipboardData.files); if (files.length) { event.preventDefault(); void attachFiles(files); } }} onInput={resizeComposer} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} /><div className="composer-actions"><button type="button" aria-label="Adjuntar archivos" title="Adjuntar imágenes, PDF, documentos o texto" disabled={preparing || thinking} onClick={() => attachmentInputRef.current?.click()}><Paperclip size={17} /></button><button disabled={preparing || thinking} className="send-button" onClick={() => void send()} aria-label="Send"><ArrowUp size={17} /></button></div></div></div>
+      {!global && <div className="ai-context-tag"><span className="ai-context-text" title={textSelection?.text ?? contextLabel}>{contextLabel}</span>{textSelection && <button type="button" className="ai-context-remove" aria-label="Quitar texto seleccionado del contexto" onClick={() => state.setAiTextSelection(null)}><X size={12} /></button>}<button ref={contextHelpRef} type="button" className="ai-context-help" aria-label="Ayuda para seleccionar bloques" aria-expanded={contextTipOpen} onClick={() => setContextTipOpen((open) => !open)} onBlur={() => setContextTipOpen(false)}><Lightbulb size={12} /></button><span className={`ai-context-tip ${contextTipOpen ? 'open' : ''}`} role="tooltip">Mayús + clic para seleccionar bloques</span></div>}<div className="ai-composer"><textarea ref={inputRef} rows={1} placeholder={home || global ? 'Ask or update anything...' : 'Ask about this project…'} onPaste={(event) => { const files = Array.from(event.clipboardData.files); if (files.length) { event.preventDefault(); void attachFiles(files); } }} onInput={resizeComposer} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} /><div className="composer-actions"><button type="button" aria-label="Adjuntar archivos" title="Adjuntar imágenes, PDF, documentos o texto" disabled={preparing || thinking} onClick={() => attachmentInputRef.current?.click()}><Paperclip size={17} /></button>{thinking ? <button type="button" className="send-button" onClick={() => stopChatRun(threadId)} aria-label="Parar respuesta" title="Parar respuesta"><Square size={12} fill="currentColor" /></button> : <button disabled={preparing} className="send-button" onClick={() => void send()} aria-label="Send"><ArrowUp size={17} /></button>}</div></div></div>
   </div>;
 }

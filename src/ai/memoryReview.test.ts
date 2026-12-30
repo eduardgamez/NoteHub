@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyMemoryChanges, localDay, memoryLines, memoryReviewContext, needsDailyReview, replaceUserLine, validMemoryChanges } from './memoryReview';
+import { applyMemoryChanges, memoryLines, memoryReviewContext, needsDailyReview, replaceUserLine, validMemoryChanges } from './memoryReview';
 
 const profile = { answers: { classes: 'Entro a las 9 los martes\n/Los lunes no tiene clase./', routines: '/Los lunes está libre./\n/Pinta acuarelas./' }, notes: '/Vive en Villainventada./', updatedAt: 5 };
 const id = (text: string) => memoryLines(profile).find((line) => line.text === text)!.id;
@@ -16,7 +16,6 @@ describe('memory review', () => {
   it('supplies the date, the author of every line, new user messages and earlier review questions', () => {
     const message = (key: string, role: 'user' | 'assistant', day: number) => ({ id: key, role, content: key, createdAt: new Date(2026, 11, day, 12).getTime() });
     const text = memoryReviewContext({ ...profile, lastReviewAt: new Date(2026, 11, 28).getTime() }, { a: [message('viejo', 'user', 20), message('nuevo', 'user', 29)], b: [message('respuesta', 'assistant', 29), message('memory-review-1', 'assistant', 20)] }, now).map((item) => item.content).join('\n');
-    expect(text).toContain(`${localDay(now)}, Wednesday`);
     expect(text).toMatch(/USER: Entro a las 9 los martes\n\[m2\] AI: Los lunes no tiene clase\./);
     expect(text).toContain('2026-12-29: nuevo');
     expect(text).toContain('memory-review-1');

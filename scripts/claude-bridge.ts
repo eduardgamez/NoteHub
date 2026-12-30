@@ -34,12 +34,18 @@ async function send(id: string, event: ClaudeJobEvent) {
 
 async function answer(job: ClaudeJob) {
   if (!await send(job.id, { type: 'accepted' })) return;
-  // Long answers can think for minutes without news; this tells the broker the Mac is still on it.
-  const alive = setInterval(() => void send(job.id, { type: 'accepted' }), 60_000);
+  // Tells the broker the Mac is still on it, and finds out within seconds if the user stopped the answer.
+  const stop = new AbortController();
+  const report = async (event: ClaudeJobEvent) => {
+    const status = await fetch(`${origin}/api/ai/claude/bridge/${job.id}`, { method: 'POST', headers, body: JSON.stringify(event), signal: AbortSignal.timeout(20_000) }).then((response) => response.status, () => 0);
+    if (status === 410) stop.abort();
+  };
+  const alive = setInterval(() => void report({ type: 'accepted' }), 3_000);
   try {
-    const { text, model } = await completeWithClaude({ ...job, onProgress: (progress) => void send(job.id, { type: 'progress', text: progress }) });
+    const { text, model } = await completeWithClaude({ ...job, onProgress: (progress) => void report({ type: 'progress', text: progress }), signal: stop.signal });
     await send(job.id, { type: 'result', text, model });
   } catch (error) {
+    if (stop.signal.aborted) return;
     checkedAt = 0;
     await send(job.id, { type: 'error', error: error instanceof Error ? error.message : 'Claude Code no ha podido responder.' });
   } finally { clearInterval(alive); }
