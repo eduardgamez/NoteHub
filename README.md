@@ -1,24 +1,39 @@
 # NoteHub
 
-NoteHub is a web-first, local-first personal workspace for spatial notes, code, handwriting, planning, workout tracking, and AI-assisted knowledge management. It runs without an account for local use and can add secure AI providers and Supabase-based device sync when configured.
+Notes, calendar, workouts and an AI assistant in one personal workspace. NoteHub runs in the browser and as an iPhone app. It works without an account: your data stays on your device unless you turn on sync.
 
-## Product surface
+**[Open NoteHub](https://eduardgamez.github.io/NoteHub/)**
 
-- Infinite spatial canvas with smooth pan/zoom, viewport culling, multi-selection, move/resize, duplicate, copy/paste, delete, undo/redo, and desktop/tablet pointer input.
-- Rich text, lists, tables, checklists, images/camera capture, drawing spaces, and highlighted code blocks.
-- Global pressure-aware ink over every block, with pen widths, eraser, and undo/redo.
-- Python in a dedicated Pyodide Web Worker with document-scoped shared state, stdout, return values, tracebacks, DataFrame HTML, and matplotlib images.
-- Projects, folders, notes, search, and editable contextual memory kept separate from note content.
-- Day/week/month calendar, tasks, reusable interactive reminder checklists, and project-linked records.
-- Gym tracker: a built-in exercise library, routines, and fast workout logging with your previous numbers next to each set. Includes a rest timer, warm-up/failure/drop sets, history with weekly totals, personal records, and per-exercise charts.
-- Project chat and global AI inbox with local retrieval, image/selected-ink context, explicit read permissions, and a persistent sequential proposal queue for writes.
-- AI through your ChatGPT or Claude subscription (via Codex or Claude Code), or through an OpenAI, Anthropic or Gemini API key.
-- IndexedDB persistence, cross-tab operations, optional authenticated Supabase snapshots/realtime operations, and an offline retry queue.
-- System/light/dark themes, responsive shell, install prompt, update prompt, manifest, and offline application shell.
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/today.webp" width="250" alt="Calendar with the events and reminders of the day"><br><b>Today</b></td>
+    <td align="center"><img src="docs/screenshots/note.webp" width="250" alt="Note with text, a Python block with its result and a checklist"><br><b>Notes</b></td>
+    <td align="center"><img src="docs/screenshots/assistant.webp" width="250" alt="Chat where the AI proposes two events to approve or reject"><br><b>AI assistant</b></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/workout.webp" width="250" alt="Workout in progress with sets, records and the rest timer"><br><b>Workout</b></td>
+    <td align="center"><img src="docs/screenshots/history.webp" width="250" alt="Workout history with weekly volume, calendar and personal records"><br><b>History</b></td>
+    <td align="center"><img src="docs/screenshots/exercise.webp" width="250" alt="Bench press with its animation and progress chart"><br><b>Exercises</b></td>
+  </tr>
+</table>
+
+<sub>All data in the screenshots is invented.</sub>
+
+## Features
+
+- **Notes:** projects and folders with documents made of blocks: text, lists, checklists, tables, images, code and drawing spaces. You can place blocks in columns, draw over any of them with a pressure-sensitive pen, and undo or redo.
+- **Code:** highlighting for Python, C, JavaScript, TypeScript and SQL. Python also runs inside the note, with shared variables, tables and charts.
+- **Calendar:** day, week and month views with events, reminders and checklists.
+- **Gym:** routines, an animated exercise library, and workout logging with your previous numbers next to each set. It includes a rest timer, warm-up, failure and drop sets, weekly totals, personal records and a chart for each exercise. You can turn the whole section off in Settings.
+- **AI assistant:** answers from your notes, handwriting, calendar, workouts and attached files. It proposes changes, and you approve, edit or reject them.
+- **Search:** finds text in all your notes.
+- **Sync and backups:** optional sync between devices, offline use, automatic local copies and a download of all your data.
+- **iPhone app:** notifications, and Live Activities for events, reminders and workouts.
+- **Appearance:** light, dark or system theme, in Spanish or English. The app starts in Spanish; change it in **Ajustes → Idioma**.
 
 ## Run locally
 
-Requirements: Node.js 20 or newer and npm.
+You need Node.js 22 or newer and npm.
 
 ```bash
 npm install
@@ -26,91 +41,100 @@ cp .env.example .env
 npm run dev
 ```
 
-Open `http://localhost:5173`. `npm run dev` starts both Vite and the API broker. NoteHub remains usable locally when `.env` contains no credentials; Settings clearly shows AI and cloud sync as unconfigured.
+Open `http://localhost:5173`. This starts the web app and the AI server. You can leave the values in `.env` empty: everything except AI and sync works without them.
 
-Useful commands:
+| Command | What it does |
+|---|---|
+| `npm run dev:web` | Starts only the web app |
+| `npm run dev:api` | Starts only the AI server |
+| `npm run build` | Checks the types and builds the web app |
+| `npm run preview` | Serves the last build |
+| `npm run lint` | Checks the code style |
+| `npm test` | Runs the unit tests |
+| `npm run test:e2e` | Runs the browser smoke test (build first) |
+
+## Set up the AI
+
+Choose a provider in **Settings → AI provider**.
+
+**With a subscription.** NoteHub uses the official program with your own account, and your plan's limits apply.
+
+- **Codex (ChatGPT):** install [Codex](https://learn.chatgpt.com/docs/codex/cli) and select **Connect ChatGPT**.
+- **Claude:** install [Claude Code](https://code.claude.com/docs) and sign in with `claude auth login`.
+
+This works directly when NoteHub runs on your computer. To use a subscription from the published web app or the iPhone, see [Claude through your Mac](docs/CLAUDE_CODE.md) and [ChatGPT on a server](docs/CHATGPT_CLOUD.md).
+
+**With an API key.** Choose OpenAI, Anthropic or Google Gemini, paste the key and select **Save key**. The key is encrypted on that device and is never synced. It passes through the AI server on each request, and the server does not store it. You can also set the keys on the server, in `.env`.
+
+**What the AI can do**
+
+- It can read your notes, project memory, calendar and gym by default. You can turn off each one in Settings.
+- Nothing in your notes, calendar or gym changes until you approve it.
+- It keeps a short memory about you and updates it on its own. You can read and edit it in **Memory**.
+- It can search the web with every provider except an Anthropic API key.
+
+## Sync between devices
+
+Sync uses your own [Supabase](https://supabase.com) project.
+
+1. Create a project and run [`001_workspace_operations.sql`](supabase/migrations/001_workspace_operations.sql) in its SQL editor. It makes each user's data readable only by that user.
+2. Add the project's URL and publishable key to `.env`:
+
+   ```dotenv
+   VITE_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
+   VITE_SUPABASE_PUBLISHABLE_KEY=...
+   ```
+
+3. In Supabase, set the address of your web app as the **Site URL** under Authentication.
+4. In NoteHub, open **Settings → Sync**, select **Sign in with an email** and enter your address. Copy the link from the email without opening it, and paste it into NoteHub.
+5. Save a password in the same section. On your other devices, sign in with that email and password.
+
+The first device uploads its notes. If the account already has notes, signing in loads them on the new device. Changes made offline are sent when the connection returns.
+
+## Publish your own copy
+
+**Web app.** [`pages.yml`](.github/workflows/pages.yml) publishes to GitHub Pages on every push to `main`. In your fork:
+
+1. Select **GitHub Actions** as the source in **Settings → Pages**.
+2. Replace `VITE_SUPABASE_URL` in the workflow with your project's URL.
+3. Add your publishable key as the `SUPABASE_PUBLISHABLE_KEY` repository secret.
+4. If your repository has another name, change `NOTEHUB_BASE_PATH` too.
+
+**AI server.** GitHub Pages cannot run it, so host it separately over HTTPS with `npm run start:api`. Set `NOTEHUB_REQUIRE_AUTH=true` so that only signed-in users can use it, and `NOTEHUB_WEB_ORIGIN` to the address of your web app. Then save the server's address in **Settings → AI server**, or in the `NOTEHUB_API_ORIGIN` repository variable to make it the default. [`render.yaml`](render.yaml) is an example for Render.
+
+**iPad and other devices.** Install the published web app from the browser. In Safari, choose **Share → Add to Home Screen**.
+
+**iPhone app.** You need a Mac with Xcode and an iPhone with iOS 17 or later.
 
 ```bash
-npm run dev:web       # browser app only
-npm run dev:api       # watched AI broker only
-npm run start:api     # AI broker without watch mode
-npm run build         # strict TypeScript plus production bundle
-npm run preview       # serve the latest production bundle
-npm run lint
-npm test
-npm run test:e2e      # Playwright browser smoke test (build first)
+npm run ios:sync   # builds the web app and copies it into the Xcode project
+npm run ios:open   # opens the project in Xcode
 ```
 
-## AI configuration
-
-There are two ways to connect AI. You choose one in **Settings → AI provider**.
-
-**With a subscription (no API key):**
-
-- **Codex (ChatGPT):** install [Codex](https://learn.chatgpt.com/docs/codex/cli) and select **Conectar ChatGPT**.
-- **Claude Code:** install [Claude Code](https://code.claude.com/docs) and sign in there with `claude auth login`.
-
-NoteHub runs the program on your computer, which uses your own account. Your plan's usage limits apply. To use it on a server, see [docs/CLAUDE_CODE.md](docs/CLAUDE_CODE.md) and [docs/CHATGPT_CLOUD.md](docs/CHATGPT_CLOUD.md).
-
-**With an API key:** choose OpenAI, Anthropic, or Gemini, paste the key, and select **Save key**. The key is encrypted with a non-exportable Web Crypto key and kept in a separate IndexedDB database on that browser. It persists across sessions but is not included in workspace sync. Removing the site's browser data also removes the key.
-
-When AI is used, the selected key is sent over the same-origin `/api/ai/complete` HTTPS request and is held only for that provider call. The broker does not persist it. A managed deployment can alternatively provide server-side keys:
-
-```dotenv
-OPENAI_API_KEY=...
-ANTHROPIC_API_KEY=...
-GEMINI_API_KEY=...
-```
-
-Optional model overrides are documented in `.env.example`. During development Vite proxies `/api` to port `8787`. For production, deploy `server/index.ts` (or an equivalent protected server function), route `/api` to it, set `NOTEHUB_WEB_ORIGIN`, use HTTPS, and set `NOTEHUB_REQUIRE_AUTH=true`. The broker then validates the caller's Supabase access token before accepting either a browser-supplied or server-managed provider key.
-
-AI permissions are opt-in switches in Settings. Read-only answers run immediately. Workspace writes are restricted to typed proposals (`context.update`, `calendar.create`, `task.create`, and `file.update`) and are only applied after approval. Proposal state is persisted, so normal questions do not interrupt the review queue.
-
-## Multi-device sync with Supabase
-
-1. Create a Supabase project.
-2. Run `supabase/migrations/001_workspace_operations.sql` in its SQL editor or through the Supabase CLI.
-3. Put the project URL and publishable key in `.env`:
-
-```dotenv
-VITE_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
-VITE_SUPABASE_PUBLISHABLE_KEY=...
-```
-
-4. Build and publish the web app over HTTPS. Add its URL as the **Site URL** in Supabase Authentication settings.
-5. On the computer, open **Settings → Multi-device sync**, enter your email, and copy the verification link from the email into NoteHub without opening it. Wait for the first cloud snapshot (about 10 seconds). While signed in, set a sync password in the same Settings section. On the iPad, use **Use password** with the same email and password, without requesting another email. If you configure the [Supabase email templates](https://supabase.com/docs/guides/auth/auth-email-templates) to show `{{ .Token }}` instead, NoteHub also accepts that code.
-
-On iPad, open the published URL in Safari and choose **Share → Add to Home Screen**. Sign in inside that installed app; its session is separate from Safari's. Existing local notes on the first device become the initial cloud workspace. If an account already has a cloud workspace, signing in loads that workspace on the device.
-
-The migration enables row-level security, so each authenticated user can read and write only their own operation log and snapshot. Local edits remain optimistic; offline operations are queued in IndexedDB and replayed after authentication/reconnection. Realtime changes are granular (block, stroke, context, event, task, workout, exercise, chat, or proposal), while a debounced snapshot bootstraps a new device.
-
-### GitHub Pages for the web app
-
-The workflow in `.github/workflows/pages.yml` builds the Vite app at `/NoteHub/` and publishes it with GitHub Pages. In the repository's **Settings → Secrets and variables → Actions**, add a repository secret named `SUPABASE_PUBLISHABLE_KEY` with the project's `sb_publishable_...` key. In **Settings → Pages**, select **GitHub Actions** as the publishing source. The workflow runs on pushes to `main` and can also be run manually. This static deployment supports notes, drawing, Supabase sync, and offline use; AI requests need the separate `/api` broker described above.
-
-## PWA and Python notes
-
-The production service worker is registered by the app, caches the shell and visited same-origin assets, and exposes an update action when a new worker is ready. Test installation and offline behavior from a production build over HTTPS (localhost is also accepted by browsers).
-
-Pyodide executes away from the UI thread and shares one Python namespace per note. Its runtime and imported packages are fetched from the official Pyodide CDN on first use, so the first Python execution requires a network connection; subsequent availability depends on the browser HTTP cache.
+Choose your own team and bundle identifiers in Xcode before you install it. If you use your own AI server, add `capacitor://localhost` to `NOTEHUB_WEB_ORIGIN`.
 
 ## Project layout
 
 ```text
-server/             secure provider broker
-src/ai/             permissions, retrieval, provider-neutral client
-src/components/     shell, canvas, blocks, AI, and product modules
-src/data/           coherent starter workspace
-src/hooks/          theme and browser hooks
-src/lib/            persistence, factories, spatial index
-src/python/         replaceable worker runtime adapter
-src/store/          state and mutation boundary
-src/sync/           local and Supabase operation transports
-supabase/            database migration and RLS policies
-public/             PWA assets, service worker, Pyodide worker, exercise animations
-tests/              Playwright product smoke test
+src/components/   screens, notes, chat and navigation
+src/ai/           AI requests, permissions, memory and proposals
+src/gym/          exercise library and workout logic
+src/store/        app state and every change to it
+src/sync/         sync between tabs and devices
+src/lib/          storage, search, layout and ink
+src/i18n/         Spanish and English text
+src/native/       connection with the iPhone app
+src/python/       Python runner
+server/           AI server
+ios/              Xcode project
+public/           icons, service worker, Python worker and exercise animations
+supabase/         database migration
+scripts/, deploy/ iPhone, AI server and deployment scripts
+tests/            browser tests
 ```
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for boundaries, data flow, conflict behavior, security, and known limitations.
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the parts work together and their known limits. Python is downloaded the first time you run a block, so that first run needs a connection.
 
-The exercise animations in `public/exercises` come from [open-exercises-3d](https://github.com/yupipi93/open-exercises-3d) and keep their own licence, CC BY-SA 4.0: see [CREDITS.md](public/exercises/CREDITS.md).
+## License
+
+The code is under the [MIT license](LICENSE). The exercise animations come from [open-exercises-3d](https://github.com/yupipi93/open-exercises-3d) and are under CC BY-SA 4.0; see their [credits](public/exercises/CREDITS.md).
