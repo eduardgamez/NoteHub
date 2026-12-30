@@ -22,15 +22,27 @@ function popoverPosition(id: string, element: HTMLElement, width = 300): Popover
 
 type CalendarMode = 'day' | 'week' | 'month';
 const modes: Array<[CalendarMode, string]> = [['day', t('Día')], ['week', t('Semana')], ['month', t('Mes')]];
-/** Eight to ten, stretched when something falls outside. */
-function hourRange(events: CalendarEvent[], tasks: Task[], days: Date[]) {
+/** The whole day in the day view. The week goes from eight to ten, stretched when something, or the current time, falls outside. */
+function hourRange(events: CalendarEvent[], tasks: Task[], days: Date[], nowHour: number) {
+  if (days.length === 1) return Array.from({ length: 24 }, (_, hour) => hour);
   let first = 8, last = 22;
+  if (days.some((day) => sameDay(day, new Date()))) { first = Math.min(first, nowHour); last = Math.max(last, nowHour + 1); }
   const include = (date: Date, end = false) => { first = Math.min(first, date.getHours()); last = Math.max(last, Math.min(24, date.getHours() + (end && !date.getMinutes() ? 0 : 1))); };
   for (const day of days) {
     for (const event of events) if (sameDay(new Date(event.start), day)) { include(new Date(event.start)); if (sameDay(new Date(event.end), day)) include(new Date(event.end), true); else last = 24; }
     for (const task of tasks) if (!isAllDayReminder(task) && sameDay(reminderDate(task.due!), day)) include(reminderDate(task.due!));
   }
   return Array.from({ length: last - first }, (_, index) => index + first);
+}
+
+/** Opens the hours at the current time or, on another day, at the first thing in it or its middle. */
+function revealHours(scroller: HTMLElement, day: boolean) {
+  const top = (element: Element) => element.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+  const line = scroller.querySelector('.calendar-now, .agenda-now');
+  const items = day ? [...scroller.querySelectorAll('.agenda-item, .day-column > button')].map(top) : [];
+  const noon = day && scroller.querySelector('[data-hour="12"]');
+  const target = line ? top(line) : items.length ? Math.min(...items) : noon ? top(noon) : 0;
+  scroller.scrollTop = Math.max(0, target - scroller.clientHeight / 3);
 }
 
 // Stable ref so the forced layout runs on mount and typing, not on every calendar re-render.
@@ -78,20 +90,36 @@ export function CalendarView() {
   // Phones show about three days at a time out of two weeks; the rest is a swipe away.
   const days = useMemo(() => Array.from({ length: mode === 'day' ? 1 : narrow ? 14 : 7 }, (_, index) => addDays(mode === 'day' ? cursor : monday(cursor), index)), [cursor, mode, narrow]);
   const datedTasks = useMemo(() => tasks.filter((task) => task.due && !Number.isNaN(reminderDate(task.due).getTime())), [tasks]);
-  const hours = useMemo(() => hourRange(events, datedTasks, days), [events, datedTasks, days]);
+  const nowHour = now.getHours();
+  const hours = useMemo(() => hourRange(events, datedTasks, days, nowHour), [events, datedTasks, days, nowHour]);
   const today = now.toDateString();
   const activeEvent = events.find((event) => event.id === selectedEvent?.id);
   const activeTask = tasks.find((task) => task.id === selectedTask?.id);
 
   useLayoutEffect(() => {
     const scroller = weekRef.current;
-    if (!scroller || !narrow || mode !== 'week') return;
-    const target = scroller.querySelector<HTMLElement>('.day-column.current') ?? scroller.querySelector<HTMLElement>('.day-column');
-    const hoursWidth = scroller.querySelector<HTMLElement>('.time-column')?.offsetWidth ?? 0;
-    const line = scroller.querySelector<HTMLElement>('.calendar-now');
-    if (target) scroller.scrollLeft = target.offsetLeft - hoursWidth;
-    if (line) scroller.scrollTop = Math.max(0, line.offsetTop - scroller.clientHeight / 3);
+    if (!scroller || mode === 'month') return;
+    if (narrow && mode === 'week') {
+      const target = scroller.querySelector<HTMLElement>('.day-column.current') ?? scroller.querySelector<HTMLElement>('.day-column');
+      const hoursWidth = scroller.querySelector<HTMLElement>('.time-column')?.offsetWidth ?? 0;
+      if (target) scroller.scrollLeft = target.offsetLeft - hoursWidth;
+    }
+    revealHours(scroller, mode === 'day');
   }, [narrow, mode, cursor]);
+
+  // The app stays open in the background: coming back later is opening it again, on the day it is by then.
+  useEffect(() => {
+    let left = 0;
+    const visibility = () => {
+      if (document.hidden) { left = Date.now(); return; }
+      if (!left || Date.now() - left < 60000) return;
+      const away = new Date(left);
+      setNow(new Date());
+      setCursor((current) => sameDay(current, away) ? new Date() : current);
+    };
+    document.addEventListener('visibilitychange', visibility);
+    return () => document.removeEventListener('visibilitychange', visibility);
+  }, []);
 
   useEffect(() => {
     if (!selectedTask && !selectedEvent) return;
@@ -234,7 +262,7 @@ export function CalendarView() {
     : (() => { const first = monday(cursor), last = addDays(first, 6); return `${first.getDate()}${first.getMonth() === last.getMonth() ? '' : ` ${format(first, { month: 'short' })}`} – ${last.getDate()} ${narrow || first.getMonth() !== last.getMonth() ? '' : language === 'es' ? 'de ' : ''}${format(last, { month: !narrow && first.getMonth() === last.getMonth() ? 'long' : 'short' })}`; })();
   useEffect(() => { const home = () => { setCursor(new Date()); setMode(narrow ? 'day' : 'week'); }; window.addEventListener(HOME_EVENT, home); return () => window.removeEventListener(HOME_EVENT, home); }, [narrow]);
   const nowTop = ((now.getHours() + now.getMinutes() / 60) - hours[0]) / hours.length * 100;
-  const agenda = <DayAgenda hours={mode === 'day'} day={cursor} now={now} events={events} tasks={datedTasks} onOpenEvent={openEvent} onOpenTask={openTask} onUpdateEvent={updateEvent} onUpdateTask={updateTask} />;
+  const agenda = <DayAgenda scroller={mode === 'day' ? weekRef : undefined} day={cursor} now={now} events={events} tasks={datedTasks} onOpenEvent={openEvent} onOpenTask={openTask} onUpdateEvent={updateEvent} onUpdateTask={updateTask} />;
 
   return <main className={`page calendar-view mode-${mode}`} aria-label={t('Calendario')}>
     <TabHeader title={t('Calendario')} subtitle={title} addLabel={t('Crear')} onAdd={startCreating}>
@@ -254,7 +282,7 @@ export function CalendarView() {
       {days.map((day) => <div className="calendar-prehour calendar-prehour-day" key={`pre-${day.toDateString()}`}>
         {datedTasks.filter((task) => isAllDayReminder(task) && sameDay(reminderDate(task.due!), day)).map((task) => <button key={task.id} type="button" className={`calendar-reminder calendar-all-day ${reminderDone(task, now) ? 'done' : ''}`} title={t`${task.title} · Todo el día`} aria-label={t`Recordatorio: ${task.title}`} onClick={(event) => openTask(task, event.currentTarget)}><Bell size={13} /><span>{task.title}</span></button>)}
       </div>)}
-      <div className="time-column">{hours.map((hour, index) => <span key={hour} style={{ top: `${index / hours.length * 100}%` }}>{hour}</span>)}</div>
+      <div className="time-column">{hours.map((hour, index) => <span key={hour} data-hour={hour} style={{ top: `${index / hours.length * 100}%` }}>{hour}</span>)}</div>
       {days.map((day) => <div className={`day-column ${sameDay(day, cursor) ? 'current' : ''}`} key={day.toDateString()}>
         {day.toDateString() === today && nowTop >= 0 && nowTop <= 100 && <div className="calendar-now" style={{ top: `${nowTop}%` }} />}
         {events.filter((event) => sameDay(new Date(event.start), day)).map((event) => {
