@@ -6,7 +6,7 @@ export function deletionSnapshot(expected: unknown): unknown {
   if (typeof expected !== 'string') return undefined;
   try { return JSON.parse(expected); } catch { return undefined; }
 }
-export function deletionSnapshotMatches(expected: string, current: CalendarEvent | Task): boolean {
+export function deletionSnapshotMatches(expected: string, current: object): boolean {
   const snapshot = deletionSnapshot(expected);
   return Boolean(snapshot) && canonical(snapshot) === canonical(current);
 }
