@@ -136,6 +136,7 @@ export const en: Record<string, string> = {
   "y escribe este código:": "and enter this code:",
   "Caduca en {0} minutos.": "It expires in {0} minutes.",
   "Si Windows avisa de que no lo conoce, pulsa «Más información» y «Ejecutar de todas formas».": "If Windows says it does not recognize it, press “More info” and “Run anyway”.",
+  "Usar otro servidor de IA": "Use another AI server",
   "Tu ordenador no está disponible": "Your computer is not available",
   "La IA no está conectada": "The AI is not connected",
   "Eliminar mensaje": "Delete message",
