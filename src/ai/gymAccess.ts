@@ -1,5 +1,6 @@
 import { locale, t } from '../i18n';
-import { allExercises, exerciseId, gymLabel } from '../gym/catalog';
+import { lastBodyweight, setVolume } from '../gym/bodyweight';
+import { allExercises, exerciseId, exerciseKey as key, gymLabel, libraryId } from '../gym/catalog';
 import { completedSets, newWorkout, oneRepMax, workoutMinutes, workoutVolume } from '../gym/workout';
 import type { Exercise, Routine, RoutineExercise, Workout, WorkoutExerciseLog, WorkoutSet, WorkoutSetType, WorkspaceStateData } from '../types';
 import { localISO } from './currentTime';
@@ -9,7 +10,6 @@ import type { AIContextItem, ProviderProposal } from './provider';
 type GymData = Pick<WorkspaceStateData, 'exercises' | 'routines' | 'workouts'>;
 type Fields = Record<string, unknown>;
 
-const key = (text: string) => exerciseId(text).slice(2);
 const fields = (value: unknown): Fields => value && typeof value === 'object' && !Array.isArray(value) ? value as Fields : {};
 const num = (value: number) => String(Math.round(value * 10) / 10);
 const localDay = (iso: string) => localISO(new Date(iso)).slice(0, 10);
@@ -20,7 +20,7 @@ const nameOf = (exercises: Exercise[], id: string) => exercises.find((exercise) 
 
 function workoutText(workout: Workout, exercises: Exercise[]) {
   const logs = workout.exercises.map((log) => `- ${nameOf(exercises, log.exerciseId)}: ${log.sets.map(setLine).join(', ')}${log.restSeconds != null ? ` · rest ${log.restSeconds}s` : ''}${log.notes ? ` · notes: ${log.notes}` : ''}`);
-  return `workout ${workout.id} · ${JSON.stringify(workout.title)} · ${localISO(new Date(workout.startedAt))}${workout.endedAt ? ` · ${workoutMinutes(workout)} min` : ''} · ${num(workoutVolume(workout))} kg${workout.routineId ? ` · routine=${workout.routineId}` : ''}${workout.notes ? ` · notes: ${workout.notes}` : ''}\n${logs.join('\n')}`;
+  return `workout ${workout.id} · ${JSON.stringify(workout.title)} · ${localISO(new Date(workout.startedAt))}${workout.endedAt ? ` · ${workoutMinutes(workout)} min` : ''} · ${num(workoutVolume(workout))} kg${workout.bodyweight ? ` · bodyweight ${num(workout.bodyweight)} kg` : ''}${workout.routineId ? ` · routine=${workout.routineId}` : ''}${workout.notes ? ` · notes: ${workout.notes}` : ''}\n${logs.join('\n')}`;
 }
 
 /** What the AI sees first: every routine, the exercise library and which data exists, without the history itself. */
@@ -54,6 +54,8 @@ const words = (text: string) => key(text).split('-').filter((word) => word && ![
 function findExercises(exercises: Exercise[], text: string) {
   const exact = exercises.filter((exercise) => exercise.id === text || key(exercise.name) === key(text));
   if (exact.length) return exact;
+  const known = exercises.filter((exercise) => exercise.id === libraryId(text));
+  if (known.length) return known;
   const wanted = words(text);
   return wanted.length ? exercises.filter((exercise) => { const name = words(exercise.name); return wanted.every((word) => name.includes(word)); }) : [];
 }
@@ -95,7 +97,7 @@ function runQuery(data: GymData, query: Fields): { text: string; workoutIds: str
   const period = (workout: Workout) => { const day = localDay(workout.startedAt); return group === 'month' ? day.slice(0, 7) : weekOf(day); };
   const summary = (items: typeof rows) => {
     const sets = items.flatMap((row) => row.sets), working = sets.filter((set) => set.type !== 'warmup');
-    return { sets, top: Math.max(0, ...working.map((set) => set.weight)), max: Math.max(0, ...working.map(oneRepMax)), volume: sets.reduce((sum, set) => sum + set.weight * set.reps, 0), reps: sets.reduce((sum, set) => sum + set.reps, 0), sessions: new Set(items.map((row) => row.workout.id)).size };
+    return { sets, top: Math.max(0, ...working.map((set) => set.weight)), max: Math.max(0, ...working.map(oneRepMax)), volume: items.reduce((total, row) => total + row.sets.reduce((sum, set) => sum + setVolume(row.id, set, row.workout.bodyweight), 0), 0), reps: sets.reduce((sum, set) => sum + set.reps, 0), sessions: new Set(items.map((row) => row.workout.id)).size };
   };
   const grouped = (by: (row: typeof rows[number]) => string) => { const groups = new Map<string, typeof rows>(); rows.forEach((row) => { const name = by(row); groups.set(name, [...(groups.get(name) ?? []), row]); }); return [...groups]; };
   const note = missing.length ? `No exercise in the library matches: ${missing.join(', ')}.\n` : '';
@@ -130,7 +132,7 @@ const typeNames: Record<WorkoutSetType, string> = { warmup: t('calentamiento'), 
 const shownSet = (set: WorkoutSet, session: boolean) => `${kg(set.weight)} kg × ${set.reps}${set.rir != null ? ` RIR ${set.rir}` : ''}${set.type ? ` (${typeNames[set.type]})` : ''}${session && set.completed ? ' ✓' : !session && !set.completed ? t(' (sin hacer)') : ''}`;
 const shownRoutine = (routine: Routine, exercises: Exercise[]) => [routine.name, ...routine.exercises.map((item) => `• ${nameOf(exercises, item.exerciseId)}: ${item.targetSets} × ${item.repRange}${item.restSeconds != null ? ` · ${t('descanso')} ${item.restSeconds} s` : ''}`)].join('\n');
 const shownWorkout = (workout: Workout, exercises: Exercise[], session = false) => [
-  `${workout.title}${session ? '' : ` · ${new Date(workout.startedAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })} · ${workoutMinutes(workout)} min`}`,
+  `${workout.title}${session ? '' : ` · ${new Date(workout.startedAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })} · ${workoutMinutes(workout)} min`}${workout.bodyweight ? ` · ${t('Peso corporal')} ${kg(workout.bodyweight)} kg` : ''}`,
   ...workout.exercises.map((log) => `• ${nameOf(exercises, log.exerciseId)}: ${log.sets.map((set) => shownSet(set, session)).join(', ')}${log.restSeconds != null ? ` · ${t('descanso')} ${log.restSeconds} s` : ''}${log.notes ? ` · ${log.notes}` : ''}`),
   ...(workout.notes ? [workout.notes] : []),
 ].join('\n');
@@ -165,7 +167,8 @@ export function prepareGymProposal(data: GymData, proposal: ProviderProposal, op
     created.push(exercise); library.push(exercise); needed.set(id, exercise);
     return exercise;
   }
-  const lookup = (name: string) => library.filter((item) => item.id === name || key(item.name) === key(name) && key(name)).sort((a, b) => uses(b.id) - uses(a.id))[0];
+  const lookup = (name: string) => library.filter((item) => item.id === name || key(item.name) === key(name) && key(name)).sort((a, b) => uses(b.id) - uses(a.id))[0] ?? library.find((item) => item.id === libraryId(name));
+  const bodyweight = (fallback: number | undefined) => payload.bodyweight === undefined ? fallback : number(payload.bodyweight, 'bodyweight', 20, 400, false);
   function resolve(source: Fields) {
     const name = text(source.exercise, 'exercise', 80);
     const found = lookup(name);
@@ -201,7 +204,8 @@ export function prepareGymProposal(data: GymData, proposal: ProviderProposal, op
 
   if (proposal.kind === 'gym.exercise.create') {
     const name = text(payload.name, 'name', 80);
-    if (lookup(name)) throw new GymProposalError(`Exercise ${JSON.stringify(name)} already exists in the library.`);
+    const known = lookup(name);
+    if (known) throw new GymProposalError(`Exercise ${JSON.stringify(name)} already exists in the library as ${JSON.stringify(known.name)}.`);
     const exercise = create(name, payload);
     return done(undefined, `${exercise.name} · ${exercise.category} · ${exercise.equipment}${exercise.notes ? `\n${exercise.notes}` : ''}`, {});
   }
@@ -239,6 +243,8 @@ export function prepareGymProposal(data: GymData, proposal: ProviderProposal, op
     const notes = typeof payload.notes === 'string' ? payload.notes.trim() : current?.notes;
     const workout: Workout = { ...current, id: current?.id ?? crypto.randomUUID(), title: payload.title === undefined && current ? current.title : text(payload.title, 'title', 120), startedAt, endedAt, exercises: payload.exercises === undefined && current ? current.exercises : logs(payload.exercises, current, true) };
     if (routineId) workout.routineId = routineId;
+    const body = bodyweight(current ? current.bodyweight : lastBodyweight(data.workouts));
+    if (body) workout.bodyweight = body;
     if (notes) workout.notes = notes; else delete workout.notes;
     return done(before, shownWorkout(workout, library), { ...expected, workout });
   }
@@ -256,6 +262,8 @@ export function prepareGymProposal(data: GymData, proposal: ProviderProposal, op
     const base = active ?? newWorkout(routine, data.workouts);
     const notes = typeof payload.notes === 'string' ? payload.notes.trim() : base.notes;
     const workout: Workout = { ...base, title: payload.title === undefined ? base.title : text(payload.title, 'title', 120), exercises: payload.exercises === undefined ? base.exercises : logs(payload.exercises, base, false) };
+    const body = bodyweight(base.bodyweight);
+    if (body) workout.bodyweight = body;
     if (notes) workout.notes = notes; else delete workout.notes;
     workout.exercises.forEach((log) => { const exercise = library.find((item) => item.id === log.exerciseId); if (exercise) needed.set(exercise.id, exercise); });
     return done(before, shownWorkout(workout, library, true), { expected: JSON.stringify(active), workout });

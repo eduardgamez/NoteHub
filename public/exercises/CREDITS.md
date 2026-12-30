@@ -1,5 +1,9 @@
 # Exercise animations
 
+Two collections; the tables say which file comes from which.
+
+## open-exercises-3d
+
 Pictures and animations from [open-exercises-3d](https://github.com/yupipi93/open-exercises-3d) 1.2.0 (gym-week),
 under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Body adapted from Z-Anatomy (Gauthier Kervyn, CC BY-SA 4.0)
 and BodyParts3D, © The Database Center for Life Science (CC BY 4.0).
@@ -21,10 +25,8 @@ Changes: files renamed; `*-small.webp` are reduced copies, also under CC BY-SA 4
 | flexiones | everkinetic-340 |
 | dominadas | wger-475 |
 | dominadas-supinas | wger-152 |
-| jalon-al-pecho | everkinetic-398 |
 | jalon-con-agarre-cerrado | wger-158 |
 | remo-con-barra | wger-83 |
-| remo-con-mancuerna | wger-81 |
 | remo-en-polea-baja | wger-1117 |
 | remo-en-maquina | wger-1725 |
 | remo-en-t | wger-513 |
@@ -34,13 +36,11 @@ Changes: files renamed; `*-small.webp` are reduced copies, also under CC BY-SA 4
 | press-militar | wger-1893 |
 | press-de-hombros-con-mancuernas | wger-567 |
 | press-de-hombros-en-maquina | wger-543 |
-| press-arnold | wger-567 |
 | elevaciones-laterales | wger-348 |
 | elevaciones-laterales-en-polea | wger-1378 |
 | elevaciones-frontales | everkinetic-146 |
 | pajaros | wger-487 |
 | face-pull | gw-cable-face-pull |
-| deltoide-posterior-en-maquina | wger-822 |
 | encogimientos | wger-572 |
 | curl-con-barra | wger-91 |
 | curl-con-barra-z | wger-94 |
@@ -71,7 +71,6 @@ Changes: files renamed; `*-small.webp` are reduced copies, also under CC BY-SA 4
 | peso-muerto-rumano-con-mancuernas | wger-1652 |
 | aductores-en-maquina | wger-12 |
 | abductores-en-maquina | wger-1748 |
-| hip-thrust | wger-1642 |
 | puente-de-gluteos | wger-265 |
 | patada-de-gluteo-en-polea | everkinetic-453 |
 | peso-muerto-sumo | wger-630 |
@@ -85,4 +84,25 @@ Changes: files renamed; `*-small.webp` are reduced copies, also under CC BY-SA 4
 | rueda-abdominal | wger-1573 |
 | giros-rusos | wger-1193 |
 | curl-de-muneca | wger-51 |
-| paseo-del-granjero | gw-bear-hug-carry |
+| curl-de-muneca-con-mancuernas | wger-1333 |
+
+## free-exercise-3d
+
+From [free-exercise-3d](https://github.com/webmatehq/free-exercise-3d), under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+Changes: background removed, colours adjusted to match the rest, reduced copies.
+
+| File | Original |
+|---|---|
+| jalon-al-pecho | wide-grip-lat-pulldown |
+| remo-con-mancuerna | one-arm-dumbbell-row |
+| press-arnold | arnold-dumbbell-press |
+| deltoide-posterior-en-maquina | reverse-machine-fly |
+| hip-thrust | barbell-hip-thrust |
+| paseo-del-granjero | farmers-walk |
+| extension-sobre-la-cabeza-en-polea | cable-rope-overhead-triceps-extension |
+| elevacion-de-piernas-en-paralelas | captains-chair-leg-raise |
+| curl-zottman | zottman-curl |
+| gemelos-en-smith | new pose drawn for NoteHub with the engine of that project |
+| remo-en-polea-amplio | new pose drawn for NoteHub with the engine of that project |
+| extension-de-muneca-con-barra | new pose drawn for NoteHub with the engine of that project |
+| extension-de-muneca-con-mancuernas | new pose drawn for NoteHub with the engine of that project |

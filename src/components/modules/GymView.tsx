@@ -6,10 +6,11 @@ import { useWorkspace } from '../../store/useWorkspace';
 import { useGymDraft } from '../../gym/draft';
 import { clock, num } from '../../gym/format';
 import { WorkoutCalendar } from './WorkoutCalendar';
-import { allExercises, exerciseCatalog, gymLabel } from '../../gym/catalog';
+import { bodyShare } from '../../gym/bodyweight';
+import { allExercises, exerciseCatalog, gymLabel, matchesExercise } from '../../gym/catalog';
 import {
   DEFAULT_REST, bestWeights, completedSets, exerciseHistory, exerciseLog, finishedWorkout, newWorkout, previousSets,
-  recordCounts, recordList, routineFromWorkout, weeklyTotals, workoutMinutes, workoutVolume,
+  recordCounts, recordList, routineFromWorkout, savedSet, weeklyTotals, workoutMinutes, workoutVolume,
 } from '../../gym/workout';
 import { ExerciseDemo, ExerciseFigure } from './ExerciseFigure';
 import type { Exercise, Routine, Workout, WorkoutExerciseLog, WorkoutSet, WorkoutSetType } from '../../types';
@@ -18,7 +19,10 @@ type Tab = 'entrenar' | 'historial' | 'ejercicios';
 type ExerciseMap = Map<string, Exercise>;
 const tabs: Array<[Tab, string]> = [['entrenar', t('Entrenar')], ['historial', t('Historial')], ['ejercicios', t('Ejercicios')]];
 const day = (iso: string) => new Date(iso).toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' });
-const setText = (set: WorkoutSet) => `${num(set.weight)} kg × ${set.reps}`;
+const hour = (iso: string) => new Date(iso).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+// On body weight exercises the weight is what was added, so none at all is not "0 kg".
+const setText = (id: string, set: WorkoutSet) => bodyShare(id) == null ? `${num(set.weight)} kg × ${set.reps}` : set.weight ? `+${num(set.weight)} kg × ${set.reps}` : `${set.reps} ${t('reps')}`;
+const setShort = (id: string, set: WorkoutSet) => `${bodyShare(id) == null ? num(set.weight) : set.weight ? `+${num(set.weight)}` : ''}×${set.reps}`;
 const typeMark: Record<WorkoutSetType, string> = { warmup: 'C', failure: 'F', drop: 'D' };
 const typeNames: Array<[WorkoutSetType | undefined, string]> = [[undefined, t('Normal')], ['warmup', t('Calentamiento')], ['failure', t('Al fallo')], ['drop', t('Drop set')]];
 const restOptions = [0, 30, 45, 60, 90, 120, 150, 180, 240, 300];
@@ -36,6 +40,8 @@ export function GymView() {
   const [editing, setEditing] = useState<Routine | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
   const [opened, setOpened] = useState<string | null>(null);
+  const [correcting, setCorrecting] = useState<Workout | null>(null);
+  const shown = session || correcting;
   const exercises = useMemo(() => allExercises(state.exercises), [state.exercises]);
   const names: ExerciseMap = useMemo(() => new Map(exercises.map((exercise) => [exercise.id, exercise])), [exercises]);
   const best = useMemo(() => bestWeights(workouts), [workouts]);
@@ -69,11 +75,15 @@ export function GymView() {
     }
     setWorkout(null); rest(0); setTab('historial'); setOpened(saved.id);
   }
+  function closeCorrection(id: string) { setCorrecting(null); requestAnimationFrame(() => document.getElementById(`workout-${id}`)?.scrollIntoView({ block: 'center' })); }
+  function saveCorrection(workout: Workout) { keep(workout.exercises.map((log) => log.exerciseId)); state.updateWorkout(workout); closeCorrection(workout.id); }
   function saveRoutine(routine: Routine) { keep(routine.exercises.map((item) => item.exerciseId)); state.upsertRoutine(routine); setEditing(null); }
 
-  return <main className={`page gym-app ${session ? 'gym-session' : ''}`}>
+  return <main className={`page gym-app ${session || correcting ? 'gym-session' : ''}`}>
     <div className="gym-column">
-      {!session && <header className="gym-top">
+      {!session && correcting && <WorkoutCorrection key={correcting.id} saved={correcting} names={names} exercises={exercises} workouts={workouts} onCreate={createExercise} onClose={() => closeCorrection(correcting.id)} onSave={saveCorrection} />}
+
+      {!shown && <header className="gym-top">
         <h1>{t('Gimnasio')}</h1>
         <nav className="gym-nav" aria-label={t('Secciones del gimnasio')}>
           {tabs.map(([id, label]) => <button key={id} className={tab === id ? 'active' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => { setTab(id); setDetail(null); }}>{label}{id === 'entrenar' && active && <i />}</button>)}
@@ -82,9 +92,9 @@ export function GymView() {
 
       {session && <ActiveWorkout names={names} exercises={exercises} workouts={workouts} best={best} onFinish={finish} onMinimize={() => setExpanded(false)} onExercise={(id) => { setExpanded(false); setTab('ejercicios'); setDetail(id); }} onCreate={createExercise} />}
 
-      {!session && active && <button type="button" className="gym-resume" onClick={() => setExpanded(true)}><span><strong>{active.title}</strong><small>{t('En curso')}</small></span><b>{t('Seguir')}</b></button>}
+      {!shown && active && <button type="button" className="gym-resume" onClick={() => setExpanded(true)}><span><strong>{active.title}</strong><small>{t('En curso')}</small></span><b>{t('Seguir')}</b></button>}
 
-      {!session && tab === 'entrenar' && <>
+      {!shown && tab === 'entrenar' && <>
         <div className="gym-label"><h2>{t('Rutinas')}</h2><button className="gym-icon" aria-label={t('Nueva rutina')} onClick={() => setEditing({ id: crypto.randomUUID(), name: '', exercises: [] })}><Plus size={17} /></button></div>
         {routines.map((routine) => <div className="gym-row" key={routine.id}>
           <button className="gym-row-main" aria-label={t`Editar ${routine.name}`} onClick={() => setEditing(structuredClone(routine))}>
@@ -96,12 +106,13 @@ export function GymView() {
         {!active && <button className="gym-start" onClick={() => start(newWorkout(undefined, workouts))}><Plus size={18} />{t('Entrenamiento vacío')}</button>}
       </>}
 
-      {!session && tab === 'historial' && <History workouts={workouts} names={names} opened={opened} onOpen={setOpened} onExercise={(id) => { setTab('ejercicios'); setDetail(id); }} onToggle={(id) => setOpened(opened === id ? null : id)}
+      {!shown && tab === 'historial' && <History workouts={workouts} names={names} opened={opened} onOpen={setOpened} onExercise={(id) => { setTab('ejercicios'); setDetail(id); }} onToggle={(id) => setOpened(opened === id ? null : id)}
+        onEdit={setCorrecting}
         onRepeat={(workout) => start({ ...newWorkout(routineFromWorkout(workout), workouts), title: workout.title, routineId: workout.routineId })}
         onRoutine={(workout) => setEditing(routineFromWorkout(workout))}
         onDelete={(workout) => { if (window.confirm(t('¿Eliminar este entrenamiento?'))) state.removeWorkout(workout.id); }} />}
 
-      {!session && tab === 'ejercicios' && (detail && names.get(detail)
+      {!shown && tab === 'ejercicios' && (detail && names.get(detail)
         ? <ExerciseDetail exercise={names.get(detail)!} workouts={workouts} onBack={() => setDetail(null)} />
         : <ExerciseList exercises={exercises} best={best} onPick={(exercise) => setDetail(exercise.id)} onCreate={createExercise} />)}
     </div>
@@ -119,31 +130,13 @@ function ActiveWorkout({ names, exercises, workouts, best, onFinish, onMinimize,
   const { workout, setWorkout, restUntil, restTotal, rest } = useGymDraft();
   const active = workout!;
   const [now, setNow] = useState(Date.now);
-  const [actions, setActions] = useState<string | null>(null);
-  const [setMenu, setSetMenu] = useState<string | null>(null);
-  const [picking, setPicking] = useState(false);
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => keepAboveKeyboard(bar.current!.closest<HTMLElement>('.page')!), []);
-  const ids = active.exercises.map((log) => log.exerciseId).join();
-  const previous = useMemo(() => new Map(ids.split(',').filter(Boolean).map((id) => [id, previousSets(id, workouts)])), [ids, workouts]);
   const remaining = Math.max(0, Math.round((restUntil - now) / 1000));
   useEffect(() => { if (restUntil && !remaining) { navigator.vibrate?.(200); rest(0); } }, [restUntil, remaining, rest]);
   const done = completedSets(active).length;
 
-  const changeLog = (index: number, update: (log: WorkoutExerciseLog) => WorkoutExerciseLog) => setWorkout({ ...active, exercises: active.exercises.map((log, i) => i === index ? update(log) : log) });
-  const changeSet = (exerciseIndex: number, setIndex: number, change: Partial<WorkoutSet>) => changeLog(exerciseIndex, (log) => ({ ...log, sets: log.sets.map((set, index) => index === setIndex ? { ...set, ...change } : set) }));
-  function move(index: number, direction: number) {
-    if (!active.exercises[index + direction]) return;
-    const logs = [...active.exercises]; [logs[index], logs[index + direction]] = [logs[index + direction], logs[index]];
-    setWorkout({ ...active, exercises: logs });
-  }
-  function toggle(exerciseIndex: number, setIndex: number) {
-    const log = active.exercises[exerciseIndex], set = log.sets[setIndex];
-    if (!set.completed && !set.reps) { document.getElementById(`reps-${set.id}`)?.focus(); return; }
-    changeSet(exerciseIndex, setIndex, { completed: !set.completed });
-    if (!set.completed) { setNow(Date.now()); rest(log.restSeconds ?? DEFAULT_REST); }
-  }
   function adjustRest(delta: number) { const next = remaining + delta; setNow(Date.now()); rest(next, Math.max(next, (restTotal || remaining) + delta)); }
 
   return <>
@@ -155,53 +148,8 @@ function ActiveWorkout({ names, exercises, workouts, best, onFinish, onMinimize,
     </div>
     <div className="gym-session-head"><input aria-label={t('Nombre del entrenamiento')} value={active.title} onChange={(event) => setWorkout({ ...active, title: event.target.value })} /></div>
 
-    {active.exercises.map((log, exerciseIndex) => {
-      const last = previous.get(log.exerciseId) ?? [];
-      const record = best.get(log.exerciseId);
-      let position = 0;
-      return <section className="gym-exercise" key={log.exerciseId}>
-        <div className="gym-exercise-head">
-          <button className="gym-exercise-name" onClick={() => onExercise(log.exerciseId)}><ExerciseFigure exercise={names.get(log.exerciseId)} />{exerciseName(names, log.exerciseId)}</button>
-          <button className="gym-icon" aria-label={t('Opciones del ejercicio')} aria-expanded={actions === log.exerciseId} onClick={() => setActions(actions === log.exerciseId ? null : log.exerciseId)}><MoreHorizontal size={17} /></button>
-        </div>
-        {actions === log.exerciseId && <div className="gym-actions">
-          <label>{t('Descanso')} <select aria-label={t('Descanso del ejercicio')} value={log.restSeconds ?? DEFAULT_REST} onChange={(event) => changeLog(exerciseIndex, (entry) => ({ ...entry, restSeconds: Number(event.target.value) }))}>{restOptions.map((seconds) => <option key={seconds} value={seconds}>{seconds ? clock(seconds) : t('No')}</option>)}</select></label>
-          <button disabled={!exerciseIndex} onClick={() => move(exerciseIndex, -1)}>{t('Subir')}</button>
-          <button disabled={exerciseIndex === active.exercises.length - 1} onClick={() => move(exerciseIndex, 1)}>{t('Bajar')}</button>
-          <button className="danger" onClick={() => { setWorkout({ ...active, exercises: active.exercises.filter((_, index) => index !== exerciseIndex) }); setActions(null); }}>{t('Quitar')}</button>
-        </div>}
-        <input className="gym-note" aria-label={t('Notas del ejercicio')} placeholder={t('Notas')} value={log.notes ?? ''} onChange={(event) => changeLog(exerciseIndex, (entry) => ({ ...entry, notes: event.target.value }))} />
-
-        <div className="gym-set gym-set-head"><span>{t('Serie')}</span><span>kg</span><span>{t('Reps')}</span><span title={t('Repeticiones en reserva')}>RIR</span><span /></div>
-        {log.sets.map((set, index) => {
-          if (!set.type) position++;
-          const before = last[index];
-          const isRecord = set.completed && set.type !== 'warmup' && record != null && set.weight > record;
-          return <div className={`gym-set ${set.completed ? 'completed' : set.edited ? '' : 'untouched'}`} key={set.id}>
-            <button className={`gym-set-number ${set.type ?? ''}`} aria-label={t`Tipo de serie ${index + 1}`} aria-expanded={setMenu === set.id} onClick={() => setSetMenu(setMenu === set.id ? null : set.id)}>{set.type ? typeMark[set.type] : position}</button>
-            <span className="gym-cell"><input aria-label={t`Peso serie ${index + 1}`} type="number" inputMode="decimal" min="0" step=".5" value={set.weight} onFocus={(event) => event.target.select()}
-              onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { weight: value, edited: true }); }} />{before && before.weight !== set.weight && <small title={t('La vez anterior')}>{num(before.weight)}</small>}</span>
-            <span className="gym-cell"><input id={`reps-${set.id}`} aria-label={t`Repeticiones serie ${index + 1}`} type="number" inputMode="numeric" min="0" step="1" value={set.reps} onFocus={(event) => event.target.select()}
-              onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { reps: Math.min(999, Math.floor(value)), edited: true }); }} />{before && before.reps !== set.reps && <small title={t('La vez anterior')}>{before.reps}</small>}</span>
-            <span className="gym-cell"><input aria-label={t`RIR serie ${index + 1}`} type="number" inputMode="numeric" min="0" max="10" step="1" value={set.rir ?? ''} onFocus={(event) => event.target.select()}
-              onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { rir: event.target.value === '' ? undefined : Math.min(10, Math.floor(value)), edited: true }); }} />{before?.rir != null && before.rir !== set.rir && <small title={t('La vez anterior')}>{before.rir}</small>}</span>
-            <button className="gym-check" role="checkbox" aria-checked={set.completed} aria-label={t`Completar serie ${index + 1}`} onClick={() => toggle(exerciseIndex, index)}>{isRecord ? <Trophy size={17} /> : <Check size={18} />}</button>
-            {isRecord && <p className="gym-record-note">{t('Récord:')} {num(set.weight - record!)} {t('kg más que tu mejor marca')}</p>}
-            {setMenu === set.id && <>
-              <div className="gym-menu-shade" onClick={() => setSetMenu(null)} />
-              <div className="gym-menu" role="menu">
-                {typeNames.map(([type, label]) => <button role="menuitem" key={label} className={set.type === type ? 'active' : ''} onClick={() => { changeSet(exerciseIndex, index, { type }); setSetMenu(null); }}>{label}</button>)}
-                <button role="menuitem" className="danger" onClick={() => { changeLog(exerciseIndex, (entry) => ({ ...entry, sets: entry.sets.filter((_, i) => i !== index) })); setSetMenu(null); }}>{t('Eliminar serie')}</button>
-              </div>
-            </>}
-          </div>;
-        })}
-        <button className="gym-add-set" onClick={() => changeLog(exerciseIndex, (entry) => ({ ...entry, sets: [...entry.sets, { ...(entry.sets.at(-1) ?? { weight: 0, reps: 8, rir: 2 }), id: crypto.randomUUID(), completed: false, edited: false }] }))}><Plus size={14} />{t('Añadir serie')}</button>
-      </section>;
-    })}
-
-    <button className="gym-start" onClick={() => setPicking(true)}><Plus size={16} />{t('Añadir ejercicio')}</button>
-    <textarea className="gym-note" aria-label={t('Notas del entrenamiento')} placeholder={t('Notas del entrenamiento')} rows={1} value={active.notes ?? ''} onChange={(event) => setWorkout({ ...active, notes: event.target.value })} />
+    <WorkoutExercises workout={active} names={names} exercises={exercises} workouts={workouts} best={best} onChange={setWorkout} onExercise={onExercise} onCreate={onCreate}
+      onDone={(log) => { setNow(Date.now()); rest(log.restSeconds ?? DEFAULT_REST); }} />
     <button className="gym-text danger" onClick={() => { if (window.confirm(t('¿Descartar este entrenamiento?'))) { setWorkout(null); rest(0); } }}>{t('Descartar entrenamiento')}</button>
 
     {remaining > 0 && <div className="gym-restbar" role="timer" aria-label={t('Descanso')}>
@@ -211,15 +159,144 @@ function ActiveWorkout({ names, exercises, workouts, best, onFinish, onMinimize,
       <button aria-label={t('Añadir 15 segundos')} onClick={() => adjustRest(15)}>+15</button>
       <button onClick={() => rest(0)}>{t('Saltar')}</button>
     </div>}
-
-    {picking && <ExercisePicker exercises={exercises} exclude={active.exercises.map((log) => log.exerciseId)} onCreate={onCreate} onClose={() => setPicking(false)}
-      onAdd={(added) => { setWorkout({ ...active, exercises: [...active.exercises, ...added.map((id) => exerciseLog(id, 3, '8', workouts))] }); setPicking(false); }} />}
   </>;
 }
 
-function History({ workouts, names, opened, onToggle, onOpen, onExercise, onRepeat, onRoutine, onDelete }: {
+/** The exercises, sets and notes of a workout, in progress or already finished. */
+function WorkoutExercises({ workout: active, names, exercises, workouts, best, finished, onChange, onExercise, onCreate, onDone }: {
+  workout: Workout; names: ExerciseMap; exercises: Exercise[]; workouts: Workout[]; best: Map<string, number>; finished?: boolean;
+  onChange: (workout: Workout) => void; onExercise?: (id: string) => void; onCreate: (name: string, category: string) => Exercise; onDone?: (log: WorkoutExerciseLog) => void;
+}) {
+  const [actions, setActions] = useState<string | null>(null);
+  const [setMenu, setSetMenu] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const ids = active.exercises.map((log) => log.exerciseId).join();
+  const previous = useMemo(() => new Map(ids.split(',').filter(Boolean).map((id) => [id, previousSets(id, workouts)])), [ids, workouts]);
+  const changeLog = (index: number, update: (log: WorkoutExerciseLog) => WorkoutExerciseLog) => onChange({ ...active, exercises: active.exercises.map((log, i) => i === index ? update(log) : log) });
+  const changeSet = (exerciseIndex: number, setIndex: number, change: Partial<WorkoutSet>) => changeLog(exerciseIndex, (log) => ({ ...log, sets: log.sets.map((set, index) => index === setIndex ? { ...set, ...change } : set) }));
+  function move(index: number, direction: number) {
+    if (!active.exercises[index + direction]) return;
+    const logs = [...active.exercises]; [logs[index], logs[index + direction]] = [logs[index + direction], logs[index]];
+    onChange({ ...active, exercises: logs });
+  }
+  const removeSet = (exerciseIndex: number, index: number) => changeLog(exerciseIndex, (entry) => ({ ...entry, sets: entry.sets.filter((_, i) => i !== index) }));
+  function toggle(exerciseIndex: number, setIndex: number) {
+    const log = active.exercises[exerciseIndex], set = log.sets[setIndex];
+    if (!set.completed && !set.reps) { document.getElementById(`reps-${set.id}`)?.focus(); return; }
+    changeSet(exerciseIndex, setIndex, { completed: !set.completed });
+    if (!set.completed) onDone?.(log);
+  }
+
+  return <>
+    {active.exercises.map((log, exerciseIndex) => {
+      const last = previous.get(log.exerciseId) ?? [];
+      const record = best.get(log.exerciseId);
+      const share = bodyShare(log.exerciseId);
+      const title = <><ExerciseFigure exercise={names.get(log.exerciseId)} />{exerciseName(names, log.exerciseId)}</>;
+      let position = 0;
+      return <section className="gym-exercise" key={log.exerciseId}>
+        <div className="gym-exercise-head">
+          {onExercise ? <button className="gym-exercise-name" onClick={() => onExercise(log.exerciseId)}>{title}</button> : <div className="gym-exercise-name">{title}</div>}
+          <button className="gym-icon" aria-label={t('Opciones del ejercicio')} aria-expanded={actions === log.exerciseId} onClick={() => setActions(actions === log.exerciseId ? null : log.exerciseId)}><MoreHorizontal size={17} /></button>
+        </div>
+        {actions === log.exerciseId && <div className="gym-actions">
+          {!finished && <label>{t('Descanso')} <select aria-label={t('Descanso del ejercicio')} value={log.restSeconds ?? DEFAULT_REST} onChange={(event) => changeLog(exerciseIndex, (entry) => ({ ...entry, restSeconds: Number(event.target.value) }))}>{restOptions.map((seconds) => <option key={seconds} value={seconds}>{seconds ? clock(seconds) : t('No')}</option>)}</select></label>}
+          <button disabled={!exerciseIndex} onClick={() => move(exerciseIndex, -1)}>{t('Subir')}</button>
+          <button disabled={exerciseIndex === active.exercises.length - 1} onClick={() => move(exerciseIndex, 1)}>{t('Bajar')}</button>
+          <button className="danger" onClick={() => { onChange({ ...active, exercises: active.exercises.filter((_, index) => index !== exerciseIndex) }); setActions(null); }}>{t('Quitar')}</button>
+        </div>}
+        <input className="gym-note" aria-label={t('Notas del ejercicio')} placeholder={t('Notas')} value={log.notes ?? ''} onChange={(event) => changeLog(exerciseIndex, (entry) => ({ ...entry, notes: event.target.value }))} />
+
+        {share ? <label className="gym-bodyweight">{t('Peso corporal')}<input aria-label={t('Peso corporal')} type="number" inputMode="decimal" min="0" max="400" step=".1" placeholder="—" value={active.bodyweight ?? ''} onFocus={(event) => event.target.select()}
+          onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) onChange({ ...active, bodyweight: Math.min(400, value) || undefined }); }} />kg{share < 1 && <small>{t`cuenta el ${Math.round(share * 100)} %`}</small>}</label> : null}
+
+        <div className="gym-set gym-set-head"><span>{t('Serie')}</span><span>{share == null ? 'kg' : '+kg'}</span><span>{t('Reps')}</span><span title={t('Repeticiones en reserva')}>RIR</span><span /></div>
+        {log.sets.map((set, index) => {
+          if (!set.type) position++;
+          const before = last[index];
+          const isRecord = set.completed && set.type !== 'warmup' && record != null && set.weight > record;
+          return <div className={`gym-set ${finished && set.completed ? '' : set.completed ? 'completed' : set.edited ? '' : 'untouched'}`} key={set.id}>
+            <button className={`gym-set-number ${set.type ?? ''}`} aria-label={t`Tipo de serie ${index + 1}`} aria-expanded={setMenu === set.id} onClick={() => setSetMenu(setMenu === set.id ? null : set.id)}>{set.type ? typeMark[set.type] : position}</button>
+            <span className="gym-cell"><input aria-label={t`Peso serie ${index + 1}`} type="number" inputMode="decimal" min="0" step=".5" value={set.weight} onFocus={(event) => event.target.select()}
+              onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { weight: value, edited: true }); }} />{before && before.weight !== set.weight && <small title={t('La vez anterior')}>{num(before.weight)}</small>}</span>
+            <span className="gym-cell"><input id={`reps-${set.id}`} aria-label={t`Repeticiones serie ${index + 1}`} type="number" inputMode="numeric" min="0" step="1" value={set.reps} onFocus={(event) => event.target.select()}
+              onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { reps: Math.min(999, Math.floor(value)), edited: true }); }} />{before && before.reps !== set.reps && <small title={t('La vez anterior')}>{before.reps}</small>}</span>
+            <span className="gym-cell"><input aria-label={t`RIR serie ${index + 1}`} type="number" inputMode="numeric" min="0" max="10" step="1" value={set.rir ?? ''} onFocus={(event) => event.target.select()}
+              onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { rir: event.target.value === '' ? undefined : Math.min(10, Math.floor(value)), edited: true }); }} />{before?.rir != null && before.rir !== set.rir && <small title={t('La vez anterior')}>{before.rir}</small>}</span>
+            {finished && set.completed
+              ? <button className="gym-icon gym-set-remove" aria-label={t`Eliminar serie ${index + 1}`} onClick={() => removeSet(exerciseIndex, index)}><X size={17} /></button>
+              : <button className="gym-check" role="checkbox" aria-checked={set.completed} aria-label={t`Completar serie ${index + 1}`} onClick={() => toggle(exerciseIndex, index)}>{isRecord ? <Trophy size={17} /> : <Check size={18} />}</button>}
+            {isRecord && <p className="gym-record-note">{t('Récord:')} {num(set.weight - record!)} {t('kg más que tu mejor marca')}</p>}
+            {setMenu === set.id && <>
+              <div className="gym-menu-shade" onClick={() => setSetMenu(null)} />
+              <div className="gym-menu" role="menu">
+                {typeNames.map(([type, label]) => <button role="menuitem" key={label} className={set.type === type ? 'active' : ''} onClick={() => { changeSet(exerciseIndex, index, { type }); setSetMenu(null); }}>{label}</button>)}
+                <button role="menuitem" className="danger" onClick={() => { removeSet(exerciseIndex, index); setSetMenu(null); }}>{t('Eliminar serie')}</button>
+              </div>
+            </>}
+          </div>;
+        })}
+        <button className="gym-add-set" onClick={() => changeLog(exerciseIndex, (entry) => ({ ...entry, sets: [...entry.sets, { ...(entry.sets.at(-1) ?? { weight: 0, reps: 8, rir: 2 }), id: crypto.randomUUID(), completed: Boolean(finished), edited: false }] }))}><Plus size={14} />{t('Añadir serie')}</button>
+      </section>;
+    })}
+
+    <button className="gym-start" onClick={() => setPicking(true)}><Plus size={16} />{t('Añadir ejercicio')}</button>
+    <textarea className="gym-note" aria-label={t('Notas del entrenamiento')} placeholder={t('Notas del entrenamiento')} rows={1} value={active.notes ?? ''} onChange={(event) => onChange({ ...active, notes: event.target.value })} />
+    {picking && <ExercisePicker exercises={exercises} exclude={active.exercises.map((log) => log.exerciseId)} onCreate={onCreate} onClose={() => setPicking(false)}
+      onAdd={(added) => { onChange({ ...active, exercises: [...active.exercises, ...added.map((id) => { const log = exerciseLog(id, 3, '8', workouts); return finished ? { ...log, sets: log.sets.map((set) => ({ ...set, completed: true })) } : log; })] }); setPicking(false); }} />}
+  </>;
+}
+
+// The value of a date and time field is the user's own clock, without a zone.
+const localMinute = (iso: string) => { const date = new Date(iso); return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+
+/** Changes a finished workout. Volume and records come from the sets, so they follow by themselves. */
+function WorkoutCorrection({ saved, names, exercises, workouts, onClose, onSave, onCreate }: {
+  saved: Workout; names: ExerciseMap; exercises: Exercise[]; workouts: Workout[];
+  onClose: () => void; onSave: (workout: Workout) => void; onCreate: (name: string, category: string) => Exercise;
+}) {
+  const [draft, setDraft] = useState(saved);
+  const [start, setStart] = useState(() => localMinute(saved.startedAt));
+  const [minutes, setMinutes] = useState(() => saved.endedAt ? String(workoutMinutes(saved)) : '');
+  const [initial] = useState({ start, minutes });
+  const before = useMemo(() => workouts.filter((workout) => workout.id !== saved.id && workout.startedAt < saved.startedAt), [workouts, saved]);
+  const best = useMemo(() => bestWeights(before), [before]);
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => { const page = bar.current!.closest<HTMLElement>('.page')!; page.scrollTop = 0; return keepAboveKeyboard(page); }, []);
+  const [latest] = useState(() => localMinute(new Date().toISOString()));
+  const future = start > latest;
+  const changed = draft !== saved || start !== initial.start || minutes !== initial.minutes;
+
+  function save() {
+    const empty = draft.exercises.flatMap((log) => log.sets).find((set) => set.completed && !set.reps);
+    if (empty) { document.getElementById(`reps-${empty.id}`)?.focus(); return; }
+    // Untouched times keep their seconds, and moving the start keeps how long it lasted.
+    const startedAt = start === initial.start ? saved.startedAt : new Date(start).toISOString();
+    const length = minutes !== initial.minutes ? minutes === '' ? null : Number(minutes) * 60000 : saved.endedAt ? new Date(saved.endedAt).getTime() - new Date(saved.startedAt).getTime() : null;
+    const next: Workout = { ...draft, title: draft.title.trim() || saved.title, startedAt, exercises: draft.exercises.filter((log) => log.sets.length).map((log) => ({ ...log, sets: log.sets.map(savedSet) })) };
+    if (length == null) delete next.endedAt; else next.endedAt = new Date(new Date(startedAt).getTime() + length).toISOString();
+    onSave(next);
+  }
+
+  return <>
+    <div className="gym-session-bar" ref={bar}>
+      <button type="button" className="round-button" aria-label={t('Cancelar')} onClick={() => { if (!changed || window.confirm(t('¿Descartar los cambios?'))) onClose(); }}><X size={21} /></button>
+      <span>{num(workoutVolume(draft))} kg · {setCount(completedSets(draft).length)}</span>
+      <button className="gym-pill" disabled={!start || future || !completedSets(draft).length} onClick={save}>{t('Guardar')}</button>
+    </div>
+    <div className="gym-session-head"><input aria-label={t('Nombre del entrenamiento')} value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></div>
+    <div className="gym-when">
+      <label>{t('Fecha y hora')}<input type="datetime-local" value={start} max={latest} onChange={(event) => setStart(event.target.value)} /></label>
+      <label>{t('Duración (min)')}<input type="number" inputMode="numeric" min="0" max="1440" step="1" placeholder="—" value={minutes} onFocus={(event) => event.target.select()} onChange={(event) => setMinutes(event.target.value === '' ? '' : String(Math.min(1440, Math.max(0, Math.floor(numberFrom(event.target) || 0)))))} /></label>
+      {future && <p>{t('La fecha no puede ser futura.')}</p>}
+    </div>
+    <WorkoutExercises finished workout={draft} names={names} exercises={exercises} workouts={before} best={best} onChange={setDraft} onCreate={onCreate} />
+  </>;
+}
+
+function History({ workouts, names, opened, onToggle, onOpen, onExercise, onEdit, onRepeat, onRoutine, onDelete }: {
   workouts: Workout[]; names: ExerciseMap; opened: string | null; onToggle: (id: string) => void; onOpen: (id: string) => void; onExercise: (id: string) => void;
-  onRepeat: (workout: Workout) => void; onRoutine: (workout: Workout) => void; onDelete: (workout: Workout) => void;
+  onEdit: (workout: Workout) => void; onRepeat: (workout: Workout) => void; onRoutine: (workout: Workout) => void; onDelete: (workout: Workout) => void;
 }) {
   const sorted = useMemo(() => [...workouts].sort((a, b) => b.startedAt.localeCompare(a.startedAt)), [workouts]);
   const records = useMemo(() => recordCounts(workouts), [workouts]);
@@ -236,7 +313,7 @@ function History({ workouts, names, opened, onToggle, onOpen, onExercise, onRepe
     </div>
     <WorkoutCalendar workouts={workouts} opened={opened} onOpen={(id) => { onOpen(id); requestAnimationFrame(() => document.getElementById(`workout-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })); }} />
     {bests.length > 0 && <section className="gym-records" aria-label={t('Récords personales')}><h2><Trophy size={18} />{t('Récords personales')}</h2>
-      {bests.slice(0, allRecords ? undefined : 3).map((record) => <button type="button" key={record.exerciseId} onClick={() => onExercise(record.exerciseId)}><ExerciseFigure exercise={names.get(record.exerciseId)} /><span><strong>{exerciseName(names, record.exerciseId)}</strong><small>{day(record.date)}</small></span><b>{setText(record.set)}</b></button>)}
+      {bests.slice(0, allRecords ? undefined : 3).map((record) => <button type="button" key={record.exerciseId} onClick={() => onExercise(record.exerciseId)}><ExerciseFigure exercise={names.get(record.exerciseId)} /><span><strong>{exerciseName(names, record.exerciseId)}</strong><small>{day(record.date)}</small></span><b>{setText(record.exerciseId, record.set)}</b></button>)}
       {bests.length > 3 && <button type="button" className="gym-text" onClick={() => setAllRecords(!allRecords)}>{allRecords ? t('Ver menos') : t`Ver los ${bests.length}`}</button>}
     </section>}
     <h2 className="gym-heading">{t('Entrenamientos')}</h2>
@@ -246,7 +323,7 @@ function History({ workouts, names, opened, onToggle, onOpen, onExercise, onRepe
       return <article className="gym-entry" id={`workout-${workout.id}`} key={workout.id}>
         <button className="gym-entry-head" aria-expanded={open} onClick={() => onToggle(workout.id)}>
           <strong>{workout.title}</strong>
-          <small>{day(workout.startedAt)} · {workoutMinutes(workout)} min · {num(workoutVolume(workout))} kg · {setCount(completedSets(workout).length)}{prs > 0 && <span className="gym-pr"><Trophy size={11} />{prs}</span>}</small>
+          <small>{day(workout.startedAt)}, {hour(workout.startedAt)}{workout.endedAt ? ` · ${workoutMinutes(workout)} min` : ''} · {num(workoutVolume(workout))} kg · {setCount(completedSets(workout).length)}{prs > 0 && <span className="gym-pr"><Trophy size={11} />{prs}</span>}</small>
         </button>
         {workout.exercises.map((log) => {
           const done = log.sets.filter((set) => set.completed);
@@ -255,12 +332,13 @@ function History({ workouts, names, opened, onToggle, onOpen, onExercise, onRepe
           return <div className="gym-entry-line" key={log.exerciseId}>
             <ExerciseFigure exercise={names.get(log.exerciseId)} />
             <span>{open ? exerciseName(names, log.exerciseId) : `${done.length} × ${exerciseName(names, log.exerciseId)}`}</span>
-            <small>{open ? done.map((set) => `${set.type ? `${typeMark[set.type]} ` : ''}${num(set.weight)}×${set.reps}`).join(' · ') : setText(bestSet)}</small>
+            <small>{open ? done.map((set) => `${set.type ? `${typeMark[set.type]} ` : ''}${setShort(log.exerciseId, set)}`).join(' · ') : setText(log.exerciseId, bestSet)}</small>
           </div>;
         })}
         {open && <>
           {workout.notes && <p className="gym-entry-notes">{workout.notes}</p>}
-          <div className="gym-actions"><button onClick={() => onRepeat(workout)}>{t('Repetir')}</button><button onClick={() => onRoutine(workout)}>{t('Guardar como rutina')}</button><button className="danger" onClick={() => onDelete(workout)}>{t('Eliminar')}</button></div>
+          {workout.bodyweight && workout.exercises.some((log) => bodyShare(log.exerciseId)) ? <p className="gym-entry-notes">{t('Peso corporal')}: {num(workout.bodyweight)} kg</p> : null}
+          <div className="gym-actions"><button onClick={() => onEdit(workout)}>{t('Editar')}</button><button onClick={() => onRepeat(workout)}>{t('Repetir')}</button><button onClick={() => onRoutine(workout)}>{t('Guardar como rutina')}</button><button className="danger" onClick={() => onDelete(workout)}>{t('Eliminar')}</button></div>
         </>}
       </article>;
     })}
@@ -275,7 +353,7 @@ function ExerciseList({ exercises, best, selected, exclude, onPick, onCreate }: 
   const [group, setGroup] = useState('');
   const groups = useMemo(() => [...new Set(exercises.map((exercise) => gymLabel(exercise.category)))], [exercises]);
   const text = query.trim().toLowerCase();
-  const visible = exercises.filter((exercise) => !exclude?.includes(exercise.id) && (!group || gymLabel(exercise.category) === group) && `${exercise.name} ${gymLabel(exercise.category)} ${gymLabel(exercise.equipment)}`.toLowerCase().includes(text));
+  const visible = exercises.filter((exercise) => !exclude?.includes(exercise.id) && (!group || gymLabel(exercise.category) === group) && matchesExercise(exercise, text));
   return <>
     <label className="gym-search"><Search size={16} /><input aria-label={t('Buscar ejercicios')} placeholder={t('Buscar')} value={query} onChange={(event) => setQuery(event.target.value)} /></label>
     <div className="gym-chips">{groups.map((name) => <button type="button" key={name} className={group === name ? 'active' : ''} aria-pressed={group === name} onClick={() => setGroup(group === name ? '' : name)}>{name}</button>)}</div>
@@ -285,7 +363,7 @@ function ExerciseList({ exercises, best, selected, exclude, onPick, onCreate }: 
         return <button type="button" className={`gym-row-main gym-list-row ${chosen ? 'chosen' : ''}`} aria-pressed={selected ? chosen : undefined} key={exercise.id} onClick={() => onPick(exercise)}>
           <ExerciseFigure exercise={exercise} />
           <span><strong>{exercise.name}</strong><small>{gymLabel(exercise.category)} · {gymLabel(exercise.equipment)}</small></span>
-          {chosen ? <Check size={16} /> : best?.get(exercise.id) ? <em>{num(best.get(exercise.id)!)} kg</em> : null}
+          {chosen ? <Check size={16} /> : best?.get(exercise.id) ? <em>{bodyShare(exercise.id) == null ? '' : '+'}{num(best.get(exercise.id)!)} kg</em> : null}
         </button>;
       })}
       {text && !exercises.some((exercise) => exercise.name.toLowerCase() === text) && <button type="button" className="gym-text" onClick={() => { onPick(onCreate(query.trim(), group)); setQuery(''); }}><Plus size={14} />{t`Crear «${query.trim()}»`}</button>}
@@ -319,7 +397,9 @@ type Metric = 'weight' | 'oneRepMax' | 'volume';
 const metrics: Array<[Metric, string]> = [['weight', t('Peso máx.')], ['oneRepMax', t('1RM est.')], ['volume', t('Volumen')]];
 
 function ExerciseDetail({ exercise, workouts, onBack }: { exercise: Exercise; workouts: Workout[]; onBack: () => void }) {
-  const [metric, setMetric] = useState<Metric>('weight');
+  const [metric, setMetric] = useState<Metric>(bodyShare(exercise.id) ? 'volume' : 'weight');
+  // The weight of these exercises is only what is added, so an estimated maximum would mean nothing.
+  const shownMetrics = bodyShare(exercise.id) == null ? metrics : metrics.filter(([id]) => id !== 'oneRepMax').map(([id, label]): [Metric, string] => [id, id === 'weight' ? t('Peso añadido') : label]);
   const history = useMemo(() => exerciseHistory(exercise.id, workouts), [exercise.id, workouts]);
   const charted = history.slice(0, 12).reverse();
   return <>
@@ -329,10 +409,10 @@ function ExerciseDetail({ exercise, workouts, onBack }: { exercise: Exercise; wo
     </div>
     <ExerciseDemo exercise={exercise} />
     {history.length ? <>
-      <div className="gym-figures">{metrics.map(([id, label]) => <button key={id} className={metric === id ? 'active' : ''} aria-pressed={metric === id} onClick={() => setMetric(id)}><span>{label}</span><strong>{num(Math.max(...history.map((entry) => entry[id])))}<small> kg</small></strong></button>)}</div>
+      <div className="gym-figures">{shownMetrics.map(([id, label]) => <button key={id} className={metric === id ? 'active' : ''} aria-pressed={metric === id} onClick={() => setMetric(id)}><span>{label}</span><strong>{num(Math.max(...history.map((entry) => entry[id])))}<small> kg</small></strong></button>)}</div>
       <LineChart values={charted.map((entry) => entry[metric])} />
       <div className="gym-chart-range"><span>{day(charted[0].workout.startedAt)}</span><span>{day(charted.at(-1)!.workout.startedAt)}</span></div>
-      {history.map((entry) => <div className="gym-entry-line" key={entry.workout.id}><span>{day(entry.workout.startedAt)}</span><small>{entry.sets.map((set) => `${num(set.weight)}×${set.reps}`).join(' · ')}</small></div>)}
+      {history.map((entry) => <div className="gym-entry-line" key={entry.workout.id}><span>{day(entry.workout.startedAt)}</span><small>{entry.sets.map((set) => setShort(exercise.id, set)).join(' · ')}</small></div>)}
     </> : <p className="gym-empty">{t('Sin registros')}</p>}
   </>;
 }

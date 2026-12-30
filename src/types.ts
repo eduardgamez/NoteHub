@@ -127,6 +127,8 @@ export interface Workout {
   startedAt: string;
   endedAt?: string;
   notes?: string;
+  /** What the user weighed that day, in kg. Kept in each workout so a later change never alters it. */
+  bodyweight?: number;
   exercises: WorkoutExerciseLog[];
 }
 

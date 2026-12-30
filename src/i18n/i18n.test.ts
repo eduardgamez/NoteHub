@@ -78,7 +78,7 @@ describe('starter exercises', () => {
     const { allExercises } = await import('../gym/catalog');
     const saved = [['incline-db', 'Incline dumbbell press'], ['chest-row', 'Chest-supported row'], ['lateral-raise', 'Lateral raise'], ['calf-raise', 'Standing calf raise']].map(([id, name]) => ({ id, name, category: 'Chest', equipment: 'Machine' }));
     const names = allExercises(saved).map((exercise) => exercise.name);
-    expect(names).toEqual(expect.arrayContaining(['Press inclinado con mancuernas', 'Remo con apoyo en el pecho', 'Elevaciones laterales', 'Elevación de gemelos de pie']));
+    expect(names).toEqual(expect.arrayContaining(['Press inclinado con mancuernas', 'Remo con apoyo en el pecho', 'Elevaciones laterales', 'Gemelos de pie']));
     expect(new Set(names).size).toBe(names.length);
   });
 });
