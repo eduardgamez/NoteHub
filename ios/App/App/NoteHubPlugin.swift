@@ -9,7 +9,7 @@ import WebKit
 public class NoteHubPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "NoteHubPlugin"
     public let jsName = "NoteHubNative"
-    public let pluginMethods: [CAPPluginMethod] = ["permission", "openSettings", "sync", "refreshActivity", "syncWorkout", "pendingActions", "acknowledge", "pendingNavigation", "acknowledgeNavigation", "authGet", "authSet", "authRemove", "keyboardLock"].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
+    public let pluginMethods: [CAPPluginMethod] = ["permission", "openSettings", "sync", "refreshActivity", "syncWorkout", "pendingActions", "acknowledge", "pendingNavigation", "acknowledgeNavigation", "authGet", "authSet", "authRemove", "keyboardLock", "setTheme"].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
 
     private func authQuery(_ call: CAPPluginCall) -> [String: Any]? {
         guard let key = call.getString("key"), key.hasPrefix("sb-"), key.contains("-auth-token") else {
@@ -58,6 +58,12 @@ public class NoteHubPlugin: CAPPlugin, CAPBridgedPlugin {
             NoteHubViewController.keepsPagePinned = locked
             if locked { self.bridge?.webView?.scrollView.contentOffset = .zero }
         }
+        call.resolve()
+    }
+
+    @objc func setTheme(_ call: CAPPluginCall) {
+        AppTheme.preference = call.getString("preference") ?? "system"
+        DispatchQueue.main.async { AppTheme.apply(to: self.bridge?.webView?.window) }
         call.resolve()
     }
 
@@ -211,6 +217,24 @@ enum NotificationPermission {
         }
     }
 }
+
+/// The theme chosen in NoteHub, which may differ from the system's. Saved here so the app opens with it before the page loads.
+enum AppTheme {
+    // Same as --panel in styles.css.
+    static let background = UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(red: 16 / 255, green: 18 / 255, blue: 17 / 255, alpha: 1) : .white
+    }
+    static var preference: String {
+        get { UserDefaults.standard.string(forKey: "NoteHubTheme") ?? "system" }
+        set { UserDefaults.standard.set(newValue, forKey: "NoteHubTheme") }
+    }
+    /// The keyboard, the status bar, the dialogs and `background` all take their look from the window.
+    static func apply(to window: UIWindow?) {
+        window?.backgroundColor = background
+        window?.overrideUserInterfaceStyle = preference == "dark" ? .dark : preference == "light" ? .light : .unspecified
+    }
+}
+
 class NoteHubViewController: CAPBridgeViewController {
     // iOS scrolls the whole page up to reveal a focused field, dragging the toolbars and buttons with it.
     static var keepsPagePinned = false
@@ -220,6 +244,9 @@ class NoteHubViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(NoteHubPlugin())
         hideFormAccessoryBar()
+        // Seen behind the rounded corners of the keyboard, while the page loads and when it bounces.
+        webView?.backgroundColor = AppTheme.background
+        webView?.scrollView.backgroundColor = AppTheme.background
         if let webView, let original = webView.uiDelegate as? NSObject & WKUIDelegate {
             dialogs = DialogDelegate(original: original, presenter: self)
             webView.uiDelegate = dialogs
