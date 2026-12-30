@@ -24,7 +24,7 @@ Notes, calendar, workouts and an AI assistant in one personal workspace. NoteHub
 - **Notes:** projects and folders with documents made of blocks: text, lists, checklists, tables, images, code and drawing spaces. You can drag blocks to any gap, side by side or stacked, draw over any of them with a pressure-sensitive pen, and undo or redo.
 - **Code:** highlighting for Python, C, JavaScript, TypeScript and SQL. Python also runs inside the note, with shared variables, tables and charts.
 - **Calendar:** day, week and month views with events, reminders and checklists.
-- **Gym:** routines, an animated exercise library, and workout logging with your previous numbers next to each set. It includes an optional rest timer, body weight in the totals, warm-up, failure and drop sets, weekly totals, personal records and a chart for each exercise. You can edit past workouts and turn the whole section off in Settings.
+- **Gym:** routines, an animated exercise library, and workout logging with your previous numbers next to each set. It includes an optional rest timer, body weight in the totals, warm-up, failure and drop sets, weekly totals, personal records and a chart for each exercise. You can import and export your workouts as a Hevy CSV file. You can edit past workouts and turn the whole section off in Settings.
 - **AI assistant:** answers from your notes, handwriting, calendar, workouts and attached files. It proposes changes, and you approve, edit or reject them.
 - **Search:** finds text in all your notes.
 - **Sync and backups:** optional sync between devices, offline use, automatic local copies and a download of all your data.
