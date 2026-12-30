@@ -1,4 +1,5 @@
 import { isDemoRoutine, isDemoWorkout } from '../gym/demoData';
+import { richBlockContent } from '../ai/blockContent';
 import { deletionSnapshotMatches, deletionSnapshotHasId } from '../ai/deletionProposal';
 import { create } from 'zustand';
 import { seedWorkspace } from '../data/seed';
@@ -617,7 +618,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
         const { noteId, blockId, content } = proposal.payload;
         if (typeof noteId === 'string' && typeof blockId === 'string' && typeof content === 'string') {
           const block = get().notes[noteId]?.blocks.find((item) => item.id === blockId);
-          if (block) get().upsertBlock(noteId, { ...block, content });
+          if (block) get().upsertBlock(noteId, { ...block, content: block.isTitle && !content.includes('<') ? `<h1>${escapedTitle(content.trim())}</h1>` : block.type === 'text' || block.type === 'list' ? richBlockContent(content) : content });
         }
       }
       if (proposal.kind === 'file.block.create') {
@@ -625,7 +626,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
         if (typeof noteId === 'string' && typeof content === 'string' && content.trim() && get().notes[noteId]) {
           const note = get().notes[noteId];
           const lastBlock = note.blocks.at(-1);
-          get().upsertBlock(noteId, { ...makeBlock('text', lastBlock?.x ?? 120, lastBlock ? lastBlock.y + lastBlock.height + 30 : 100), content });
+          get().upsertBlock(noteId, { ...makeBlock('text', lastBlock?.x ?? 120, lastBlock ? lastBlock.y + lastBlock.height + 30 : 100), content: richBlockContent(content) });
         }
       }
       if (proposal.kind === 'file.block.delete') {
@@ -649,7 +650,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
         const { projectId, folderId, title, content } = proposal.payload;
         if (typeof projectId === 'string' && projectId !== 'gym' && get().projects.some((project) => project.id === projectId) && typeof title === 'string' && title.trim() && typeof content === 'string') {
           const validFolder = typeof folderId === 'string' && get().folders.some((folder) => folder.id === folderId && folder.projectId === projectId) ? folderId : undefined;
-          get().addNote({ id: crypto.randomUUID(), title: title.trim(), emoji: '◇', projectId, folderId: validFolder, updatedAt: Date.now(), blocks: content.trim() ? [{ ...makeBlock('text', 120, 100), content }] : [], strokes: [] });
+          get().addNote({ id: crypto.randomUUID(), title: title.trim(), emoji: '◇', projectId, folderId: validFolder, updatedAt: Date.now(), blocks: content.trim() ? [{ ...makeBlock('text', 120, 100), content: richBlockContent(content) }] : [], strokes: [] });
         }
       }
     }
@@ -682,6 +683,8 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     if (known && !force) return;
     if (!known) set((state) => ({ syncReceipts: [...(state.syncReceipts ?? []), operation.opId] }));
     if (rememberOnly) { persist(get()); return; }
+    // Another device can still send edits to a document deleted here; applying them would stop the whole recovery.
+    if ('noteId' in operation && operation.kind !== 'note.remove' && !get().notes[operation.noteId]) { persist(get()); return; }
     if (operation.kind === 'profile.upsert' && operation.profile.updatedAt >= get().personalProfile.updatedAt) set({ personalProfile: {
       ...operation.profile,
       answers: Object.fromEntries(Object.entries(operation.profile.answers).map(([field, value]) => [field, migrateAIProfileText(value)])),
