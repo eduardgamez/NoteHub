@@ -19,9 +19,11 @@ export function keepAboveKeyboard(page: HTMLElement, frame = page): () => void {
   let keyboard = 0, closing = 0;
   const reveal = () => {
     const field = document.activeElement;
-    if (!keyboard || !(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) || !page.contains(field)) return;
+    if (!keyboard || !(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) || !page.contains(field) || field.closest('[data-above-keyboard]')) return;
     const { top, bottom } = field.getBoundingClientRect(), visible = page.getBoundingClientRect();
-    const hidden = bottom + 24 - (document.documentElement.clientHeight - keyboard), above = top - 90 - visible.top;
+    // A field with something of its own above the keyboard asks for that room with scroll-margin-bottom.
+    const room = 24 + (parseFloat(getComputedStyle(field).scrollMarginBottom) || 0);
+    const hidden = bottom + room - (document.documentElement.clientHeight - keyboard), above = top - 90 - visible.top;
     if (hidden > 0) page.scrollBy({ top: hidden, behavior: 'smooth' });
     else if (above < 0) page.scrollBy({ top: above, behavior: 'smooth' });
   };
@@ -53,6 +55,17 @@ export function keepAboveWebKeyboard(frame: HTMLElement): () => void {
   visible.addEventListener('resize', update);
   visible.addEventListener('scroll', update);
   return () => { visible.removeEventListener('resize', update); visible.removeEventListener('scroll', update); frame.style.removeProperty('--keyboard-room'); };
+}
+
+/** Gives an element at the bottom of the page the height the keyboard covers on the web. In the app the page already has it. */
+export function followWebKeyboard(element: HTMLElement): () => void {
+  const visible = window.visualViewport;
+  if (!visible || isNativeIOS()) return () => {};
+  const update = () => element.style.setProperty('--keyboard-room', `${visible.scale < 1.05 ? Math.max(0, Math.round(document.documentElement.clientHeight - visible.height - visible.offsetTop)) : 0}px`);
+  update();
+  visible.addEventListener('resize', update);
+  visible.addEventListener('scroll', update);
+  return () => { visible.removeEventListener('resize', update); visible.removeEventListener('scroll', update); };
 }
 
 export function keyboardIsUp(): boolean {
