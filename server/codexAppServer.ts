@@ -177,6 +177,7 @@ export async function completeWithCodex(input: {
   onProgress?: (text: string) => void;
   model?: string;
   effort?: string;
+  signal?: AbortSignal;
 }) {
   const directory = await mkdtemp(join(tmpdir(), 'notehub-codex-'));
   let connection: CodexConnection | undefined;
@@ -188,6 +189,8 @@ export async function completeWithCodex(input: {
     timer = setTimeout(() => connection?.close(new Error('Codex no ha enviado actividad durante demasiado tiempo. Vuelve a intentarlo.')), idleTimeout);
   };
   resetIdleTimer();
+  const stop = () => connection?.close(new Error('Respuesta detenida.'));
+  input.signal?.addEventListener('abort', stop);
   try {
     const imageItems: Array<{ type: 'localImage'; path: string }> = [];
     for (const [index, image] of input.images.entries()) {
@@ -197,7 +200,9 @@ export async function completeWithCodex(input: {
       await writeFile(path, Buffer.from(match[2], 'base64'));
       imageItems.push({ type: 'localImage', path });
     }
+    input.signal?.throwIfAborted();
     connection = await connect();
+    input.signal?.throwIfAborted();
     const commentary = new Map<string, string>();
     connection.onNotification = (message) => {
       resetIdleTimer(); // Reasoning, text and tool activity keep long requests alive.
@@ -235,6 +240,7 @@ export async function completeWithCodex(input: {
     return { text, model: selected.model as string };
   } finally {
     clearTimeout(timer!);
+    input.signal?.removeEventListener('abort', stop);
     connection?.close();
     await rm(directory, { recursive: true, force: true });
   }
