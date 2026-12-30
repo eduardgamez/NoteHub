@@ -471,6 +471,7 @@ export const en: Record<string, string> = {
   "1RM est.": "Est. 1RM",
   "Volumen": "Volume",
   "Volver a ejercicios": "Back to exercises",
+  "Volver al entrenamiento": "Back to the workout",
   "Sin registros": "No entries",
   "Evolución del ejercicio": "Exercise progress",
   "Editar rutina": "Edit routine",
