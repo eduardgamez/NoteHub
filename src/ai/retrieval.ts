@@ -1,4 +1,4 @@
-import { reminderDone, isAllDayReminder } from '../lib/reminderTime';
+import { reminderDate, reminderDone, isAllDayReminder } from '../lib/reminderTime';
 import { localDateText } from './currentTime';
 import type { AIContextItem } from './provider';
 import type { CanvasBlock, Note, WorkspaceStateData } from '../types';
@@ -60,7 +60,21 @@ export function workspaceFileMap(data: WorkspaceStateData, options: { projectId?
   return { id: 'workspace-file-map', type: 'workspace-file-map', content: lines.join('\n') || '(no accessible files)' };
 }
 
-export type WorkspaceSection = 'calendar' | 'tasks' | 'gym' | 'context';
+export type WorkspaceSection = 'calendar' | 'calendar-past' | 'tasks' | 'tasks-past' | 'gym' | 'context';
+
+const RECENT_DAYS = 30;
+/** Leaving out a few entries would cost more, in an extra step, than sending them. */
+const OLD_ENTRIES_WORTH_OMITTING = 40;
+
+/** Splits off finished entries from long ago, unless they mention something in the request. The AI can still ask for them. */
+function withoutOld<T>(entries: T[], endOf: (entry: T) => number, relevant: (entry: T) => boolean): { listed: T[]; old: T[] } {
+  const limit = Date.now() - RECENT_DAYS * 86_400_000;
+  const old = entries.filter((entry) => endOf(entry) < limit && !relevant(entry));
+  if (old.length < OLD_ENTRIES_WORTH_OMITTING) return { listed: entries, old: [] };
+  const omitted = new Set(old);
+  return { listed: entries.filter((entry) => !omitted.has(entry)), old };
+}
+const omittedNote = (section: string, count: number): AIContextItem => ({ id: `${section}-omitted`, type: 'tool-status', content: `${count} finished entries from more than ${RECENT_DAYS} days ago are not in this list. If the request concerns that period, all entries, totals or history, request readWorkspace:["${section}"] before answering.` });
 
 export function readWorkspaceSection(data: WorkspaceStateData, section: WorkspaceSection, query: string, options: { projectId?: string; permissions?: AIPermissions } = {}): AIContextItem[] {
   const queryTerms = terms(query);
@@ -68,13 +82,21 @@ export function readWorkspaceSection(data: WorkspaceStateData, section: Workspac
   const taskItem = (task: WorkspaceStateData['tasks'][number]): AIContextItem => ({ id: task.id, type: 'task', content: `${task.reminder ? 'Reminder' : 'Task'} · ${reminderDone(task) ? 'Done' : 'Open'}: ${task.title}${task.due ? ` · due ${localDateText(task.due)}${isAllDayReminder(task) ? ' (todo el día, sin hora)' : ''}` : ''}${task.projectId ? ` · project=${task.projectId}` : ''}${checklistText(task.checklist)}` });
   const inProject = (projectId?: string) => !options.projectId || projectId === options.projectId;
   const result: AIContextItem[] = [];
-  if (section === 'calendar' && options.permissions?.inspectCalendar !== false) {
-    // Calendar access is workspace-wide, even inside a project chat. Rank, never discard.
-    [...data.calendarEvents].sort((a, b) => score(`${b.title} ${b.notes ?? ''}`, queryTerms) - score(`${a.title} ${a.notes ?? ''}`, queryTerms)).forEach((event) => result.push({ id: event.id, type: 'calendar-event', content: `${event.title}: ${localDateText(event.start)}–${localDateText(event.end)}${event.projectId ? ` · project=${event.projectId}` : ''}${event.notes ? ` · ${event.notes}` : ''}${checklistText(event.checklist)}` }));
-    data.tasks.filter((task) => task.reminder || task.due).forEach((task) => result.push(taskItem(task)));
+  const taskEnd = (task: WorkspaceStateData['tasks'][number]) => task.due && reminderDone(task) ? reminderDate(task.due).getTime() : Infinity;
+  const mentions = (text: string) => score(text, queryTerms) > 0;
+  if ((section === 'calendar' || section === 'calendar-past') && options.permissions?.inspectCalendar !== false) {
+    // Calendar access is workspace-wide, even inside a project chat. Rank, never discard silently.
+    const events = withoutOld([...data.calendarEvents].sort((a, b) => score(`${b.title} ${b.notes ?? ''}`, queryTerms) - score(`${a.title} ${a.notes ?? ''}`, queryTerms)), (event) => new Date(event.end).getTime(), (event) => mentions(`${event.title} ${event.notes ?? ''}`));
+    const tasks = withoutOld(data.tasks.filter((task) => task.reminder || task.due), taskEnd, (task) => mentions(task.title));
+    const past = section === 'calendar-past';
+    (past ? events.old : events.listed).forEach((event) => result.push({ id: event.id, type: 'calendar-event', content: `${event.title}: ${localDateText(event.start)}–${localDateText(event.end)}${event.projectId ? ` · project=${event.projectId}` : ''}${event.notes ? ` · ${event.notes}` : ''}${checklistText(event.checklist)}` }));
+    (past ? tasks.old : tasks.listed).forEach((task) => result.push(taskItem(task)));
+    if (!past && events.old.length + tasks.old.length) result.push(omittedNote('calendar-past', events.old.length + tasks.old.length));
   }
-  if (section === 'tasks') {
-    [...data.tasks].sort((a, b) => score(b.title, queryTerms) - score(a.title, queryTerms)).forEach((task) => result.push(taskItem(task)));
+  if (section === 'tasks' || section === 'tasks-past') {
+    const { listed, old } = withoutOld([...data.tasks].sort((a, b) => score(b.title, queryTerms) - score(a.title, queryTerms)), taskEnd, (task) => mentions(task.title));
+    (section === 'tasks-past' ? old : listed).forEach((task) => result.push(taskItem(task)));
+    if (section === 'tasks' && old.length) result.push(omittedNote('tasks-past', old.length));
   }
   if (section === 'gym' && options.permissions?.inspectGym !== false) {
     data.workouts.slice(-20).forEach((workout) => result.push({ id: workout.id, type: 'workout', content: `${workout.title} ${localDateText(workout.startedAt)}: ${workout.exercises.map((entry) => `${data.exercises.find((exercise) => exercise.id === entry.exerciseId)?.name ?? entry.exerciseId}: ${entry.sets.map((set) => `${set.weight}kg×${set.reps} RIR${set.rir ?? '?'}`).join(', ')}`).join('; ')}` }));
@@ -83,7 +105,7 @@ export function readWorkspaceSection(data: WorkspaceStateData, section: Workspac
     data.projects.filter((project) => inProject(project.id)).forEach((project) => project.context.forEach((item) => result.push({ id: `project:${project.id}:${item.id}`, type: 'project-context', content: `${project.title} · ${item.label}: ${item.value}` })));
     data.folders.filter((folder) => inProject(folder.projectId)).forEach((folder) => folder.context.forEach((item) => result.push({ id: `folder:${folder.id}:${item.id}`, type: 'folder-context', content: `${folder.title} · ${item.label}: ${item.value}` })));
   }
-  return result.length ? (section === 'calendar' || section === 'tasks' ? result : result.slice(0, 40)) : [{ id: section, type: 'workspace-section', content: `No accessible ${section} entries.` }];
+  return result.length ? (section !== 'gym' && section !== 'context' ? result : result.slice(0, 40)) : [{ id: section, type: 'workspace-section', content: `No accessible ${section} entries.` }];
 }
 
 export function readWorkspaceFiles(data: WorkspaceStateData, noteIds: string[], options: { projectId?: string; currentNoteId?: string; permissions?: AIPermissions } = {}): AIContextItem[] {

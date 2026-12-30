@@ -120,3 +120,23 @@ describe('calendar changes from the chat', () => {
     expect(useWorkspace.getState().calendarEvents[0]).toMatchObject({ title: 'Otro título', start: '2027-01-13T10:00:00.000Z' });
   });
 });
+
+describe('very long chats', () => {
+  afterEach(cleanup);
+  it('answers first, then condenses the older part once', async () => {
+    complete.mockReset();
+    const thread = Array.from({ length: 42 }, (_, index) => ({ id: `m${index}`, role: index % 2 ? 'assistant' as const : 'user' as const, content: `Mensaje ${index}`, createdAt: index }));
+    useWorkspace.setState({ ...structuredClone(seedWorkspace), pendingProposals: [], personalProfile: { answers: {}, notes: '', updatedAt: 5 }, chatSessions: { long: { id: 'long', scope: 'global', title: 'Largo', createdAt: 1, updatedAt: 1 } }, chatThreads: { long: thread }, activeChatIds: { global: 'long' } });
+    complete.mockResolvedValueOnce({ text: 'Respuesta' }).mockResolvedValueOnce({ text: 'Lo antiguo, resumido' }).mockResolvedValue({ text: 'Otra' });
+    render(<AIChat global />);
+    await ask('Sigue', 2);
+    expect(complete.mock.calls[0][0]).toHaveLength(43);
+    expect(complete.mock.calls[1][2]?.purpose).toBe('summarize');
+    await waitFor(() => expect(useWorkspace.getState().chatSessions.long.summary).toBe('Lo antiguo, resumido'));
+    await screen.findByRole('button', { name: 'Send' });
+    await ask('Y ahora', 3);
+    expect(complete.mock.calls[2][0]).toHaveLength(21);
+    expect(complete.mock.calls[2][1].find((item) => item.id === 'conversation-summary')?.content).toContain('Lo antiguo, resumido');
+    expect(useWorkspace.getState().chatThreads.long).toHaveLength(46);
+  });
+});

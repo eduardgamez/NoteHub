@@ -137,7 +137,7 @@ export interface AITextSelection { noteId: string; text: string; blockIds: strin
 export type ProfileField = 'classes' | 'routines' | 'events' | 'style' | 'background' | 'topics';
 export interface PersonalProfile { answers: Partial<Record<ProfileField, string>>; notes: string; updatedAt: number; /** When the AI last reviewed the whole memory. */ lastReviewAt?: number }
 export interface ProfileUpdate { field: ProfileField | 'notes'; value: string; replace?: Array<{ field: ProfileField | 'notes'; value: string }> }
-export interface ChatSession { id: string; scope: string; title: string; createdAt: number; updatedAt: number; model?: string; profileSummary?: string; profileReadAt?: number }
+export interface ChatSession { id: string; scope: string; title: string; createdAt: number; updatedAt: number; model?: string; profileSummary?: string; profileReadAt?: number; /** Condensed older part of a very long chat, up to and including the message summaryUntil. */ summary?: string; summaryUntil?: string }
 export type ProposalKind = 'context.update' | 'calendar.create' | 'calendar.update' | 'calendar.delete' | 'task.create' | 'task.update' | 'task.delete' | 'file.update' | 'file.block.create' | 'file.block.delete' | 'file.create' | 'profile.update';
 export interface PendingProposal {
   id: string;

@@ -91,6 +91,7 @@ interface WorkspaceStore extends WorkspaceStateData {
   selectChatSession: (scope: string, sessionId: string) => void;
   deleteChatSession: (sessionId: string) => void;
   setChatSessionModel: (sessionId: string, model: string) => void;
+  setChatSummary: (sessionId: string, summary: string, summaryUntil: string) => void;
   readProfileForChat: (sessionId: string) => string;
   setProfileField: (field: ProfileField | 'notes', value: string) => void;
   applyProfileUpdates: (updates: ProfileUpdate[]) => void;
@@ -518,6 +519,13 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     const session = get().chatSessions[sessionId];
     if (!session || session.model === model) return;
     const updated = { ...session, model };
+    set((state) => ({ chatSessions: { ...state.chatSessions, [sessionId]: updated } }));
+    persist(get()); syncEngine.publish({ kind: 'chat.session.upsert', session: updated });
+  },
+  setChatSummary(sessionId, summary, summaryUntil) {
+    const session = get().chatSessions[sessionId];
+    if (!session) return;
+    const updated = { ...session, summary, summaryUntil };
     set((state) => ({ chatSessions: { ...state.chatSessions, [sessionId]: updated } }));
     persist(get()); syncEngine.publish({ kind: 'chat.session.upsert', session: updated });
   },
