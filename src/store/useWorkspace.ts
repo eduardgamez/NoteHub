@@ -92,6 +92,7 @@ interface WorkspaceStore extends WorkspaceStateData {
   readProfileForChat: (sessionId: string) => string;
   setProfileField: (field: ProfileField | 'notes', value: string) => void;
   applyProfileUpdates: (updates: ProfileUpdate[]) => void;
+  markProfileReviewed(day: string): void;
   enqueueProposals: (proposals: PendingProposal[]) => void;
   updateProposal: (id: string, changes: Partial<Pick<PendingProposal, 'title' | 'description' | 'before' | 'after' | 'payload'>>) => void;
   resolveProposal: (id: string, resolution: 'approved' | 'rejected') => void;
@@ -532,6 +533,11 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     set((state) => ({ personalProfile: field === 'notes'
       ? { ...state.personalProfile, notes: value, updatedAt: Math.max(Date.now(), state.personalProfile.updatedAt + 1) }
       : { ...state.personalProfile, answers: { ...state.personalProfile.answers, [field]: value }, updatedAt: Math.max(Date.now(), state.personalProfile.updatedAt + 1) } }));
+    persist(get()); syncEngine.publish({ kind: 'profile.upsert', profile: get().personalProfile });
+  },
+  markProfileReviewed(day) {
+    // updatedAt stays the same: the facts did not change, so open chats need not read them again.
+    set((state) => ({ personalProfile: { ...state.personalProfile, reviewedOn: day } }));
     persist(get()); syncEngine.publish({ kind: 'profile.upsert', profile: get().personalProfile });
   },
   applyProfileUpdates(updates) {

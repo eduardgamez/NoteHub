@@ -13,6 +13,7 @@ import type { AIContextItem, AIMessage, AIResponse, CodexModelOption, GeminiMode
 import type { ChatAttachment, ChatMessageRecord, ProfileUpdate, WorkspaceStateData } from '../types';
 import { getAIPermissions } from '../ai/permissions';
 import { getInkTranscript } from '../ai/inkTranscript';
+import { dailyReviewContext, localDay, needsDailyReview } from '../ai/dailyProfileReview';
 import { profileDetails, profileSummary, validProfileUpdates } from '../ai/personalProfile';
 
 interface AIChatProps { global?: boolean; compact?: boolean; home?: boolean }
@@ -226,6 +227,8 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
     if (!retry && inputRef.current) { inputRef.current.value = ''; resizeComposer(); }
     const sendingThreadId = threadId || state.createChatSession(scope);
     const profileAtSend = useWorkspace.getState().personalProfile;
+    const sentAt = new Date();
+    const reviewingProfile = needsDailyReview(profileAtSend, sentAt);
     const priorProfileReadAt = useWorkspace.getState().chatSessions[sendingThreadId]?.profileReadAt;
     const profileChanged = priorProfileReadAt !== undefined && priorProfileReadAt !== profileAtSend.updatedAt;
     const personalSummary = profileChanged ? profileSummary(profileAtSend) : state.readProfileForChat(sendingThreadId);
@@ -243,7 +246,8 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
       const context: AIContextItem[] = [
         ...attachmentContext(conversation),
         { id: 'personal-profile-summary', type: 'personal-profile-summary', content: personalSummary || '(empty profile)' },
-        ...(!greetingOnly ? [{ id: 'personal-profile', type: 'personal-profile', content: profileDetails(profileAtSend) }] : []),
+        ...(!greetingOnly || reviewingProfile ? [{ id: 'personal-profile', type: 'personal-profile', content: profileDetails(profileAtSend) }] : []),
+        ...(reviewingProfile ? dailyReviewContext(profileAtSend, useWorkspace.getState().chatThreads, sentAt) : []),
         ...(!greetingOnly ? [workspaceFileMap(data, access), ...(!global && note ? [{ id: note.id, type: 'current-file', content: `Open file: ${note.title}; project: ${project?.title ?? note.projectId}` }] : [])] : []),
       ];
       const page = document.querySelector<HTMLElement>('.document-page');
@@ -340,6 +344,8 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
         if (profileChanged && !greetingOnly && useWorkspace.getState().personalProfile.updatedAt === profileAtSend.updatedAt) state.readProfileForChat(sendingThreadId);
         if (response.model) state.setChatSessionModel(sendingThreadId, subscription ? codexModels.find((item) => item.id === response.model)?.label ?? response.model : formatModelLabel(providerName, response.model));
         state.appendChatMessage(sendingThreadId, newChatMessage('assistant', response.text, [...sourceLinks.values()]));
+        // An edit made meanwhile leaves the day unmarked, so the next message reviews the new text.
+        if (reviewingProfile && useWorkspace.getState().personalProfile.updatedAt === profileAtSend.updatedAt) state.markProfileReviewed(localDay(sentAt));
         if (profileUpdates.length && useWorkspace.getState().personalProfile.updatedAt === profileAtSend.updatedAt) state.applyProfileUpdates(profileUpdates);
         if (response.proposals?.length) state.enqueueProposals(response.proposals.map((proposal) => {
           if (proposal.kind === 'calendar.delete' || proposal.kind === 'task.delete') {

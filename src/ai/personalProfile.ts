@@ -48,6 +48,9 @@ export function validProfileUpdates(value: unknown): ProfileUpdate[] {
   ).slice(0, 3).map((item) => ({ field: item.field, value: item.value.trim(), ...(item.replace ? { replace: item.replace.map((target) => ({ field: target.field, value: target.value.trim() })) } : {}) }));
 }
 
+/** A non-empty marker, so removals also pass through servers that reject empty values. */
+export const REMOVE_PROFILE_LINES = '(eliminar)';
+
 /** Exact replacements can touch AI-marked lines only, including moves between sections. */
 export function updateAIProfile(profile: PersonalProfile, updates: ProfileUpdate[]): PersonalProfile {
   const next = structuredClone(profile);
@@ -56,9 +59,12 @@ export function updateAIProfile(profile: PersonalProfile, updates: ProfileUpdate
   const normalize = (value: string) => value.trim().replace(/^\/(.*)\/$/, '$1').toLocaleLowerCase().replace(/[.!?]+$/, '');
   for (const update of validProfileUpdates(updates)) {
     const targets = update.replace ?? [];
+    const removeOnly = update.value === REMOVE_PROFILE_LINES;
+    if (removeOnly && !targets.length) continue;
     // Reject the whole edit if a source was edited/deleted, or was written by the user.
     if (targets.some((target) => !read(target.field).split('\n').some((line) => line.trim() === `/${target.value}/`))) continue;
     for (const target of targets) write(target.field, read(target.field).split('\n').filter((line) => line.trim() !== `/${target.value}/`).join('\n'));
+    if (removeOnly) continue;
     const known = [...profileQuestions.map(({ field }) => read(field)), read('notes')].flatMap((text) => text.split('\n')).map(normalize);
     const additions = update.value.split('\n').filter((line) => !known.includes(normalize(line))).join('\n');
     if (additions) write(update.field, appendAIProfileText(read(update.field), additions));
