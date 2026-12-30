@@ -102,7 +102,7 @@ try {
  // Body weight: given once on the exercise, counted in the total and carried to the next workout.
  await page.getByRole('button', { name: 'Entrenamiento vacío' }).click();
  const add = async (query, name) => { await page.getByRole('button', { name: 'Añadir ejercicio' }).click(); await picker.getByLabel('Buscar ejercicios').fill(query); await picker.getByRole('button', { name }).click(); await picker.getByRole('button', { name: 'Añadir 1', exact: true }).click(); };
- await add('dominada para biceps', /^Dominadas supinas/);
+ await add('dominada para biceps', /^Dominadas de bíceps/);
  await add('flexiones', /^Flexiones/);
  await page.getByLabel('Peso corporal').first().fill('75');
  assert.equal(await page.getByLabel('Peso corporal').nth(1).inputValue(), '75');
@@ -125,7 +125,7 @@ try {
  await page.getByLabel('Peso serie 1', { exact: true }).fill('40');
  await page.getByRole('button', { name: 'Añadir serie' }).click();
  await page.getByLabel('Repeticiones serie 2', { exact: true }).fill('6');
- await add('dominadas', /^Dominadas Espalda/);
+ await add('dominadas', /^Dominadas de espalda/);
  await page.getByRole('button', { name: 'Eliminar serie 3' }).click();
  await page.screenshot({ path: join(shots, 'gym-edit-mobile.png') });
  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));

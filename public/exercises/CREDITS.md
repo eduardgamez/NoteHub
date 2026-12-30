@@ -24,7 +24,6 @@ Changes: files renamed; `*-small.webp` are reduced copies, also under CC BY-SA 4
 | fondos-en-paralelas | wger-194 |
 | flexiones | everkinetic-340 |
 | dominadas | wger-475 |
-| dominadas-supinas | wger-152 |
 | jalon-con-agarre-cerrado | wger-158 |
 | remo-con-barra | wger-83 |
 | remo-en-polea-baja | wger-1117 |
@@ -102,6 +101,8 @@ Changes: background removed, colours adjusted to match the rest, reduced copies.
 | extension-sobre-la-cabeza-en-polea | cable-rope-overhead-triceps-extension |
 | elevacion-de-piernas-en-paralelas | captains-chair-leg-raise |
 | curl-zottman | zottman-curl |
+| aperturas-en-maquina | pec-deck-fly |
+| dominadas-supinas | chin-up, redrawn for NoteHub from behind with the biceps as main muscle |
 | gemelos-en-smith | new pose drawn for NoteHub with the engine of that project |
 | remo-en-polea-amplio | new pose drawn for NoteHub with the engine of that project |
 | extension-de-muneca-con-barra | new pose drawn for NoteHub with the engine of that project |
