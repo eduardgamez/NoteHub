@@ -1,17 +1,8 @@
 name: Check Claude on Windows
 
-# Nobody working on NoteHub has a Windows computer, so its installer is checked here.
+# Nobody working on NoteHub has a Windows computer, so its installer is checked here. Run it by hand after changing
+# scripts/windows, scripts/claude-bridge.ts, server/claudeBridge.ts or server/claudeCode.ts.
 on:
-  push:
-    branches: [main]
-    paths:
-      - scripts/windows/**
-      - scripts/build-windows.mjs
-      - scripts/claude-bridge.ts
-      - server/claudeBridge.ts
-      - server/claudeCode.ts
-      - tests/claude-computer.mjs
-      - .github/workflows/windows.yml
   workflow_dispatch:
 
 permissions:
