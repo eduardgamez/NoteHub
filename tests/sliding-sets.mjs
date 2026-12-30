@@ -62,6 +62,9 @@ try {
   const places = [];
   for (const tab of ['Calendario', 'Proyectos', 'Gimnasio']) {
     await option('.app-tabs', tab).tap(); await page.locator('.tab-title h1', { hasText: tab }).waitFor();
+    // Something to scroll, so that iOS lets the page be pulled down, but no more than a pixel when the content fits.
+    const spare = await page.locator('.page').evaluate((element) => element.scrollHeight - element.clientHeight);
+    assert.ok(tab === 'Calendario' ? spare >= 1 : spare === 1, `${tab}: ${spare}`);
     places.push(await page.evaluate(() => ['.brand-button', '.tab-title h1', '.tab-title p', '.tab-header .primary'].map((selector) => { const box = document.querySelector(selector).getBoundingClientRect(); return [selector.endsWith('primary') ? box.right : box.left, box.top].map(Math.round); })));
   }
   assert.deepEqual(places[1], places[0]); assert.deepEqual(places[2], places[0]);
