@@ -91,6 +91,16 @@ h1, h2, h3 { text-wrap: balance; }
 .wide :is(.project-sidebar, .ai-panel)[data-closing] { position: absolute; z-index: 5; top: 0; bottom: 0; }
 .wide .project-sidebar[data-closing] { left: 0; animation: to-left .2s ease-in forwards; }
 .wide .ai-panel[data-closing] { right: 0; animation: to-right .2s ease-in forwards; }
+/* On phones the document is a sheet over its project, which stays put underneath and is hidden once covered. */
+.project-layer { display: contents; }
+.narrow .project-layer { position: absolute; z-index: 10; inset: 0; display: flex; flex-direction: column; background: var(--panel); }
+.narrow .project-layer[data-enters] { animation: from-right .24s var(--ease); }
+.narrow .project-layer[data-closing] { animation: to-right .2s ease-out forwards; }
+.narrow .project-layer:is([data-enters], [data-closing], [data-dragging]) { box-shadow: 0 0 24px rgb(0 0 0 / .14); }
+.project-page[data-behind] { visibility: hidden; transition: visibility 0s .24s; }
+.project-page[data-behind]:has(+ .project-layer[data-dragging]) { visibility: visible; transition: none; }
+.app-dock { transition: opacity .14s; }
+.app-frame:has(.project-layer[data-closing]) .app-dock { opacity: 0; }
 .panel-shade { position: fixed; z-index: 50; inset: 0; background: var(--overlay); animation: fade .2s ease-out; }
 .panel-shade[data-closing] { opacity: 0; transition: opacity .2s; }
 .panel-resizer { position: absolute; z-index: 30; top: 0; bottom: 0; width: 9px; cursor: col-resize; touch-action: none; }
@@ -103,9 +113,7 @@ h1, h2, h3 { text-wrap: balance; }
 .ai-mark { font-weight: 700; line-height: 1; letter-spacing: .01em; }
 .ai-panel-toggle { right: 16px; background: var(--accent); color: var(--on-accent); }
 .ai-panel-toggle.low { top: auto; bottom: 24px; width: 60px; height: 60px; right: 24px; }
-.narrow .project-sidebar { position: fixed; z-index: 60; inset: 0 56px 0 0; width: auto; height: auto; padding-top: var(--safe-t); padding-bottom: var(--safe-b); border: 0; border-radius: 0 28px 28px 0; box-shadow: var(--shadow); }
 .narrow .ai-panel { position: fixed; z-index: 60; left: 0; right: 0; top: max(7%, calc(var(--safe-t) + 36px)); bottom: 0; width: auto; height: auto; border: 0; border-radius: 28px 28px 0 0; box-shadow: var(--shadow); animation-name: from-bottom; animation-duration: .26s; }
-.narrow .project-sidebar[data-closing] { animation: to-left .2s ease-in forwards; }
 .narrow .ai-panel[data-closing] { animation: to-bottom .2s ease-in forwards; }
 .narrow .ai-panel::before { content: ''; position: absolute; top: 8px; left: 50%; width: 44px; height: 5px; margin-left: -22px; border-radius: 3px; background: var(--faint); }
 :is(.project-sidebar, .ai-panel).dragging { transition: none; user-select: none; -webkit-user-select: none; }
