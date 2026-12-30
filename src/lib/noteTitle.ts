@@ -7,7 +7,7 @@ function textOf(html: string) {
 }
 
 export function titleFromBlock(content: string) {
-  return textOf(content) || 'Untitled';
+  return textOf(content) || 'Sin título';
 }
 
 export function ensureTitleBlock(note: Note): Note {

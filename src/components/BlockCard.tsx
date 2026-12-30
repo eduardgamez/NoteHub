@@ -302,12 +302,12 @@ export const BlockCard = memo(function BlockCard({ block, zoom, selected, active
     {(block.type === 'text' || block.type === 'list') && <div className={`rich-block ${block.type === 'list' ? 'list-rich-block' : ''}`} contentEditable suppressContentEditableWarning onBlur={(event) => updateContent(event.currentTarget.innerHTML)} dangerouslySetInnerHTML={{ __html: block.content }} />}
 
     {block.type === 'code' && <div className="code-block">
-      <div className="code-header"><span><i className="python-dot" /><select value={block.language ?? 'python'} onChange={(event) => updateCurrent({ language: event.target.value, execution: undefined }, true)}><option value="python">Python</option><option value="c">C</option><option value="javascript">JavaScript</option><option value="typescript">TypeScript</option><option value="sql">SQL</option></select></span>{(block.language ?? 'python') === 'python' && <button onClick={() => void runPython()} disabled={block.execution?.status === 'loading' || block.execution?.status === 'running'}>{block.execution?.status === 'loading' || block.execution?.status === 'running' ? <LoaderCircle className="spin" size={13} /> : <Play size={13} fill="currentColor" />} {block.execution?.status === 'loading' ? 'Loading Python' : block.execution?.status === 'running' ? 'Running' : 'Run'}</button>}</div>
+      <div className="code-header"><span><i className="python-dot" /><select value={block.language ?? 'python'} onChange={(event) => updateCurrent({ language: event.target.value, execution: undefined }, true)}><option value="python">Python</option><option value="c">C</option><option value="javascript">JavaScript</option><option value="typescript">TypeScript</option><option value="sql">SQL</option></select></span>{(block.language ?? 'python') === 'python' && <button onClick={() => void runPython()} disabled={block.execution?.status === 'loading' || block.execution?.status === 'running'}>{block.execution?.status === 'loading' || block.execution?.status === 'running' ? <LoaderCircle className="spin" size={13} /> : <Play size={13} fill="currentColor" />} {block.execution?.status === 'loading' ? 'Cargando Python' : block.execution?.status === 'running' ? 'Ejecutando' : 'Ejecutar'}</button>}</div>
       <pre contentEditable suppressContentEditableWarning spellCheck={false} onBlur={(event) => updateContent(event.currentTarget.textContent ?? '')} dangerouslySetInnerHTML={{ __html: highlightCode(block.content, block.language) }} />
       {(block.language ?? 'python') === 'python' && <CodeOutput block={block} />}
     </div>}
 
-    {block.type === 'image' && <figure className="image-block"><img src={block.content} alt={(block.captionRichText ? block.caption?.replace(/<[^>]+>/g, ' ') : block.caption) || 'Workspace upload'} /><figcaption contentEditable suppressContentEditableWarning onBlur={(event) => updateCurrent({ caption: event.currentTarget.innerHTML, captionRichText: true }, true)} dangerouslySetInnerHTML={{ __html: block.caption ? block.captionRichText ? block.caption : escapeHtml(block.caption) : 'Add a caption…' }} /></figure>}
+    {block.type === 'image' && <figure className="image-block"><img src={block.content} alt={(block.captionRichText ? block.caption?.replace(/<[^>]+>/g, ' ') : block.caption) || 'Imagen de la nota'} /><figcaption contentEditable suppressContentEditableWarning onBlur={(event) => updateCurrent({ caption: event.currentTarget.innerHTML, captionRichText: true }, true)} dangerouslySetInnerHTML={{ __html: block.caption ? block.captionRichText ? block.caption : escapeHtml(block.caption) : 'Añade un pie de imagen…' }} /></figure>}
 
     {block.type === 'checklist' && <Checklist block={block} onChange={updateContent} />}
     {block.type === 'table' && <TableBlock block={block} zoom={zoom} />}
@@ -324,17 +324,21 @@ function Checklist({ block, onChange }: { block: CanvasBlock; onChange: (value: 
   const upsertBlock = useWorkspace((state) => state.upsertBlock);
   const items: ChecklistItem[] = (() => { try { return JSON.parse(block.content); } catch { return []; } })();
   const toggle = (id: string) => onChange(JSON.stringify(items.map((item) => item.id === id ? { ...item, done: !item.done } : item)));
-  const addItem = () => { const text = window.prompt('Checklist item'); if (text?.trim()) onChange(JSON.stringify([...items, { id: crypto.randomUUID(), text: block.checklistRichText ? escapeHtml(text.trim()) : text.trim(), done: false }])); };
+  const addItem = () => {
+    const id = crypto.randomUUID();
+    onChange(JSON.stringify([...items, { id, text: '', done: false }]));
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-item-id="${id}"] [contenteditable]`)?.focus());
+  };
   const updateItem = (id: string, text: string) => {
     const next = items.map((item) => ({ ...item, text: item.id === id ? text : block.checklistRichText ? item.text : escapeHtml(item.text) }));
     const current = useWorkspace.getState().notes[activeNoteId]?.blocks.find((item) => item.id === block.id) ?? block;
     upsertBlock(activeNoteId, { ...current, content: JSON.stringify(next), checklistRichText: true });
   };
   return <div className="checklist-block">
-    <div className="checklist-items">{items.map((item) => <div key={item.id} className={`checklist-item ${item.done ? 'done' : ''}`}>
+    <div className="checklist-items">{items.map((item) => <div key={item.id} data-item-id={item.id} className={`checklist-item ${item.done ? 'done' : ''}`}>
       <button type="button" role="checkbox" aria-checked={item.done} aria-label={item.text.replace(/<[^>]*>/g, '')} onClick={() => toggle(item.id)} className="check-button">{item.done && <Check size={12} />}</button><span contentEditable suppressContentEditableWarning onBlur={(event) => updateItem(item.id, event.currentTarget.innerHTML)} dangerouslySetInnerHTML={{ __html: block.checklistRichText ? item.text : escapeHtml(item.text) }} />
     </div>)}</div>
-    <button className="add-item" onClick={addItem}>+ Add item</button>
+    <button className="add-item" onClick={addItem}>+ Añadir</button>
   </div>;
 }
 
@@ -449,10 +453,10 @@ function TableBlock({ block, zoom }: { block: CanvasBlock; zoom: number }) {
 
 function CodeOutput({ block }: { block: CanvasBlock }) {
   const output = block.execution;
-  if (!output || output.status === 'idle') return <div className="code-output"><span>›</span><span>Run to see output</span></div>;
-  if (output.status === 'loading' || output.status === 'running') return <div className="code-output running"><LoaderCircle className="spin" size={12} /><span>{output.status === 'loading' ? 'Loading Python runtime and packages…' : 'Executing in a worker…'}</span></div>;
+  if (!output || output.status === 'idle') return <div className="code-output"><span>›</span><span>Ejecuta para ver el resultado</span></div>;
+  if (output.status === 'loading' || output.status === 'running') return <div className="code-output running"><LoaderCircle className="spin" size={12} /><span>{output.status === 'loading' ? 'Cargando Python…' : 'Ejecutando…'}</span></div>;
   return <div className={`code-result ${output.status}`}>
-    {output.stdout && <pre>{output.stdout}</pre>}{output.result && <pre>{output.result}</pre>}{output.html && <div className="python-html" dangerouslySetInnerHTML={{ __html: output.html }} />}{output.image && <img src={output.image} alt="Python plot output" />}{output.error && <pre className="traceback">{output.error}</pre>}
+    {output.stdout && <pre>{output.stdout}</pre>}{output.result && <pre>{output.result}</pre>}{output.html && <div className="python-html" dangerouslySetInnerHTML={{ __html: output.html }} />}{output.image && <img src={output.image} alt="Gráfico de Python" />}{output.error && <pre className="traceback">{output.error}</pre>}
     <small>{output.durationMs ? `${(output.durationMs / 1000).toFixed(2)}s` : ''}</small>
   </div>;
 }

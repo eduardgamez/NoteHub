@@ -19,18 +19,18 @@ beforeEach(() => {
 describe('event task lists', () => {
   it('adds, completes and removes tasks from an existing event and synchronizes updates', () => {
     render(<CalendarView />);
-    fireEvent.click(screen.getByRole('button', { name: 'Event: Study session' }));
-    const dialog = screen.getByRole('dialog', { name: 'Manage event' });
+    fireEvent.click(screen.getByRole('button', { name: 'Evento: Study session' }));
+    const dialog = screen.getByRole('dialog', { name: 'Editar evento' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Añadir tarea' }));
     fireEvent.change(within(dialog).getByPlaceholderText('Tarea'), { target: { value: 'Prepare notes' } });
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Prepare notes' }));
     expect(within(dialog).getByRole('checkbox', { name: 'Prepare notes' })).toHaveAttribute('aria-checked', 'true');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
     expect(useWorkspace.getState().calendarEvents[0].checklist?.[0].done).toBe(true);
     expect(syncEngine.publish).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'event.upsert', event: expect.objectContaining({ checklist: [expect.objectContaining({ text: 'Prepare notes', done: true })] }) }));
-    fireEvent.click(screen.getByRole('button', { name: 'Event: Study session' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Evento: Study session' }));
     fireEvent.click(screen.getByLabelText('Eliminar tarea Prepare notes'));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
     expect(useWorkspace.getState().calendarEvents[0].checklist).toEqual([]);
   });
 
@@ -38,19 +38,19 @@ describe('event task lists', () => {
     const event = useWorkspace.getState().calendarEvents[0];
     useWorkspace.getState().updateEvent({ ...event, checklist: [{ id: 'item', text: 'Bring book', done: true }] });
     render(<CalendarView />);
-    fireEvent.click(screen.getByRole('button', { name: 'month' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Event: Study session' }));
-    const dialog = screen.getByRole('dialog', { name: 'Manage event' });
+    fireEvent.click(screen.getByRole('button', { name: 'Mes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Evento: Study session' }));
+    const dialog = screen.getByRole('dialog', { name: 'Editar evento' });
     expect(within(dialog).getByRole('checkbox', { name: 'Bring book' })).toHaveAttribute('aria-checked', 'true');
     fireEvent.change(within(dialog).getByLabelText('Título del evento'), { target: { value: 'Updated session' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
     expect(useWorkspace.getState().calendarEvents[0]).toEqual(expect.objectContaining({ title: 'Updated session', checklist: [{ id: 'item', text: 'Bring book', done: true }] }));
   });
 
   it('creates events with inline tasks, ignoring empty items', () => {
     render(<CalendarView />);
-    fireEvent.click(screen.getByRole('button', { name: /^Create$/ }));
-    const dialog = screen.getByRole('dialog', { name: 'Create calendar item' });
+    fireEvent.click(screen.getByRole('button', { name: 'Crear' }));
+    const dialog = screen.getByRole('dialog', { name: 'Crear en el calendario' });
     fireEvent.change(within(dialog).getByLabelText('Título'), { target: { value: 'New event' } });
     for (const text of ['First task', ' ', ' Second task ']) {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Añadir tarea' }));
@@ -70,14 +70,14 @@ describe('reminder clock placement', () => {
     const reminder = (id: string, due: Date) => ({ id, title: id, due: due.toISOString(), done: false, reminder: true, checklist: [] });
     useWorkspace.setState({ tasks: [reminder('earlier', earlier), reminder('Monday', monday), reminder('Tuesday', tuesday), reminder('same time', monday), reminder('later', later)] });
     render(<CalendarView />);
-    const left = screen.getByRole('button', { name: 'Reminder: Monday' });
-    const right = screen.getByRole('button', { name: 'Reminder: Tuesday' });
-    const simultaneous = screen.getByRole('button', { name: 'Reminder: same time' });
+    const left = screen.getByRole('button', { name: 'Recordatorio: Monday' });
+    const right = screen.getByRole('button', { name: 'Recordatorio: Tuesday' });
+    const simultaneous = screen.getByRole('button', { name: 'Recordatorio: same time' });
     expect(left.style.top).toBeTruthy();
     expect(left.style.top).toBe(right.style.top);
     expect(left.style.top).toBe(simultaneous.style.top);
     expect(left.style.left).not.toBe(simultaneous.style.left);
-    expect(left.style.top).not.toBe(screen.getByRole('button', { name: 'Reminder: later' }).style.top);
+    expect(left.style.top).not.toBe(screen.getByRole('button', { name: 'Recordatorio: later' }).style.top);
   });
 });
 
@@ -86,8 +86,8 @@ describe('inline reminder editor', () => {
     const due = new Date(); due.setHours(18, 30, 0, 0);
     useWorkspace.setState({ tasks: [{ id: 'editable', title: 'Gastos', reminder: true, done: false, due: due.toISOString(), checklist: [{ id: 'first', text: 'Revisar', done: false }, { id: 'second', text: 'Separar', done: false }] }] });
     render(<CalendarView />);
-    fireEvent.click(screen.getByRole('button', { name: 'Reminder: Gastos' }));
-    let dialog = screen.getByRole('dialog', { name: 'Manage reminder' });
+    fireEvent.click(screen.getByRole('button', { name: 'Recordatorio: Gastos' }));
+    let dialog = screen.getByRole('dialog', { name: 'Editar recordatorio' });
     fireEvent.change(within(dialog).getByLabelText('Título del recordatorio'), { target: { value: 'Gastos del mes' } });
     fireEvent.change(within(dialog).getByDisplayValue('Revisar'), { target: { value: 'Revisar gastos' } });
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Revisar gastos' }));
@@ -98,19 +98,19 @@ describe('inline reminder editor', () => {
     expect(within(dialog).getByLabelText('Hora del recordatorio')).toBeDisabled();
     expect(within(dialog).getByLabelText('Hora del recordatorio')).toHaveValue('18:30');
     expect(useWorkspace.getState().tasks[0].title).toBe('Gastos');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
     expect(useWorkspace.getState().tasks[0].due).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(useWorkspace.getState().tasks[0].checklist.map((item) => [item.text, item.done])).toEqual([['Revisar gastos', true], ['Guardar recibos', false]]);
-    expect(screen.getByRole('button', { name: 'Reminder: Gastos del mes' })).toHaveClass('calendar-all-day');
-    fireEvent.click(screen.getByRole('button', { name: 'Reminder: Gastos del mes' }));
-    dialog = screen.getByRole('dialog', { name: 'Manage reminder' });
+    expect(screen.getByRole('button', { name: 'Recordatorio: Gastos del mes' })).toHaveClass('calendar-all-day');
+    fireEvent.click(screen.getByRole('button', { name: 'Recordatorio: Gastos del mes' }));
+    dialog = screen.getByRole('dialog', { name: 'Editar recordatorio' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Activar hora' }));
     fireEvent.change(within(dialog).getByLabelText('Hora del recordatorio'), { target: { value: '10:45' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
     expect(new Date(useWorkspace.getState().tasks[0].due!).getMinutes()).toBe(45);
-    expect(screen.getByRole('button', { name: 'Reminder: Gastos del mes' })).not.toHaveClass('calendar-all-day');
-    fireEvent.click(screen.getByRole('button', { name: 'Reminder: Gastos del mes' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete reminder' }));
+    expect(screen.getByRole('button', { name: 'Recordatorio: Gastos del mes' })).not.toHaveClass('calendar-all-day');
+    fireEvent.click(screen.getByRole('button', { name: 'Recordatorio: Gastos del mes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar recordatorio' }));
     expect(useWorkspace.getState().tasks).toHaveLength(0);
   });
 });
@@ -120,17 +120,17 @@ it('reorders reminder tasks with the keyboard, preserving completion and saving 
   const due = new Date(); due.setHours(18, 30, 0, 0);
   useWorkspace.setState({ tasks: [{ id: 'ordered', title: 'Orden', reminder: true, done: false, due: due.toISOString(), checklist: [{ id: 'a', text: 'Primera', done: true }, { id: 'b', text: 'Segunda', done: false }] }] });
   render(<CalendarView />);
-  fireEvent.click(screen.getByRole('button', { name: 'Reminder: Orden' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Recordatorio: Orden' }));
   fireEvent.keyDown(screen.getByRole('button', { name: 'Mover tarea Primera' }), { key: 'ArrowDown' });
   expect(screen.getAllByPlaceholderText('Tarea').map((input) => (input as HTMLInputElement).value)).toEqual(['Segunda', 'Primera']);
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
   expect(useWorkspace.getState().tasks[0].checklist).toEqual([{ id: 'b', text: 'Segunda', done: false }, { id: 'a', text: 'Primera', done: true }]);
 });
 
 it('edits event start and end as separate dates and mandatory times', () => {
   render(<CalendarView />);
-  fireEvent.click(screen.getByRole('button', { name: 'Event: Study session' }));
-  const dialog = screen.getByRole('dialog', { name: 'Manage event' });
+  fireEvent.click(screen.getByRole('button', { name: 'Evento: Study session' }));
+  const dialog = screen.getByRole('dialog', { name: 'Editar evento' });
   expect(within(dialog).queryByRole('button', { name: 'Quitar hora' })).toBeNull();
   expect(within(dialog).getByLabelText('Día de inicio')).toBeRequired();
   expect(within(dialog).getByLabelText('Hora de inicio')).toBeRequired();
@@ -138,7 +138,7 @@ it('edits event start and end as separate dates and mandatory times', () => {
   expect(within(dialog).getByLabelText('Hora de fin')).toBeRequired();
   fireEvent.change(within(dialog).getByLabelText('Hora de inicio'), { target: { value: '10:15' } });
   fireEvent.change(within(dialog).getByLabelText('Hora de fin'), { target: { value: '12:45' } });
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
   const event = useWorkspace.getState().calendarEvents[0];
   expect(new Date(event.start).getMinutes()).toBe(15);
   expect(new Date(event.end).getHours()).toBe(12);
@@ -148,8 +148,8 @@ it('edits event start and end as separate dates and mandatory times', () => {
 
 it('creates an all-day reminder with editable and reorderable tasks', () => {
   render(<CalendarView />);
-  fireEvent.click(screen.getByRole('button', { name: /^Create$/ }));
-  const dialog = screen.getByRole('dialog', { name: 'Create calendar item' });
+  fireEvent.click(screen.getByRole('button', { name: 'Crear' }));
+  const dialog = screen.getByRole('dialog', { name: 'Crear en el calendario' });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Recordatorio' }));
   fireEvent.change(within(dialog).getByLabelText('Título'), { target: { value: 'Gastos' } });
   for (const text of ['Revisar', 'Separar']) {
@@ -183,15 +183,15 @@ it('marks only elapsed events and reminders as done in week and month views', ()
     ],
   });
   render(<CalendarView />);
-  for (const view of ['week', 'month']) {
+  for (const view of ['Semana', 'Mes']) {
     fireEvent.click(screen.getByRole('button', { name: view }));
-    expect(screen.getByRole('button', { name: 'Event: Pasado' })).toHaveClass('done');
-    expect(screen.getByRole('button', { name: 'Event: En curso' })).not.toHaveClass('done');
-    expect(screen.getByRole('button', { name: 'Reminder: Pasado' })).toHaveClass('done');
-    expect(screen.getByRole('button', { name: 'Reminder: Futuro' })).not.toHaveClass('done');
+    expect(screen.getByRole('button', { name: 'Evento: Pasado' })).toHaveClass('done');
+    expect(screen.getByRole('button', { name: 'Evento: En curso' })).not.toHaveClass('done');
+    expect(screen.getByRole('button', { name: 'Recordatorio: Pasado' })).toHaveClass('done');
+    expect(screen.getByRole('button', { name: 'Recordatorio: Futuro' })).not.toHaveClass('done');
   }
-  fireEvent.click(screen.getByRole('button', { name: 'Event: Pasado' }));
-  expect(within(screen.getByRole('dialog', { name: 'Manage event' })).getByText('Done')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Evento: Pasado' }));
+  expect(within(screen.getByRole('dialog', { name: 'Editar evento' })).getByText('Terminado')).toBeInTheDocument();
 });
 
 it('opens a notification reminder on home after starting from another screen, including an older date', async () => {
@@ -199,12 +199,12 @@ it('opens a notification reminder on home after starting from another screen, in
   openNotification({ id: 'tap-cold-start', targetId: 'task:notified' });
   expect(useWorkspace.getState().activeView).toBe('calendar');
   render(<CalendarView />);
-  await waitFor(() => expect(screen.getByRole('dialog', { name: 'Manage reminder' })).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole('dialog', { name: 'Editar recordatorio' })).toBeInTheDocument());
   expect(screen.getByLabelText('Título del recordatorio')).toHaveValue('Aviso recibido');
   expect(screen.getByLabelText('Día del recordatorio')).toHaveValue('2026-09-10');
-  fireEvent.click(screen.getByRole('button', { name: 'Close reminder' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Cerrar recordatorio' }));
   act(() => openNotification({ id: 'second-tap', targetId: 'task:notified' }));
-  await waitFor(() => expect(screen.getByRole('dialog', { name: 'Manage reminder' })).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole('dialog', { name: 'Editar recordatorio' })).toBeInTheDocument());
 });
 
 it('returns to home safely when the notification refers to a deleted reminder', async () => {
@@ -213,21 +213,21 @@ it('returns to home safely when the notification refers to a deleted reminder', 
   render(<CalendarView />);
   await waitFor(() => expect(useNotificationNavigation.getState().request).toBeNull());
   expect(useWorkspace.getState().activeView).toBe('calendar');
-  expect(screen.queryByRole('dialog', { name: 'Manage reminder' })).toBeNull();
+  expect(screen.queryByRole('dialog', { name: 'Editar recordatorio' })).toBeNull();
 });
 
 it('saves a tick at once and keeps ticks made on the widget while the editor is open', () => {
   const start = new Date(); start.setHours(10, 0, 0, 0);
   useWorkspace.setState({ calendarEvents: [{ id: 'event-test', title: 'Study session', start: start.toISOString(), end: new Date(start.getTime() + 3600000).toISOString(), color: 'green', checklist: [{ id: 'a', text: 'Read', done: false }, { id: 'b', text: 'Write', done: false }] }] });
   render(<CalendarView />);
-  fireEvent.click(screen.getByRole('button', { name: 'Event: Study session' }));
-  const dialog = screen.getByRole('dialog', { name: 'Manage event' });
+  fireEvent.click(screen.getByRole('button', { name: 'Evento: Study session' }));
+  const dialog = screen.getByRole('dialog', { name: 'Editar evento' });
   fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Read' }));
   expect(useWorkspace.getState().calendarEvents[0].checklist?.[0].done).toBe(true);
   // A tick arriving from the widget shows in the open editor and survives saving it.
   act(() => { const event = useWorkspace.getState().calendarEvents[0]; useWorkspace.getState().updateEvent({ ...event, checklist: event.checklist!.map((item) => item.id === 'b' ? { ...item, done: true } : item) }); });
   expect(within(dialog).getByRole('checkbox', { name: 'Write' })).toHaveAttribute('aria-checked', 'true');
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
   expect(useWorkspace.getState().calendarEvents[0].checklist?.map((item) => item.done)).toEqual([true, true]);
 });
 
@@ -236,16 +236,16 @@ describe('dates', () => {
     vi.useFakeTimers({ now: new Date(2027, 0, 31, 12), toFake: ['Date'] });
     try {
       const { container } = render(<CalendarView />);
-      fireEvent.click(screen.getByRole('button', { name: 'month' }));
-      fireEvent.click(container.querySelectorAll('.module-actions > .icon-button')[1]);
+      fireEvent.click(screen.getByRole('button', { name: 'Mes' }));
+      fireEvent.click(container.querySelectorAll('.calendar-controls > .round-button')[1]);
       expect(container.querySelectorAll('.month-day:not(.outside)')).toHaveLength(28);
     } finally { vi.useRealTimers(); }
   });
 
   it('keeps the duration when the start moves to another day', () => {
     render(<CalendarView />);
-    fireEvent.click(screen.getByRole('button', { name: /^Create$/ }));
-    const dialog = screen.getByRole('dialog', { name: 'Create calendar item' });
+    fireEvent.click(screen.getByRole('button', { name: 'Crear' }));
+    const dialog = screen.getByRole('dialog', { name: 'Crear en el calendario' });
     fireEvent.change(within(dialog).getByLabelText('Hora de inicio'), { target: { value: '10:00' } });
     fireEvent.change(within(dialog).getByLabelText('Día de inicio'), { target: { value: '2030-05-10' } });
     expect(within(dialog).getByLabelText('Día de fin')).toHaveValue('2030-05-10');

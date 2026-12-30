@@ -65,6 +65,7 @@ export function App() {
   if (!hydrated) return <div className="loading-screen"><div className="brand-mark">N</div><span role="status">{cloudUnavailable ? 'No se han podido descargar tus notas. Comprueba la conexión; NoteHub seguirá intentándolo.' : 'Abriendo…'}</span></div>;
 
   const hasActiveDocument = notes[activeNoteId]?.projectId === activeProjectId;
+  const toggles = projectView && !projectPage && !(narrow && activeView === 'context');
   const showSidebar = sidebar.mounted && projectView && !projectPage;
   return <div className={`app-frame ${narrow ? 'narrow' : 'wide'} view-${activeView} ${training ? 'training' : ''}`}>
     {!narrow && <AppRail />}
@@ -81,8 +82,8 @@ export function App() {
           : projectPage ? <Sidebar page />
           : activeView === 'context' ? <ContextView key={activeProjectId} />
           : hasActiveDocument ? <CanvasWorkspace /> : <div className="project-empty"><h1>Proyecto vacío</h1><p>Crea la primera nota con el botón de documento.</p></div>}
-        {projectView && !projectPage && !sidebarOpen && <button type="button" className="project-sidebar-toggle" onClick={() => setSidebarOpen(true)} aria-label="Abrir documentos" title="Abrir documentos"><Files size={20} /></button>}
-        {!aiOpen && (!narrow || projectView && !projectPage) && <button type="button" className={`ai-panel-toggle ai-panel-opener ${projectView ? '' : 'low'}`} onClick={() => setAiOpen(true)} aria-label="Abrir la IA" title="Abrir la IA"><Sparkles size={20} /></button>}
+        {toggles && !sidebarOpen && <button type="button" className="project-sidebar-toggle" onClick={() => setSidebarOpen(true)} aria-label="Abrir documentos" title="Abrir documentos"><Files size={20} /></button>}
+        {!aiOpen && (!narrow || toggles) && <button type="button" className={`ai-panel-toggle ai-panel-opener ${projectView ? '' : 'low'}`} onClick={() => setAiOpen(true)} aria-label="Abrir la IA" title="Abrir la IA"><Sparkles size={20} /></button>}
       </section>
       {narrow && (ai.mounted || showSidebar) && <div className="panel-shade" data-closing={!aiOpen && !(sidebarOpen && showSidebar) || undefined} />}
       {ai.mounted && <AIPanel closing={ai.closing} />}

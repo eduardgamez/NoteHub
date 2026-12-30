@@ -41,9 +41,9 @@ describe('memory review in the chat', () => {
     expect(purposes()).toEqual(['chat', 'memory-review']);
     await screen.findByText(/He anotado que el semestre terminó/);
     expect(profile().answers).toEqual({ events: 'Mi viaje a Roma es en marzo', background: '/Terminó el semestre de otoño./' });
-    expect(screen.getByText('− Mi viaje a Roma es en marzo')).toBeInTheDocument();
-    expect(screen.getByText('+ Mi viaje a Roma es en abril')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Approve/ }));
+    expect(screen.getByText('Mi viaje a Roma es en marzo')).toBeInTheDocument();
+    expect(screen.getByText('Mi viaje a Roma es en abril')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Aprobar/ }));
     expect(profile().answers.events).toBe('Mi viaje a Roma es en abril');
     await ask('¿Qué tal?', 3);
     await screen.findByText('Vale');
@@ -55,10 +55,10 @@ describe('memory review in the chat', () => {
     complete.mockResolvedValueOnce({ text: 'Te propongo el cambio.', proposals: [{ kind: 'profile.update', title: 'Viaje', description: '', after: '', payload: { field: 'events', line: 'Mi viaje a Roma es en marzo', value: 'Mi viaje a Roma es en mayo' } }] });
     render(<AIChat global />);
     await ask('al final voy en mayo', 1);
-    await screen.findByText('+ Mi viaje a Roma es en mayo');
+    await screen.findByText('Mi viaje a Roma es en mayo');
     expect(profile().answers.events).toContain('en marzo');
     useWorkspace.getState().setProfileField('events', 'Otro texto');
-    fireEvent.click(screen.getByRole('button', { name: /Approve/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Aprobar/ }));
     await screen.findByText(/ha cambiado desde la propuesta/);
     expect(profile().answers.events).toBe('Otro texto');
   });
@@ -73,8 +73,8 @@ describe('memory review in the chat', () => {
     expect(complete.mock.calls[1][1].map((item) => item.type)).toContain('calendar-events');
     await screen.findByText(/Falta 1 evento de lo que me encargaste/);
     expect(useWorkspace.getState().calendarEvents).toEqual([]);
-    expect(screen.getByText('+ Cálculo')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Approve/ }));
+    expect(screen.getByText(/^Cálculo ·/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Aprobar/ }));
     expect(useWorkspace.getState().calendarEvents).toMatchObject([{ title: 'Cálculo', start: missing.payload.start }]);
   });
 
@@ -106,19 +106,19 @@ describe('calendar changes from the chat', () => {
   it('moves an event when the proposal is approved', async () => {
     render(<AIChat global />);
     await ask('Mueve el dentista a mañana', 2);
-    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Aprobar' }));
     expect(useWorkspace.getState().calendarEvents).toEqual([{ ...event, start: '2027-01-13T10:00:00.000Z', end: '2027-01-13T11:00:00.000Z' }]);
   });
 
   it('keeps an edit made after the proposal and moves only what was asked', async () => {
     render(<AIChat global />);
     await ask('Mueve el dentista a mañana', 2);
-    const approve = await screen.findByRole('button', { name: 'Approve' });
+    const approve = await screen.findByRole('button', { name: 'Aprobar' });
     act(() => useWorkspace.getState().updateEvent({ ...event, title: 'Otro título' }));
     fireEvent.click(approve);
     expect(useWorkspace.getState().calendarEvents[0].start).toBe(event.start);
     fireEvent.click(await screen.findByRole('button', { name: 'Revisar datos actuales' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Aprobar' }));
     expect(useWorkspace.getState().calendarEvents[0]).toMatchObject({ title: 'Otro título', start: '2027-01-13T10:00:00.000Z' });
   });
 });
@@ -135,7 +135,7 @@ describe('very long chats', () => {
     expect(complete.mock.calls[0][0]).toHaveLength(43);
     expect(complete.mock.calls[1][2]?.purpose).toBe('summarize');
     await waitFor(() => expect(useWorkspace.getState().chatSessions.long.summary).toBe('Lo antiguo, resumido'));
-    await screen.findByRole('button', { name: 'Send' });
+    await screen.findByRole('button', { name: 'Enviar' });
     await ask('Y ahora', 3);
     expect(complete.mock.calls[2][0]).toHaveLength(21);
     expect(complete.mock.calls[2][1].find((item) => item.id === 'conversation-summary')?.content).toContain('Lo antiguo, resumido');

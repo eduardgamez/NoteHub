@@ -133,13 +133,13 @@ export function CalendarView() {
     setSelectedEvent(null);
     const due = task.due && !Number.isNaN(reminderDate(task.due).getTime()) ? localInputValue(reminderDate(task.due)) : '';
     setReminderDraft({ title: task.title, date: due.slice(0, 10), time: isAllDayReminder(task) ? '09:00' : due.slice(11, 16) || '09:00', allDay: isAllDayReminder(task), checklist: structuredClone(task.checklist) });
-    setSelectedTask(popoverPosition(task.id, element, Math.min(360, window.innerWidth - 24)));
+    setSelectedTask(popoverPosition(task.id, element, Math.min(390, window.innerWidth - 24)));
   }
 
   function openEvent(event: CalendarEvent, element: HTMLElement) {
     setSelectedTask(null);
     setEventDraft({ title: event.title, start: localInputValue(new Date(event.start)), end: localInputValue(new Date(event.end)), checklist: structuredClone(event.checklist ?? []) });
-    setSelectedEvent(popoverPosition(event.id, element, Math.min(360, window.innerWidth - 24)));
+    setSelectedEvent(popoverPosition(event.id, element, Math.min(390, window.innerWidth - 24)));
   }
 
   useEffect(() => {
@@ -227,8 +227,8 @@ export function CalendarView() {
   }
 
   const title = mode === 'day' ? capital(format(cursor, { weekday: 'long', day: 'numeric', ...(cursor.getMonth() === now.getMonth() ? {} : { month: 'short' }) }))
-    : mode === 'month' ? capital(format(cursor, { month: 'long', year: 'numeric' }))
-    : (() => { const first = monday(cursor), last = addDays(first, 6); return `${first.getDate()}${first.getMonth() === last.getMonth() ? '' : ` ${format(first, { month: 'short' })}`} – ${last.getDate()} de ${format(last, { month: first.getMonth() === last.getMonth() ? 'long' : 'short' })}`; })();
+    : mode === 'month' ? capital(format(cursor, { month: 'long', ...(narrow && cursor.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) }))
+    : (() => { const first = monday(cursor), last = addDays(first, 6); return `${first.getDate()}${first.getMonth() === last.getMonth() ? '' : ` ${format(first, { month: 'short' })}`} – ${last.getDate()} ${narrow || first.getMonth() !== last.getMonth() ? '' : 'de '}${format(last, { month: !narrow && first.getMonth() === last.getMonth() ? 'long' : 'short' })}`; })();
   const nowTop = ((now.getHours() + now.getMinutes() / 60) - hours[0]) / hours.length * 100;
   const agenda = <DayAgenda day={cursor} now={now} events={events} tasks={datedTasks} onOpenEvent={openEvent} onOpenTask={openTask} onUpdateEvent={updateEvent} onUpdateTask={updateTask} />;
 
@@ -304,7 +304,7 @@ export function CalendarView() {
 function MonthGrid({ narrow, cursor, onPick, events, reminders, onOpenEvent, onRemoveEvent, onOpenReminder, now }: { narrow: boolean; now: Date; cursor: Date; onPick: (day: Date) => void; events: CalendarEvent[]; reminders: Task[]; onOpenEvent: (event: CalendarEvent, element: HTMLElement) => void; onRemoveEvent: (id: string) => void; onOpenReminder: (task: Task, element: HTMLElement) => void }) {
   return <div className="month-calendar">
     {weekdays.map((day) => <div className="month-weekday" key={day}>{day}</div>)}
-    {monthDays(cursor).map((day) => {
+    {monthDays(cursor).filter((_, index, days) => index < 35 || days[35].getMonth() === cursor.getMonth()).map((day) => {
       const dayEvents = events.filter((event) => sameDay(new Date(event.start), day)), dayReminders = reminders.filter((task) => sameDay(reminderDate(task.due!), day));
       const className = `month-day ${day.getMonth() !== cursor.getMonth() ? 'outside' : ''} ${sameDay(day, now) ? 'today' : ''}`;
       if (narrow) return <button type="button" className={`${className} ${sameDay(day, cursor) ? 'active' : ''}`} key={day.toDateString()} aria-pressed={sameDay(day, cursor)} aria-label={capital(format(day, { weekday: 'long', day: 'numeric', month: 'long' }))} onClick={() => onPick(day)}><strong>{day.getDate()}</strong><span>{[...dayEvents.map((event) => event.color), ...dayReminders.map(() => 'reminder')].slice(0, 3).map((color, index) => <i className={color} key={index} />)}</span></button>;

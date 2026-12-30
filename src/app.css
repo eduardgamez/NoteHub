@@ -37,6 +37,7 @@ h1, h2, h3 { text-wrap: balance; }
 .segmented { display: inline-flex; padding: 3px; border-radius: 22px; background: var(--hover); }
 .segmented button { min-height: 38px; padding: 0 16px; border: 0; border-radius: 19px; background: transparent; color: var(--muted); font-size: 15px; font-weight: 500; transition: background .16s, color .16s; }
 .segmented button.active { background: var(--panel-raised); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgb(0 0 0 / .13); }
+[data-theme='dark'] :is(.segmented, .gym-nav, .theme-setting) button.active { background: #3b413f; }
 @media (hover: hover) {
   .round-button:hover:not(:disabled, .active, .primary) { background: var(--hover); color: var(--text); }
   .secondary-button:hover { background: var(--line); }
@@ -180,13 +181,14 @@ h1, h2, h3 { text-wrap: balance; }
 .wide .calendar-view { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; column-gap: 16px; }
 .wide .calendar-view > :is(.week-calendar, .month-calendar) { grid-column: 1 / -1; }
 
+@container calendar (max-width: 700px) { .wide .calendar-header h1 { font-size: 24px; } }
 .week-calendar { --time-w: 50px; --day-w: minmax(0, 1fr); --hour-h: 54px; position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: var(--time-w) repeat(var(--days), var(--day-w)); grid-template-rows: auto auto minmax(calc(var(--hours) * var(--hour-h)), 1fr); overflow: auto; border-top: 1px solid var(--line); scrollbar-width: thin; overscroll-behavior: contain; }
 .calendar-corner, .day-heading, .calendar-prehour { background: var(--panel); }
 .day-heading { position: sticky; z-index: 6; top: 0; height: 52px; display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 14px; color: var(--muted); }
 .week-calendar > .calendar-corner:first-child { position: sticky; z-index: 8; top: 0; left: 0; }
 .day-heading strong { min-width: 30px; height: 30px; padding: 0 5px; display: grid; place-items: center; border-radius: 15px; color: var(--text); font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .day-heading.today strong { background: var(--accent); color: var(--on-accent); }
-.calendar-prehour { position: sticky; z-index: 6; top: 52px; min-height: 8px; padding: 0 3px 6px; display: flex; flex-direction: column; gap: 3px; border-bottom: 1px solid var(--line); }
+.calendar-prehour { position: sticky; z-index: 6; top: 52px; padding: 3px 3px 5px; display: flex; flex-direction: column; gap: 3px; border-bottom: 1px solid var(--line); }
 .calendar-prehour.calendar-corner { z-index: 8; left: 0; }
 .calendar-prehour-day, .day-column { min-width: 0; border-left: 1px solid var(--line); }
 .time-column { position: sticky; z-index: 5; left: 0; background: var(--panel); }
@@ -212,7 +214,7 @@ h1, h2, h3 { text-wrap: balance; }
 .calendar-reminder { position: absolute; z-index: 2; right: 4px; height: 26px; padding: 0 7px; }
 .calendar-reminder svg, .month-reminder svg { flex: none; color: var(--orange); }
 .calendar-reminder span, .month-reminder span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.calendar-all-day { position: static; width: 100%; }
+.calendar-all-day { flex: none; position: static; width: 100%; }
 
 .month-calendar { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto; grid-auto-rows: minmax(104px, 1fr); overflow: auto; }
 .month-weekday { padding: 6px 8px 8px; color: var(--muted); font-size: 14px; }
@@ -277,7 +279,7 @@ h1, h2, h3 { text-wrap: balance; }
 
 /* ---- Event and reminder windows ---- */
 .modal-backdrop { position: fixed; z-index: 200; inset: 0; display: grid; place-items: center; padding: var(--safe-t) 0 0; background: var(--overlay); color: var(--text); font-size: 15px; animation: fade .16s ease-out; }
-.reminder-popover { position: fixed; z-index: 191; width: 360px; max-width: calc(100vw - 24px); padding: 18px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; border-radius: 24px; background: var(--panel-raised); box-shadow: var(--shadow); color: var(--text); font-size: 15px; animation: pop .16s var(--ease); scrollbar-width: thin; }
+.reminder-popover { position: fixed; z-index: 191; width: 390px; max-width: calc(100vw - 24px); padding: 18px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; border-radius: 24px; background: var(--panel-raised); box-shadow: var(--shadow); color: var(--text); font-size: 15px; animation: pop .16s var(--ease); scrollbar-width: thin; }
 .modal-backdrop .reminder-popover { position: relative; width: 400px; max-height: 88%; }
 .reminder-title-line, .creation-head { flex: none; display: flex; align-items: flex-start; gap: 8px; }
 .creation-head { align-items: center; justify-content: space-between; }
@@ -335,6 +337,13 @@ h1, h2, h3 { text-wrap: balance; }
   .canvas-toolbar button { flex: 1 1 0; width: 0; height: 44px; border-radius: 22px; }
   .tool-divider { margin: 0 2px; }
 }
+/* These labels live on the document, which phones show at under half its size. */
+.document-mode .code-header { font-size: 17px; text-transform: none; letter-spacing: 0; }
+.document-mode .code-header button { height: 28px; padding: 0 12px; border-radius: 14px; font-family: inherit; font-size: 16px; }
+.document-mode .code-header button svg { width: 15px; height: 15px; }
+.document-mode :is(.code-output, .code-result) { font-size: 16px; }
+.document-mode .add-item { margin: 8px 0 0 31px; font-size: 20px; }
+.document-mode .code-block { border-radius: 14px; }
 .selection-bar { position: absolute; z-index: 26; bottom: calc(16px + var(--safe-b)); left: 50%; padding: 5px 5px 5px 18px; display: flex; align-items: center; gap: 2px; border-radius: 28px; background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow); font-size: 15px; font-weight: 600; white-space: nowrap; transform: translateX(-50%); animation: selection-in .18s var(--ease); }
 @keyframes selection-in { from { opacity: 0; transform: translate(-50%, 14px); } }
 .selection-bar span { margin-right: 8px; }
@@ -471,7 +480,8 @@ h1, h2, h3 { text-wrap: balance; }
 .gym-nav button { position: relative; min-height: 38px; padding: 0 16px; border: 0; border-radius: 19px; background: transparent; color: var(--muted); font-size: 15px; font-weight: 500; }
 .gym-nav button.active { background: var(--panel-raised); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgb(0 0 0 / .13); }
 .gym-nav i { position: absolute; top: 8px; right: 7px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
-.gym-resume { width: 100%; min-height: 64px; margin-bottom: 8px; padding: 10px 12px 10px 20px; display: flex; align-items: center; gap: 12px; border: 0; border-radius: 24px; background: var(--accent-soft); color: var(--on-soft); text-align: left; }
+.narrow .gym-resume { display: none; }
+.wide .gym-resume { width: 100%; min-height: 64px; margin-bottom: 8px; padding: 10px 12px 10px 20px; display: flex; align-items: center; gap: 12px; border: 0; border-radius: 24px; background: var(--accent-soft); color: var(--on-soft); text-align: left; }
 .gym-resume span { flex: 1; min-width: 0; }.gym-resume strong { display: block; font-size: 17px; font-weight: 600; }.gym-resume small { font-size: 14px; }
 .gym-resume b { min-height: 42px; padding: 0 20px; display: grid; place-items: center; border-radius: 21px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .gym-start, .gym-add-set, .gym-text { display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; background: transparent; color: var(--accent); font-size: 15.5px; font-weight: 600; cursor: pointer; }
@@ -557,7 +567,7 @@ h1, h2, h3 { text-wrap: balance; }
 .gym-calendar-day small { max-width: 100%; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .gym-records h2 { display: flex; align-items: center; gap: 8px; }.gym-records h2 svg, .gym-pr { color: var(--orange); }
 .gym-records > button:not(.gym-text) { width: 100%; min-height: 62px; padding: 6px 0; display: flex; align-items: center; gap: 12px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--text); text-align: left; }
-.gym-records button > span { flex: 1; min-width: 0; }.gym-records button strong { display: block; overflow: hidden; font-size: 16px; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }.gym-records small { display: block; margin-top: 2px; color: var(--muted); font-size: 14px; }
+.gym-records button > span:not(.gym-figure) { flex: 1; min-width: 0; }.gym-records button strong { display: block; overflow: hidden; font-size: 16px; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }.gym-records small { display: block; margin-top: 2px; color: var(--muted); font-size: 14px; }
 .gym-records b { flex: none; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .gym-records .gym-text { margin: 0 auto; padding: 0 16px; }
 .gym-heading { margin-bottom: 0 !important; }
@@ -621,7 +631,7 @@ h1, h2, h3 { text-wrap: balance; }
 .provider-list button.active { background: var(--accent-soft); color: var(--on-soft); }
 .provider-list button > span:nth-child(2) { flex: 1; min-width: 0; }.provider-list strong { display: block; font-size: 16px; font-weight: 550; }.provider-list small { display: block; margin-top: 2px; }.provider-list .active small { color: inherit; opacity: .8; }
 .provider-logo { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; background: var(--hover); font-weight: 600; }.provider-list .active .provider-logo { background: var(--panel); color: var(--text); }
-.provider-list i { width: 9px; height: 9px; border-radius: 50%; background: var(--line-strong); }.provider-list i.connected { background: var(--accent); }
+.provider-list i { width: 9px; height: 9px; border-radius: 50%; background: var(--line-strong); }.provider-list i.connected { background: var(--accent); }.provider-list svg { display: none; }
 .codex-sign-in { margin-top: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }.codex-sign-in p { margin: 0; }
 .provider-key-form { margin-top: 14px; }.provider-key-form > label { margin-bottom: 8px; display: block; font-weight: 550; }
 .provider-key-form > div, .sync-settings form { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -663,5 +673,5 @@ h1, h2, h3 { text-wrap: balance; }
 .narrow .calendar-view .page-header h1 { font-size: 25px; }
 .narrow .project-workspace .document-viewport { padding-top: 70px; }
 /* Under 16px, iOS zooms the page when a field gets the focus. */
-@media (pointer: coarse) { :is(input, select, textarea):not(.document-page *, .rich-formatbar *) { font-size: max(16px, 1em); } }
+@media (pointer: coarse) { .reminder-moment input, .gym-note, .gym-app .gym-note, .gym-actions select, .ink-options-row select { font-size: 16px; } }
 @media (min-width: 821px) and (max-width: 1100px) { .project-layout { --project-sidebar-w: 260px; --ai-panel-w: 330px; } .app-rail { width: 196px; } }
