@@ -11,6 +11,7 @@ import { hasProviderKey } from '../ai/keyVault';
 import { readWorkspaceBlocks, readWorkspaceFiles, readWorkspaceSection, renderWorkspaceBlockVisual, renderWorkspaceInk, workspaceFileMap } from '../ai/retrieval';
 import { readDocumentLayout } from '../lib/documentInk';
 import { useTouch } from '../lib/responsive';
+import { keyboardIsUp, restoreKeyboard } from '../native/keyboard';
 import { useWorkspace } from '../store/useWorkspace';
 import type { AIContextItem, AIMessage, AIResponse, CodexModelOption, GeminiModelOption } from '../ai/provider';
 import type { ChatAttachment, ChatMessageRecord, PendingProposal, ProfileUpdate, WorkspaceStateData } from '../types';
@@ -73,13 +74,13 @@ const withoutGym = <T extends Pick<WorkspaceStateData, 'projects' | 'folders' | 
 
 export function AIChat({ global = false, compact = false }: AIChatProps) {
   const attachmentInputRef = useRef<HTMLInputElement>(null);
+  const typingRef = useRef(false);
   const [attachments, setAttachments] = useState<Record<string, ChatAttachment[]>>({});
   const [preparing, setPreparing] = useState(false);
   const [attachmentError, setAttachmentError] = useState('');
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
-  const modelMenuRef = useRef<HTMLDivElement>(null);
   const contextHelpRef = useRef<HTMLButtonElement>(null);
   const runs = useChatRuns((state) => state.runs);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -145,6 +146,19 @@ export function AIChat({ global = false, compact = false }: AIChatProps) {
     setAttachments((current) => ({ ...current, [key]: ready }));
     setAttachmentError(errors.join(' ')); setPreparing(false);
   }
+
+  // The file picker may take the keyboard down: it comes back if it was up, whether a file was chosen or not.
+  function resumeTyping() {
+    if (typingRef.current && inputRef.current) restoreKeyboard(inputRef.current);
+    typingRef.current = false;
+  }
+
+  // React has no cancel event for file fields.
+  useEffect(() => {
+    const picker = attachmentInputRef.current;
+    picker?.addEventListener('cancel', resumeTyping);
+    return () => picker?.removeEventListener('cancel', resumeTyping);
+  }, []);
 
   function resizeComposer() {
     const textarea = inputRef.current;
@@ -219,23 +233,6 @@ export function AIChat({ global = false, compact = false }: AIChatProps) {
     document.addEventListener('pointerdown', closeOutside, true);
     return () => document.removeEventListener('pointerdown', closeOutside, true);
   }, [contextTipOpen]);
-
-  useLayoutEffect(() => {
-    if (!modelMenuOpen || !modelMenuRef.current) return;
-    const menu = modelMenuRef.current;
-    const updateHeight = () => {
-      const panel = menu.closest('.ai-panel');
-      const bottom = Math.min(window.innerHeight, panel?.getBoundingClientRect().bottom ?? window.innerHeight);
-      menu.style.maxHeight = `${Math.max(0, Math.min(390, bottom - menu.getBoundingClientRect().top - 12))}px`;
-    };
-    updateHeight();
-    window.addEventListener('resize', updateHeight);
-    document.addEventListener('scroll', updateHeight, true);
-    return () => {
-      window.removeEventListener('resize', updateHeight);
-      document.removeEventListener('scroll', updateHeight, true);
-    };
-  }, [modelMenuOpen]);
 
   useLayoutEffect(() => {
     const thread = threadRef.current;
@@ -559,7 +556,7 @@ export function AIChat({ global = false, compact = false }: AIChatProps) {
         <button type="button" title={t('Chat nuevo')} aria-label={t('Chat nuevo')} onClick={() => { if (!session || messages.length > 0) state.createChatSession(scope); state.setAiTextSelection(null); setHistoryOpen(false); setModelMenuOpen(false); setError(null); if (inputRef.current) { inputRef.current.value = ''; resizeComposer(); } inputRef.current?.focus(); }}><Plus size={18} /></button>
         <button type="button" className="ai-chat-close" title={t('Cerrar la IA')} aria-label={t('Cerrar la IA')} onClick={() => state.setAiOpen(false)}><X size={20} /></button>
       </div>
-      {modelMenuOpen && <div className="ai-model-menu" ref={modelMenuRef} role="dialog" aria-label={t('Modelos de IA')}>
+      {modelMenuOpen && <div className="ai-model-menu" role="dialog" aria-label={t('Modelos de IA')}>
         {subscription ? codexModels.length ? <>
           <div className="ai-model-group"><strong>{t('Razonamiento')}</strong>{codexEfforts.length ? codexEfforts.map((option) => <button type="button" key={option.reasoningEffort} className={option.reasoningEffort === codexEffort ? 'selected' : ''} title={option.description || undefined} onClick={() => { setSelectedCodexEffort(option.reasoningEffort); localStorage.setItem(`notehub-${providerId}-effort:${selectedCodexModel}`, option.reasoningEffort); setModelMenuOpen(false); }}><span>{effortLabel(option.reasoningEffort)}</span>{option.reasoningEffort === codexEffort && <Check size={13} />}</button>) : <p>{t('El normal de este modelo')}</p>}</div>
           <div className="ai-model-group"><strong>{t('Modelo')}</strong>{codexModels.map((option) => <button type="button" key={option.id} className={option.id === selectedCodexModel ? 'selected' : ''} onClick={() => { setSelectedCodexModel(option.id); setSelectedCodexEffort(localStorage.getItem(`notehub-${providerId}-effort:${option.id}`) ?? ''); localStorage.setItem(`notehub-${providerId}-model`, option.id); }}><span>{option.label}</span>{option.id === selectedCodexModel && <Check size={13} />}</button>)}</div>
@@ -593,8 +590,8 @@ export function AIChat({ global = false, compact = false }: AIChatProps) {
         {pending.length > 1 && <div className="proposal-all"><button type="button" onClick={() => resolveAll('rejected')}>{t('Rechazar todas')}</button><button type="button" className="primary" onClick={() => resolveAll('approved')}><CheckCheck size={18} /> {t('Aprobar las')} {pending.length}</button></div>}</div>}
     </div></div>
     <div className="ai-composer-wrap">
-      <input ref={attachmentInputRef} type="file" multiple accept={ATTACHMENT_ACCEPT} hidden aria-label={t('Archivos para el chat')} onChange={(event) => { void attachFiles(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = ''; }} />
+      <input ref={attachmentInputRef} type="file" multiple accept={ATTACHMENT_ACCEPT} hidden aria-label={t('Archivos para el chat')} onChange={(event) => { void attachFiles(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = ''; resumeTyping(); }} />
       {(draftAttachments.length > 0 || preparing || attachmentError) && <div className="chat-attachment-drafts">{draftAttachments.map((attachment) => <div className="chat-attachment-chip" key={attachment.id}>{attachment.images[0] ? <img src={attachment.images[0]} alt="" /> : <FileText size={15} />}<span title={attachment.name}>{attachment.name}</span><button type="button" aria-label={t`Quitar ${attachment.name}`} disabled={preparing} onClick={() => setAttachments((current) => ({ ...current, [draftKey]: (current[draftKey] ?? []).filter((item) => item.id !== attachment.id) }))}><X size={13} /></button></div>)}{preparing && <small role="status">{t('Preparando archivos…')}</small>}{attachmentError && <small role="alert">{attachmentError}</small>}</div>}
-      {!global && <div className="ai-context-tag"><span className="ai-context-text" title={textSelection?.text ?? contextLabel}>{contextLabel}</span>{textSelection && <button type="button" className="ai-context-remove" aria-label={t('Quitar texto seleccionado del contexto')} onClick={() => state.setAiTextSelection(null)}><X size={12} /></button>}<button ref={contextHelpRef} type="button" className="ai-context-help" aria-label={t('Ayuda para seleccionar bloques')} aria-expanded={contextTipOpen} onClick={() => setContextTipOpen((open) => !open)} onBlur={() => setContextTipOpen(false)}><Lightbulb size={12} /></button><span className={`ai-context-tip ${contextTipOpen ? 'open' : ''}`} role="tooltip">{touch ? <>{state.tool === 'select' ? t('Toca un bloque de la nota, pulsa') : t('Elige la flecha, toca un bloque de la nota, pulsa')} <CircleCheck size={15} role="img" aria-label={t('Seleccionar varios')} /> {t('y toca los demás')}</> : t('Mayús + clic para seleccionar bloques')}</span></div>}<div className="ai-composer"><textarea ref={inputRef} rows={1} placeholder={global ? t('Pregunta o pide algo') : t('Pregunta sobre la nota')} onPaste={(event) => { const files = Array.from(event.clipboardData.files); if (files.length) { event.preventDefault(); void attachFiles(files); } }} onInput={resizeComposer} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} /><div className="composer-actions"><button type="button" aria-label={t('Adjuntar archivos')} title={t('Adjuntar imágenes, PDF, documentos o texto')} disabled={preparing || thinking} onClick={() => attachmentInputRef.current?.click()}><Paperclip size={17} /></button>{thinking ? <button type="button" className="send-button" onClick={() => stopChatRun(threadId)} aria-label={t('Parar respuesta')} title={t('Parar respuesta')}><Square size={12} fill="currentColor" /></button> : <button disabled={preparing} className="send-button" onClick={() => void send()} aria-label={t('Enviar')}><ArrowUp size={17} /></button>}</div></div></div>
+      {!global && <div className="ai-context-tag"><span className="ai-context-text" title={textSelection?.text ?? contextLabel}>{contextLabel}</span>{textSelection && <button type="button" className="ai-context-remove" aria-label={t('Quitar texto seleccionado del contexto')} onClick={() => state.setAiTextSelection(null)}><X size={12} /></button>}<button ref={contextHelpRef} type="button" className="ai-context-help" aria-label={t('Ayuda para seleccionar bloques')} aria-expanded={contextTipOpen} onClick={() => setContextTipOpen((open) => !open)} onBlur={() => setContextTipOpen(false)}><Lightbulb size={12} /></button><span className={`ai-context-tip ${contextTipOpen ? 'open' : ''}`} role="tooltip">{touch ? <>{state.tool === 'select' ? t('Toca un bloque de la nota, pulsa') : t('Elige la flecha, toca un bloque de la nota, pulsa')} <CircleCheck size={15} role="img" aria-label={t('Seleccionar varios')} /> {t('y toca los demás')}</> : t('Mayús + clic para seleccionar bloques')}</span></div>}<div className="ai-composer"><textarea ref={inputRef} rows={1} placeholder={global ? t('Pregunta o pide algo') : t('Pregunta sobre la nota')} onPaste={(event) => { const files = Array.from(event.clipboardData.files); if (files.length) { event.preventDefault(); void attachFiles(files); } }} onInput={resizeComposer} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} /><div className="composer-actions"><button type="button" aria-label={t('Adjuntar archivos')} title={t('Adjuntar imágenes, PDF, documentos o texto')} disabled={preparing || thinking} onMouseDown={(event) => event.preventDefault()} onClick={() => { typingRef.current = document.activeElement === inputRef.current && keyboardIsUp(); attachmentInputRef.current?.click(); }}><Paperclip size={17} /></button>{thinking ? <button type="button" className="send-button" onClick={() => stopChatRun(threadId)} aria-label={t('Parar respuesta')} title={t('Parar respuesta')}><Square size={12} fill="currentColor" /></button> : <button disabled={preparing} className="send-button" onClick={() => void send()} aria-label={t('Enviar')}><ArrowUp size={17} /></button>}</div></div></div>
   </div>;
 }

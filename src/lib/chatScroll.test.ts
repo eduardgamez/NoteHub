@@ -34,3 +34,26 @@ it('opens at the bottom, follows delayed rendering, and preserves a short backgr
   expect(top).toBe(400);
   stop();
 });
+it('keeps following when text or the keyboard hides the end before it is measured, and stops when the reader moves up', () => {
+  let resized = () => {};
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(callback: () => void) { resized = callback; }
+    observe() {}
+    disconnect() {}
+  });
+  const thread = document.createElement('div');
+  let height = 1000, visible = 500, top = 0;
+  Object.defineProperties(thread, {
+    clientHeight: { get: () => visible },
+    scrollHeight: { get: () => height },
+    scrollTop: { get: () => top, set: (value: number) => { top = Math.min(height - visible, value); } },
+  });
+  const stop = watchChatScroll(thread);
+  height = 1400; thread.dispatchEvent(new Event('scroll')); resized();
+  expect(top).toBe(900);
+  visible = 200; thread.dispatchEvent(new Event('scroll')); resized();
+  expect(top).toBe(1200);
+  thread.scrollTop = 900; thread.dispatchEvent(new Event('scroll')); height = 1600; resized();
+  expect(top).toBe(900);
+  stop();
+});

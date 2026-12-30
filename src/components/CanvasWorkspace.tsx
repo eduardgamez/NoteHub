@@ -11,7 +11,8 @@ import { blockRows, findBlockDrop, moveBlocks, sameArrangement, type DropTarget 
 import { BlockCard } from './BlockCard';
 import { CanvasToolbar } from './CanvasToolbar';
 import { InkLayer } from './InkLayer';
-import { isNativeIOS, nativeBridge } from '../native/bridge';
+import { isNativeIOS } from '../native/bridge';
+import { holdPage } from '../native/keyboard';
 import { documentPageWidth, documentPoint, documentRowWidth, documentSideCrop, fitDocumentScale, projectStroke, readDocumentLayout, readDocumentScale, strokeIntersectsRect, type DocumentLayout, type DocumentRect } from '../lib/documentInk';
 
 const isTextField = (element: Element | null): element is HTMLElement => element instanceof HTMLElement && (element.isContentEditable || element.tagName === 'TEXTAREA' || element.tagName === 'INPUT');
@@ -115,10 +116,11 @@ export function CanvasWorkspace() {
     // being written just above it: the app keeps the page pinned, the area under
     // the keyboard only gains room to scroll into, and any other scroll iOS
     // attempts while the keyboard opens or closes is undone.
-    let keyboard = 0, room = 0, frame = 0, holdUntil = 0, ownUntil = 0, anchor = viewport.scrollTop, touching = false, locked = false;
+    let keyboard = 0, room = 0, frame = 0, holdUntil = 0, ownUntil = 0, anchor = viewport.scrollTop, touching = false;
+    let release: (() => void) | undefined;
     const editing = () => isTextField(document.activeElement) && viewport.contains(document.activeElement);
     // Pinning is requested as the finger lands, well before iOS focuses the field and starts its own scroll.
-    const lock = (next: boolean) => { if (locked !== next) { locked = next; void nativeBridge.keyboardLock({ locked: next }).catch(() => {}); } };
+    const lock = (next: boolean) => { if (!next) { release?.(); release = undefined; } else release ??= holdPage(); };
     const setRoom = (next: number) => { room = next; viewport.style.setProperty('--keyboard-room', `${next}px`); };
     // Extra room is removed only once it is out of sight, so the scroll position never has to jump.
     const dropRoom = () => { if (room && !keyboard && viewport.scrollTop + viewport.clientHeight <= viewport.scrollHeight - room) setRoom(0); };
@@ -198,7 +200,7 @@ export function CanvasWorkspace() {
       viewport.removeEventListener('input', reveal);
       viewport.style.removeProperty('--keyboard-room');
       liftToolbar(viewport, 0);
-      void nativeBridge.keyboardLock({ locked: false }).catch(() => {});
+      lock(false);
     };
   }, []);
 
