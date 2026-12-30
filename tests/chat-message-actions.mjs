@@ -50,7 +50,9 @@ try {
  assert.equal(await page.locator('.message.user').filter({ hasText: 'Revisa todo' }).count(), 1);
  await page.locator('.ai-panel .ai-thread-content').evaluate((element) => { const spacer = document.createElement('div'); spacer.style.height = '2000px'; element.prepend(spacer); });
  await page.locator('.ai-panel .ai-thread').evaluate((element) => { element.scrollTop = 0; });
- await page.mouse.move(scrollArea.x + 3, scrollArea.y + scrollArea.height / 2);
+ await page.mouse.move(scrollArea.x + 40, scrollArea.y + scrollArea.height / 2);
+ // A wheel sent before the browser paints the taller list has nothing to scroll.
+ await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 100)))));
  await page.mouse.wheel(0, 200);
  await page.waitForFunction(() => document.querySelector('.ai-panel .ai-thread').scrollTop > 0);
  await page.evaluate(async (threadId) => {
