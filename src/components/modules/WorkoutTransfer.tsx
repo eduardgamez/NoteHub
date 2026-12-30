@@ -1,20 +1,28 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, Plus } from 'lucide-react';
 import { locale, t } from '../../i18n';
 import { saveFile } from '../../lib/saveFile';
 import { useWorkspace } from '../../store/useWorkspace';
+import { allExercises } from '../../gym/catalog';
 import { readWorkouts } from '../../gym/transfer/formats';
 import { hevyCsv } from '../../gym/transfer/hevy';
 import { applyPlan, planImport, type ImportPlan, type Pairing } from '../../gym/transfer/plan';
-import type { Exercise, Workout } from '../../types';
+import type { Exercise } from '../../types';
 import { ExerciseFigure } from './ExerciseFigure';
+import { ExercisePicker } from './ExercisePicker';
 
 const date = (value: Date) => value.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
 
 /** Brings workouts from another app and takes them out in the same format. */
-export function WorkoutTransfer({ exercises, names, workouts, pick }: {
-  exercises: Exercise[]; names: Map<string, Exercise>; workouts: Workout[]; pick: (onPick: (id: string) => void, onClose: () => void) => ReactNode;
-}) {
+export function WorkoutTransfer() {
+  const custom = useWorkspace((state) => state.exercises), workouts = useWorkspace((state) => state.workouts);
+  const exercises = useMemo(() => allExercises(custom), [custom]);
+  const names = useMemo(() => new Map(exercises.map((exercise) => [exercise.id, exercise])), [exercises]);
+  function createExercise(name: string, category: string) {
+    const exercise = { id: crypto.randomUUID(), name, category: category || t('Otro'), equipment: t('Otro') };
+    useWorkspace.getState().addExercise(exercise);
+    return exercise;
+  }
   const input = useRef<HTMLInputElement>(null);
   const [plan, setPlan] = useState<ImportPlan | null>(null);
   async function open(file: File) {
@@ -27,9 +35,10 @@ export function WorkoutTransfer({ exercises, names, workouts, pick }: {
   }
   return <div className="gym-transfer">
     <input ref={input} type="file" hidden accept=".csv,text/csv,text/comma-separated-values,text/plain" aria-label={t('Archivo de entrenos')} onChange={(event) => { const file = event.currentTarget.files?.[0]; if (file) void open(file); event.currentTarget.value = ''; }} />
-    <button type="button" className="gym-text" onClick={() => input.current?.click()}>{t('Importar')}</button>
-    {workouts.length > 0 && <button type="button" className="gym-text" onClick={() => void saveFile(`NoteHub-${new Date().toLocaleDateString('sv')}.csv`, 'text/csv', hevyCsv(workouts, exercises))}>{t('Exportar')}</button>}
-    {plan && <ImportSheet plan={plan} names={names} pick={pick} onClose={() => setPlan(null)} onSave={(pairing) => {
+    <button type="button" className="secondary-button" onClick={() => input.current?.click()}>{t('Importar entrenos')}</button>
+    {workouts.length > 0 && <button type="button" className="secondary-button" onClick={() => void saveFile(`NoteHub-${new Date().toLocaleDateString('sv')}.csv`, 'text/csv', hevyCsv(workouts, exercises))}>{t('Exportar entrenos')}</button>}
+    {plan && <ImportSheet plan={plan} names={names} onClose={() => setPlan(null)}
+      pick={(onPick, onClose) => <ExercisePicker single exercises={exercises} exclude={[]} onCreate={createExercise} onClose={onClose} onAdd={([id]) => onPick(id)} />} onSave={(pairing) => {
       const result = applyPlan(plan, pairing, exercises);
       // Library exercises join the synced workspace once they are part of something saved.
       const saved = new Set([...useWorkspace.getState().exercises, ...result.exercises].map((exercise) => exercise.id));

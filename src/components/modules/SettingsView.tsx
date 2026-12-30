@@ -1,6 +1,7 @@
 import { SlidingSet } from '../SlidingSet';
 import { chooseLanguage, language, t } from '../../i18n';
 import { keepPlace, keptPlace } from '../../lib/keptPlace';
+import { WorkoutTransfer } from './WorkoutTransfer';
 import { WorkspaceBackups } from './WorkspaceBackups';
 import { apiUrl, isNativeIOS } from '../../native/bridge';
 import { NativeSettings } from '../../native/NativeSettings';
@@ -151,7 +152,7 @@ export function SettingsView() {
     <section className="settings-section column"><div className="settings-copy"><div><h2>{t('Qué puede leer la IA')}</h2><p>{t('Los cambios siempre te los propone antes.')}</p></div></div><div className="permission-grid">{([
       ['readCurrentFile', t('La nota abierta')], ['searchFiles', t('El resto de notas')], ['readProjectContext', t('La memoria de los proyectos')], ['inspectCalendar', t('Calendario y recordatorios')], ...(gymOn ? [['inspectGym', t('Gimnasio')]] : []),
     ] as Array<[keyof AIPermissions, string]>).map(([key, label]) => <label key={key}><span>{label}</span><button className={permissions[key] ? 'enabled' : ''} onClick={() => togglePermission(key)} aria-label={label} aria-pressed={permissions[key]}><i /></button></label>)}</div></section>
-    <section className="settings-section column"><div className="permission-grid"><label><span className="settings-switch"><strong>{t('Gimnasio')}</strong><small>{t('Si lo desactivas, se oculta la sección de gimnasio. Tus entrenamientos se conservan.')}</small></span><button type="button" className={gymOn ? 'enabled' : ''} aria-label={t('Mostrar el gimnasio')} aria-pressed={gymOn} onClick={() => setGymOn(!gymOn)}><i /></button></label></div></section>
+    <section className="settings-section column"><div className="permission-grid"><label><span className="settings-switch"><strong>{t('Gimnasio')}</strong><small>{t('Si lo desactivas, se oculta la sección de gimnasio. Tus entrenamientos se conservan.')}</small></span><button type="button" className={gymOn ? 'enabled' : ''} aria-label={t('Mostrar el gimnasio')} aria-pressed={gymOn} onClick={() => setGymOn(!gymOn)}><i /></button></label></div>{gymOn && <WorkoutTransfer />}</section>
     <WorkspaceBackups /><NativeSettings onServerChange={() => { setChecking(true); setServerRevision((revision) => revision + 1); }} />
     <section className="settings-section sync-settings"><div className="settings-copy"><div><h2>{t('Sincronización')}</h2><p>{syncStatus.connected ? <>{t('Has entrado como')} <strong>{syncStatus.email}</strong>. {t('Los cambios se sincronizan al momento; sin conexión, se guardan y se envían después.')}</> : syncStatus.configured ? t('Entra con el mismo correo en todos tus dispositivos.') : t('Tus datos están solo en este dispositivo.')}</p></div></div>
       {syncStatus.connected ? <form onSubmit={saveSyncPassword}>
