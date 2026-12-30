@@ -1,17 +1,19 @@
 import { t } from '../i18n';
 import { exerciseFigure } from '../gym/figures';
+import { allExercises } from '../gym/catalog';
 import { useGymDraft } from '../gym/draft';
 import { DEFAULT_REST } from '../gym/workout';
 import type { Exercise, Workout } from '../types';
 import { nativeBridge, type NativeAction } from './bridge';
 
-export interface NativeSet { id: string; exerciseId: string; exercise: string; number: number; total: number; weight: number; reps: number; rest: number }
-export interface NativeWorkout { id: string; title: string; startedAt: number; restUntil?: number; sets: NativeSet[]; images: Record<string, string> }
+export interface NativeSet { id: string; exerciseId: string; exercise: string; number: number; total: number; weight: number; reps: number; rest: number; figure?: string }
+export interface NativeWorkout { id: string; title: string; startedAt: number; restUntil?: number; sets: NativeSet[] }
 
 /** Sets still to do, in order. The widget needs all of them to move on by itself with the app asleep. */
 export function pendingSets(workout: Workout, exercises: Exercise[]): NativeSet[] {
-  const names = new Map(exercises.map((exercise) => [exercise.id, exercise.name]));
-  return workout.exercises.flatMap((log) => log.sets.map((set, index) => ({ set, id: set.id, exerciseId: log.exerciseId, exercise: names.get(log.exerciseId) ?? t('Ejercicio'), number: index + 1, total: log.sets.length, weight: set.weight, reps: set.reps, rest: log.restSeconds ?? DEFAULT_REST })))
+  // The widget reads the picture from the app itself, so only its file name travels.
+  const known = new Map(allExercises(exercises).map((exercise) => [exercise.id, { exercise: exercise.name, figure: exerciseFigure(exercise)?.still.split('/').pop() }]));
+  return workout.exercises.flatMap((log) => log.sets.map((set, index) => ({ set, id: set.id, exerciseId: log.exerciseId, exercise: t('Ejercicio'), ...known.get(log.exerciseId), number: index + 1, total: log.sets.length, weight: set.weight, reps: set.reps, rest: log.restSeconds ?? DEFAULT_REST })))
     .filter((item) => !item.set.completed && item.reps > 0).map(({ set: _set, ...item }) => item);
 }
 
@@ -26,40 +28,12 @@ export function applyWorkoutAction(action: NativeAction, now = Date.now()) {
   rest(Math.round(total - (now / 1000 - (action.at ?? now / 1000))), total);
 }
 
-// A Live Activity may carry 4 KB at most, so its picture is a thumbnail of about 2 KB.
-const PICTURE = 84, PICTURE_LIMIT = 2400;
-const pictures = new Map<string, Promise<string | undefined>>();
-function picture(exercise: Exercise): Promise<string | undefined> {
-  const source = exerciseFigure(exercise)?.still;
-  if (!source) return Promise.resolve(undefined);
-  if (!pictures.has(source)) pictures.set(source, new Promise((resolve) => {
-    const image = new Image();
-    image.onload = () => {
-      const canvas = document.createElement('canvas'); canvas.width = canvas.height = PICTURE;
-      const context = canvas.getContext('2d');
-      if (!context) { resolve(undefined); return; }
-      const scale = Math.min(PICTURE / image.naturalWidth, PICTURE / image.naturalHeight), width = image.naturalWidth * scale, height = image.naturalHeight * scale;
-      context.fillStyle = '#fff'; context.fillRect(0, 0, PICTURE, PICTURE);
-      context.drawImage(image, (PICTURE - width) / 2, (PICTURE - height) / 2, width, height);
-      resolve([.6, .45, .3].map((quality) => canvas.toDataURL('image/jpeg', quality).split(',')[1]).find((data) => data && data.length <= PICTURE_LIMIT));
-    };
-    image.onerror = () => resolve(undefined);
-    image.src = source;
-  }));
-  return pictures.get(source)!;
-}
-
 let sent = '';
 export async function syncWorkout(exercises: Exercise[]) {
   const { workout, restUntil } = useGymDraft.getState();
   let next: NativeWorkout | undefined;
   if (workout) {
-    const sets = pendingSets(workout, exercises), images: Record<string, string> = {};
-    for (const id of new Set(sets.map((set) => set.exerciseId))) {
-      const exercise = exercises.find((item) => item.id === id), image = exercise && await picture(exercise);
-      if (image) images[id] = image;
-    }
-    next = { id: workout.id, title: workout.title, startedAt: new Date(workout.startedAt).getTime() / 1000, ...(restUntil > Date.now() ? { restUntil: restUntil / 1000 } : {}), sets, images };
+    next = { id: workout.id, title: workout.title, startedAt: new Date(workout.startedAt).getTime() / 1000, ...(restUntil > Date.now() ? { restUntil: restUntil / 1000 } : {}), sets: pendingSets(workout, exercises) };
   }
   const key = JSON.stringify(next ?? null);
   if (key === sent) return;

@@ -276,10 +276,19 @@ struct WorkoutLiveActivity: Widget {
         guard !context.isStale, let end = context.state.restUntil, end > Date().timeIntervalSince1970 else { return nil }
         return Date(timeIntervalSince1970: end)
     }
-    @ViewBuilder private func figure(_ image: String?, size: CGFloat) -> some View {
+    /// The exercise pictures ship once, inside the app that contains this extension (App.app/PlugIns/NoteHubLive.appex).
+    private func picture(_ name: String?, size: CGFloat) -> UIImage? {
+        guard let name else { return nil }
+        let app = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
+        guard let full = UIImage(contentsOfFile: app.appendingPathComponent("public/exercises/\(name)").path) else { return nil }
+        // iOS leaves a Live Activity blank when an image is larger than the space it is shown in.
+        let scale = size * 3 / max(full.size.width, full.size.height, 1)
+        return full.preparingThumbnail(of: CGSize(width: full.size.width * scale, height: full.size.height * scale))
+    }
+    @ViewBuilder private func figure(_ name: String?, size: CGFloat) -> some View {
         Group {
-            if let image, let data = Data(base64Encoded: image), let picture = UIImage(data: data) {
-                Image(uiImage: picture).resizable().scaledToFit().padding(5)
+            if let picture = picture(name, size: size) {
+                Image(uiImage: picture).resizable().scaledToFit().padding(size * 0.08)
             } else {
                 Image(systemName: "dumbbell.fill").font(.system(size: size * 0.36)).foregroundStyle(cardSecondary)
             }
@@ -300,7 +309,7 @@ struct WorkoutLiveActivity: Widget {
     private func body(_ context: ActivityViewContext<WorkoutAttributes>) -> some View {
         HStack(spacing: 13) {
             if let step = context.state.step {
-                figure(context.state.image, size: 58)
+                figure(context.state.step?.figure, size: 58)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(step.exercise).font(.system(size: 16)).foregroundStyle(cardText).lineLimit(1)
                     Text(effort(step)).font(.system(size: 25, weight: .semibold)).monospacedDigit().foregroundStyle(cardText).lineLimit(1).minimumScaleFactor(0.7)
@@ -351,7 +360,7 @@ struct WorkoutLiveActivity: Widget {
             .activitySystemActionForegroundColor(.black)
         } dynamicIsland: { context in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { figure(context.state.image, size: 44) }
+                DynamicIslandExpandedRegion(.leading) { figure(context.state.step?.figure, size: 44) }
                 DynamicIslandExpandedRegion(.trailing) {
                     if let step = context.state.step { check(step, workoutId: context.attributes.id, english: context.state.english ?? false, size: 44) }
                 }
@@ -370,11 +379,11 @@ struct WorkoutLiveActivity: Widget {
                     }
                     .font(.caption).foregroundStyle(.secondary)
                 }
-            } compactLeading: { Image(systemName: "dumbbell.fill") } compactTrailing: {
+            } compactLeading: { figure(context.state.step?.figure, size: 24) } compactTrailing: {
                 if let end = restEnd(context) { Text(timerInterval: Date()...end, countsDown: true).monospacedDigit().font(.caption2).frame(width: 38) }
                 else if let step = context.state.step { Text("\(step.number)/\(step.total)").font(.caption2) }
                 else { Image(systemName: "checkmark") }
-            } minimal: { Image(systemName: "dumbbell.fill") }
+            } minimal: { figure(context.state.step?.figure, size: 24) }
         }
     }
 }

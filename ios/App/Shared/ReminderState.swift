@@ -316,11 +316,11 @@ struct DismissReminderIntent: LiveActivityIntent {
 
 // MARK: - Workout in progress
 
-struct WorkoutStep: Codable, Hashable { var id: String; var exerciseId: String; var exercise: String; var number: Int; var total: Int; var weight: Double; var reps: Int; var rest: Double }
+struct WorkoutStep: Codable, Hashable { var id: String; var exerciseId: String; var exercise: String; var number: Int; var total: Int; var weight: Double; var reps: Int; var rest: Double; var figure: String? = nil }
 /// What the app hands over: every set still to do, so the widget moves on by itself while the app sleeps.
-struct WorkoutSession: Codable { var id: String; var title: String; var startedAt: Double; var restUntil: Double?; var sets: [WorkoutStep]; var images: [String: String] }
+struct WorkoutSession: Codable { var id: String; var title: String; var startedAt: Double; var restUntil: Double?; var sets: [WorkoutStep] }
 struct WorkoutAttributes: ActivityAttributes {
-    struct ContentState: Codable, Hashable { var title: String; var step: WorkoutStep?; var restUntil: Double?; var image: String?; var english: Bool? = nil }
+    struct ContentState: Codable, Hashable { var title: String; var step: WorkoutStep?; var restUntil: Double?; var english: Bool? = nil }
     var id: String
     var startedAt: Double
 }
@@ -364,7 +364,7 @@ struct WorkoutAttributes: ActivityAttributes {
         let step = workout.sets.first
         let rest = workout.restUntil.flatMap { $0 > Date().timeIntervalSince1970 ? $0 : nil }
         // It goes stale when the rest ends, which redraws it without the countdown.
-        return ActivityContent(state: .init(title: workout.title, step: step, restUntil: rest, image: step.flatMap { workout.images[$0.exerciseId] }, english: Interface.english),
+        return ActivityContent(state: .init(title: workout.title, step: step, restUntil: rest, english: Interface.english),
                                staleDate: rest.map { Date(timeIntervalSince1970: $0) }, relevanceScore: 75)
     }
 
