@@ -10,7 +10,7 @@ beforeEach(() => useGymDraft.setState({ restUntil: 0, workout: { id: 'w', title:
 it('gives the widget the sets still to do, with their place in the exercise', () => {
   expect(pendingSets(useGymDraft.getState().workout!, [{ id: 'bench', name: 'Press de banca', category: 'Pecho', equipment: 'Barra' }] as never)).toEqual([
     { id: 'b', exerciseId: 'bench', exercise: 'Press de banca', number: 2, total: 3, weight: 60, reps: 8, rest: 120, figure: 'press-de-banca-still.webp' },
-    { id: 'c', exerciseId: 'row', exercise: 'Ejercicio', number: 1, total: 1, weight: 60, reps: 8, rest: 90 },
+    { id: 'c', exerciseId: 'row', exercise: 'Ejercicio', number: 1, total: 1, weight: 60, reps: 8, rest: 0 },
   ]);
 });
 
@@ -25,4 +25,8 @@ it('completes the set ticked on the widget once and counts the rest from that mo
   expect(useGymDraft.getState().restUntil).toBe(0);
   applyNativeAction({ ...action, targetId: 'workout:other', itemId: 'c' });
   expect(useGymDraft.getState().workout!.exercises[1].sets[0].completed).toBe(false);
+  // An exercise without a chosen rest starts no countdown.
+  applyNativeAction({ ...action, itemId: 'c', at: Date.now() / 1000 });
+  expect(useGymDraft.getState().workout!.exercises[1].sets[0].completed).toBe(true);
+  expect(useGymDraft.getState().restUntil).toBe(0);
 });

@@ -2,7 +2,8 @@ import { t } from '../i18n';
 import { lastBodyweight, setVolume } from './bodyweight';
 import type { Exercise, Routine, Workout, WorkoutExerciseLog, WorkoutSet } from '../types';
 
-export const DEFAULT_REST = 90;
+/** No rest between sets unless the user chooses one for the exercise. */
+export const DEFAULT_REST = 0;
 const newestFirst = (workouts: Workout[]) => [...workouts].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 
 export function completedSets(workout: Workout) { return workout.exercises.flatMap((log) => log.sets).filter((set) => set.completed); }

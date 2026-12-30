@@ -1,4 +1,5 @@
 import { SlidingSet } from '../SlidingSet';
+import { useSwipeRows } from '../../gym/swipeRow';
 import { TabHeader } from '../PageHeader';
 import { monday } from '../../lib/dates';
 import { keepAboveKeyboard } from '../../native/keyboard';
@@ -71,7 +72,7 @@ export function GymView() {
     // Compare what was planned in the session, not what was completed, so a skipped set never shrinks the routine.
     const routine = routines.find((item) => item.id === saved.routineId);
     if (routine) {
-      const shape = (items: Array<{ exerciseId: string; targetSets: number }>) => items.map((item) => `${item.exerciseId}:${item.targetSets}`).join();
+      const shape = (items: Array<{ exerciseId: string; targetSets: number; restSeconds?: number }>) => items.map((item) => `${item.exerciseId}:${item.targetSets}:${item.restSeconds ?? DEFAULT_REST}`).join();
       const next = routineFromWorkout(active, routine.id, routine.name);
       next.exercises = next.exercises.map((item) => ({ ...item, repRange: routine.exercises.find((old) => old.exerciseId === item.exerciseId)?.repRange ?? item.repRange }));
       if (shape(next.exercises) !== shape(routine.exercises) && window.confirm(t`¿Actualizar la rutina «${routine.name}» con los cambios?`)) state.upsertRoutine(next);
@@ -174,6 +175,7 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
   const [actions, setActions] = useState<string | null>(null);
   const [setMenu, setSetMenu] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
+  const swipe = useSwipeRows();
   const ids = active.exercises.map((log) => log.exerciseId).join();
   const previous = useMemo(() => new Map(ids.split(',').filter(Boolean).map((id) => [id, previousSets(id, workouts)])), [ids, workouts]);
   const changeLog = (index: number, update: (log: WorkoutExerciseLog) => WorkoutExerciseLog) => onChange({ ...active, exercises: active.exercises.map((log, i) => i === index ? update(log) : log) });
@@ -219,7 +221,7 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
           if (!set.type) position++;
           const before = last[index];
           const isRecord = set.completed && set.type !== 'warmup' && record != null && set.weight > record;
-          return <div className={`gym-set ${finished && set.completed ? '' : set.completed ? 'completed' : set.edited ? '' : 'untouched'}`} key={set.id}>
+          return <div className={`gym-set ${finished && set.completed ? '' : set.completed ? 'completed' : set.edited ? '' : 'untouched'}`} key={set.id} {...swipe}>
             <button className={`gym-set-number ${set.type ?? ''}`} aria-label={t`Tipo de serie ${index + 1}`} aria-expanded={setMenu === set.id} onClick={() => setSetMenu(setMenu === set.id ? null : set.id)}>{set.type ? typeMark[set.type] : position}</button>
             <span className="gym-cell"><input aria-label={t`Peso serie ${index + 1}`} type="number" inputMode="decimal" min="0" step=".5" value={set.weight} onFocus={(event) => event.target.select()}
               onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { weight: value, edited: true }); }} />{before && before.weight !== set.weight && <small title={t('La vez anterior')}>{num(before.weight)}</small>}</span>
@@ -231,6 +233,7 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
               ? <button className="gym-icon gym-set-remove" aria-label={t`Eliminar serie ${index + 1}`} onClick={() => removeSet(exerciseIndex, index)}><X size={17} /></button>
               : <button className="gym-check" role="checkbox" aria-checked={set.completed} aria-label={t`Completar serie ${index + 1}`} onClick={() => toggle(exerciseIndex, index)}>{isRecord ? <Trophy size={17} /> : <Check size={18} />}</button>}
             {isRecord && <p className="gym-record-note">{t('Récord:')} {num(set.weight - record!)} {t('kg más que tu mejor marca')}</p>}
+            <button type="button" className="swipe-action" aria-label={t`Borrar serie ${index + 1}`} onClick={() => removeSet(exerciseIndex, index)}>{t('Borrar')}</button>
             {setMenu === set.id && <>
               <div className="gym-menu-shade" onClick={() => setSetMenu(null)} />
               <div className="gym-menu" role="menu">
