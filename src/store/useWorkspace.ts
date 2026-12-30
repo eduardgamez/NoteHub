@@ -11,9 +11,10 @@ import { makeBlock } from '../lib/blockFactory';
 import { applyLayout, insertInLayout, layoutOf, moveInLayout } from '../lib/blockLayout';
 import { ensureTitleBlock, titleFromBlock } from '../lib/noteTitle';
 import { isStarterWorkspace } from '../lib/starterWorkspace';
+import { oldItems } from '../ai/assistantSettings';
 import { replaceUserLine } from '../ai/memoryReview';
 import { updateAIProfile, migrateAIProfileText, profileSummary, validProfileUpdates } from '../ai/personalProfile';
-import type {
+import type { AssistantState,
   AITextSelection, AppView, CalendarEvent, CanvasBlock, ChatMessageRecord, ChatSession, Exercise, Folder, FolderContext, InkStroke,
   Note, PendingProposal, ProfileField, ProfileUpdate, Project, Routine, SyncCursor, Task, ToolMode, Workout, WorkspaceStateData, PersonalProfile } from '../types';
 
@@ -96,6 +97,7 @@ interface WorkspaceStore extends WorkspaceStateData {
   applyProfileUpdates: (updates: ProfileUpdate[]) => void;
   /** Saves the memory as a review left it and records that it was reviewed. */
   finishMemoryReview: (profile: PersonalProfile) => void;
+  updateAssistant: (changes: Partial<AssistantState>) => void;
   enqueueProposals: (proposals: PendingProposal[]) => void;
   updateProposal: (id: string, changes: Partial<Pick<PendingProposal, 'title' | 'description' | 'before' | 'after' | 'payload'>>) => void;
   resolveProposal: (id: string, resolution: 'approved' | 'rejected') => void;
@@ -539,6 +541,11 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
       : { ...state.personalProfile, answers: { ...state.personalProfile.answers, [field]: value }, updatedAt: Math.max(Date.now(), state.personalProfile.updatedAt + 1) } }));
     persist(get()); syncEngine.publish({ kind: 'profile.upsert', profile: get().personalProfile });
   },
+  updateAssistant(changes) {
+    if (!Object.keys(changes).length) return;
+    set((state) => ({ personalProfile: { ...state.personalProfile, assistant: { ...state.personalProfile.assistant, ...changes } } }));
+    persist(get()); syncEngine.publish({ kind: 'profile.upsert', profile: get().personalProfile });
+  },
   finishMemoryReview(profile) {
     set((state) => {
       const changed = profile.notes !== state.personalProfile.notes || JSON.stringify(profile.answers) !== JSON.stringify(state.personalProfile.answers);
@@ -599,6 +606,13 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
           if (typeof proposal.payload.expected === 'string' && !deletionSnapshotMatches(proposal.payload.expected, target)) return;
           if (event) get().removeEvent(targetId); else get().removeTask(targetId);
         }
+      }
+      if (proposal.kind === 'calendar.cleanup.delete') {
+        // Only what is still old goes: an event moved to a later date since then stays.
+        const old = oldItems(get().calendarEvents, get().tasks, Date.now());
+        const listed = (ids: unknown, id: string) => Array.isArray(ids) && ids.includes(id);
+        old.events.filter((event) => listed(proposal.payload.eventIds, event.id)).forEach((event) => get().removeEvent(event.id));
+        old.tasks.filter((task) => listed(proposal.payload.taskIds, task.id)).forEach((task) => get().removeTask(task.id));
       }
       if (proposal.kind === 'profile.update') {
         const { field, line, value } = proposal.payload;

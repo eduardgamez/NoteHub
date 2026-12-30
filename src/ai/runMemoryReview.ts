@@ -1,6 +1,7 @@
 import { useWorkspace } from '../store/useWorkspace';
 import { aiProvider } from './provider';
 import { currentTimeContext } from './currentTime';
+import { assistantContext, weeksAhead, withSuggestion } from './assistantSettings';
 import { getAIPermissions } from './permissions';
 import { eventTime, hasStandingRequests, missingEvents, standingRequestContext } from './standingRequests';
 import { REVIEW_MESSAGE_PREFIX, applyMemoryChanges, memoryReviewContext } from './memoryReview';
@@ -18,9 +19,11 @@ export async function runMemoryReview(threadId: string, options: { model?: strin
     const { personalProfile, chatThreads, calendarEvents } = useWorkspace.getState();
     const now = new Date();
     // The calendar only travels when the memory holds a request that needs it.
-    const checksCalendar = hasStandingRequests(personalProfile) && getAIPermissions().inspectCalendar;
+    const mayReadCalendar = getAIPermissions().inspectCalendar;
+    const checksCalendar = hasStandingRequests(personalProfile) && mayReadCalendar;
+    const weeks = weeksAhead(personalProfile.assistant);
     const response = await aiProvider.complete([{ role: 'user', content: 'Review the personal memory.' }], [
-      currentTimeContext(now), ...memoryReviewContext(personalProfile, chatThreads, now), ...(checksCalendar ? standingRequestContext(calendarEvents, now) : []),
+      currentTimeContext(now), ...(mayReadCalendar ? [assistantContext(personalProfile.assistant, now)] : []), ...memoryReviewContext(personalProfile, chatThreads, now), ...(checksCalendar ? standingRequestContext(calendarEvents, now, weeks) : []),
     ], {
       ...options, purpose: 'memory-review',
       // Asking for progress keeps the connection alive during a long review.
@@ -32,10 +35,11 @@ export async function runMemoryReview(threadId: string, options: { model?: strin
     if (state.personalProfile.updatedAt !== personalProfile.updatedAt) return false;
     const { profile, userLines } = applyMemoryChanges(personalProfile, response.memoryChanges);
     state.finishMemoryReview(profile);
+    state.updateAssistant({ ...withSuggestion(profile.assistant, response.suggested), ...(response.text.includes('?') ? { lastQuestionAt: now.getTime() } : {}) });
     // A correction that was already suggested, even if rejected, is not suggested again.
     const suggestions = userLines.filter(({ line }) => !state.pendingProposals.some((item) => item.kind === 'profile.update' && item.payload.line === line));
     if (!state.chatSessions[threadId]) return true;
-    const events = checksCalendar ? missingEvents(response.proposals ?? [], state.calendarEvents, state.pendingProposals, now) : [];
+    const events = checksCalendar ? missingEvents(response.proposals ?? [], state.calendarEvents, state.pendingProposals, now, weeks) : [];
     const text = [response.text.trim(), events.length ? `${events.length === 1 ? 'Falta 1 evento' : `Faltan ${events.length} eventos`} de lo que me encargaste. ${events.length === 1 ? 'Lo tienes' : 'Los tienes'} aquí para aprobar.` : ''].filter(Boolean).join('\n\n');
     if (text) state.appendChatMessage(threadId, { id: `${REVIEW_MESSAGE_PREFIX}${crypto.randomUUID()}`, role: 'assistant', content: `**Memoria personal**\n\n${text}`, createdAt: Date.now() });
     if (suggestions.length) state.enqueueProposals(suggestions.map((change) => ({

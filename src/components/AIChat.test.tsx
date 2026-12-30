@@ -4,6 +4,8 @@ import { aiProvider } from '../ai/provider';
 import { seedWorkspace } from '../data/seed';
 import { useWorkspace } from '../store/useWorkspace';
 import { AIChat } from './AIChat';
+// Loaded on demand by the chat; loading it here keeps a busy computer from timing the tests out.
+import './AIMessageContent';
 
 vi.mock('../lib/storage', () => ({ loadWorkspace: vi.fn(), preserveInBackground: vi.fn(), scheduleSave: vi.fn() }));
 vi.mock('../sync/syncEngine', () => ({ syncEngine: { publish: vi.fn(), subscribe: vi.fn() } }));

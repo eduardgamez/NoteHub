@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CalendarEvent, PendingProposal } from '../types';
-import { hasStandingRequests, missingEvents, preparedUntil, standingRequestContext } from './standingRequests';
+import { preparedUntil } from './assistantSettings';
+import { hasStandingRequests, missingEvents, standingRequestContext } from './standingRequests';
 
 const now = new Date(2027, 1, 17, 10); // Wednesday
 const at = (day: number, hour: number) => new Date(2027, 1, day, hour).toISOString();
@@ -14,10 +15,11 @@ describe('standing requests', () => {
     expect(hasStandingRequests({ ...profile, answers: { classes: '/Trabaja por encargo./' } })).toBe(false);
   });
 
-  it('prepare events until Sunday of next week and only list that period', () => {
-    expect(preparedUntil(now).getDate()).toBe(28);
-    expect(preparedUntil(new Date(2027, 1, 21, 10)).getDate()).toBe(28);
-    const text = standingRequestContext([event('Pasado', 10, 9), event('Dentro', 22, 9), event('Lejano', 30, 9)], now)[1].content;
+  it('prepare events for the chosen weeks and only list that period', () => {
+    expect(preparedUntil(now, 1).getDate()).toBe(28);
+    expect(preparedUntil(new Date(2027, 1, 21, 10), 1).getDate()).toBe(28);
+    expect(preparedUntil(now)).toEqual(new Date(2027, 2, 7, 23, 59));
+    const text = standingRequestContext([event('Pasado', 10, 9), event('Dentro', 22, 9), event('Lejano', 30, 9)], now, 1)[0].content;
     expect(text).toContain('Dentro');
     expect(text).not.toMatch(/Pasado|Lejano/);
   });
@@ -25,6 +27,6 @@ describe('standing requests', () => {
   it('never repeat events that exist, were rejected, are past or fall outside the period', () => {
     const rejected = { ...proposal('Física', 23, 9), id: 'r', threadId: 't', status: 'rejected', createdAt: 1 } as PendingProposal;
     const wanted = [proposal('cálculo ', 22, 9), proposal('Física', 23, 9), proposal('Pasada', 15, 9), proposal('Lejana', 40, 9), proposal('Nueva', 24, 9), proposal('Nueva', 24, 9), proposal('Otro nombre', 22, 9)];
-    expect(missingEvents(wanted, [event('Cálculo', 22, 9)], [rejected], now).map((item) => item.title)).toEqual(['Nueva']);
+    expect(missingEvents(wanted, [event('Cálculo', 22, 9)], [rejected], now, 1).map((item) => item.title)).toEqual(['Nueva']);
   });
 });

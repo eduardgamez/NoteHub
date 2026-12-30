@@ -10,5 +10,5 @@
     "esModuleInterop": true,
     "types": ["node"]
   },
-  "include": ["server", "src/ai/responseText.ts", "src/ai/personalProfile.ts", "src/ai/memoryReview.ts", "src/types.ts", "src/lib/reminderTime.ts"]
+  "include": ["server", "src/ai/responseText.ts", "src/ai/personalProfile.ts", "src/ai/memoryReview.ts", "src/ai/assistantSettings.ts", "src/ai/currentTime.ts", "src/types.ts", "src/lib/reminderTime.ts"]
 }
