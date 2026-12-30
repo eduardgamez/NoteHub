@@ -466,9 +466,18 @@ h1, h2, h3 { text-wrap: balance; }
 .chat-message-actions { flex: none; display: flex; }
 .chat-message-actions button { width: 34px; height: 40px; padding: 0; display: grid; place-items: center; border: 0; background: transparent; color: var(--muted); }
 .chat-message-attachments { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }.chat-message-attachments > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }.chat-message-attachments img { max-width: 100%; max-height: 180px; border-radius: 12px; }
-.chat-progress p { margin: 0; color: var(--muted); font-size: 15px; }
-.typing { display: inline-flex; align-items: center; gap: 4px; }
-.typing i { width: 5px; height: 5px; border-radius: 50%; background: var(--muted); animation: pulse 1s infinite alternate; }.typing i:nth-child(2) { animation-delay: .2s; }.typing i:nth-child(3) { animation-delay: .4s; }
+.chat-progress { font-size: 14px; }
+/* Waiting, thinking and a short answer take the same room, so nothing moves from one to the next. */
+.chat-progress:not(.after), .message.assistant:is(:last-child, :has(+ .chat-progress.after)) { min-height: 95px; }
+.chat-status { height: 25px; display: flex; align-items: center; gap: 10px; color: var(--text-soft); font-weight: 550; }
+/* Reversed, it stays at the newest line while the thought is being written. */
+.chat-thought { max-height: 60px; margin-top: 10px; padding-left: 14px; display: flex; flex-direction: column-reverse; overflow-y: auto; border-left: 2px solid var(--line-strong); scrollbar-width: none; animation: fade .2s ease-out; }
+.chat-thought p { margin: 0; color: var(--muted); line-height: 20px; }
+/* What is left to do after the answer goes in the margin below it. */
+.ai-thread-content:has(.message) { position: relative; padding-bottom: 34px; }
+.chat-progress.after { position: absolute; left: 20px; right: 20px; bottom: 10px; height: 20px; display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13.5px; white-space: nowrap; animation: fade .2s ease-out; }
+.typing { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+.typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 1s infinite alternate; }.typing i:nth-child(2) { animation-delay: .2s; }.typing i:nth-child(3) { animation-delay: .4s; }
 .ai-error { margin: 10px 0; padding: 14px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; border-radius: 18px; background: var(--hover); font-size: 15px; line-height: 1.45; }
 .ai-error > svg { display: none; }.ai-error span { width: 100%; }
 .ai-error :is(button, a) { min-height: 36px; padding: 0; display: inline-flex; align-items: center; border: 0; background: transparent; color: var(--accent); font-weight: 600; text-decoration: none; }

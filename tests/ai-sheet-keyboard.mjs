@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';
 // The AI sheet on an iPhone: it leaves room above, and the keyboard only takes space from the conversation.
 const shots = process.env.SHOTS;
-const server = spawn('npm', ['run', 'dev:web', '--', '--host', '127.0.0.1', '--port', '5197', '--strictPort'], { stdio: 'ignore' });
+const server = spawn('node_modules/.bin/vite', ['--host', '127.0.0.1', '--port', '5197', '--strictPort'], { stdio: 'ignore' });
 const phones = [
   { name: 'zoom', width: 320, height: 568, top: 20, bottom: 0, keyboard: 253 },
   { name: 'se', width: 375, height: 667, top: 20, bottom: 0, keyboard: 260 },
