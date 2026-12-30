@@ -10,10 +10,11 @@ import { readWorkspaceBlocks, readWorkspaceFiles, readWorkspaceSection, renderWo
 import { readDocumentLayout } from '../lib/documentInk';
 import { useWorkspace } from '../store/useWorkspace';
 import type { AIContextItem, AIMessage, AIResponse, CodexModelOption, GeminiModelOption } from '../ai/provider';
-import type { ChatAttachment, ChatMessageRecord, ProfileUpdate, WorkspaceStateData } from '../types';
+import type { ChatAttachment, ChatMessageRecord, PendingProposal, ProfileUpdate, WorkspaceStateData } from '../types';
 import { getAIPermissions } from '../ai/permissions';
 import { getInkTranscript } from '../ai/inkTranscript';
-import { dailyReviewContext, localDay, needsDailyReview } from '../ai/dailyProfileReview';
+import { isUserLine, needsDailyReview } from '../ai/memoryReview';
+import { REMOVED_LINE, mayRetryReview, runMemoryReview } from '../ai/runMemoryReview';
 import { profileDetails, profileSummary, validProfileUpdates } from '../ai/personalProfile';
 
 interface AIChatProps { global?: boolean; compact?: boolean; home?: boolean }
@@ -227,8 +228,6 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
     if (!retry && inputRef.current) { inputRef.current.value = ''; resizeComposer(); }
     const sendingThreadId = threadId || state.createChatSession(scope);
     const profileAtSend = useWorkspace.getState().personalProfile;
-    const sentAt = new Date();
-    const reviewingProfile = needsDailyReview(profileAtSend, sentAt);
     const priorProfileReadAt = useWorkspace.getState().chatSessions[sendingThreadId]?.profileReadAt;
     const profileChanged = priorProfileReadAt !== undefined && priorProfileReadAt !== profileAtSend.updatedAt;
     const personalSummary = profileChanged ? profileSummary(profileAtSend) : state.readProfileForChat(sendingThreadId);
@@ -246,8 +245,7 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
       const context: AIContextItem[] = [
         ...attachmentContext(conversation),
         { id: 'personal-profile-summary', type: 'personal-profile-summary', content: personalSummary || '(empty profile)' },
-        ...(!greetingOnly || reviewingProfile ? [{ id: 'personal-profile', type: 'personal-profile', content: profileDetails(profileAtSend) }] : []),
-        ...(reviewingProfile ? dailyReviewContext(profileAtSend, useWorkspace.getState().chatThreads, sentAt) : []),
+        ...(!greetingOnly ? [{ id: 'personal-profile', type: 'personal-profile', content: profileDetails(profileAtSend) }] : []),
         ...(!greetingOnly ? [workspaceFileMap(data, access), ...(!global && note ? [{ id: note.id, type: 'current-file', content: `Open file: ${note.title}; project: ${project?.title ?? note.projectId}` }] : [])] : []),
       ];
       const page = document.querySelector<HTMLElement>('.document-page');
@@ -277,7 +275,7 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
       for (let round = 0; round < 6; round++) {
         response = await aiProvider.complete(history, context, { global, web: webEnabled, model: providerId === 'gemini' ? selectedModel || undefined : subscription ? selectedCodexModel || undefined : undefined, thinking: providerId === 'gemini' ? extendedReasoning ? 'extended' : 'standard' : undefined, effort: subscription ? codexEffort || undefined : undefined, onProgress: progress });
         if (response.progress?.trim()) progress(response.progress);
-        profileUpdates.splice(0, profileUpdates.length, ...validProfileUpdates(response.profileUpdates).slice(0, reviewingProfile ? undefined : 3));
+        profileUpdates.splice(0, profileUpdates.length, ...validProfileUpdates(response.profileUpdates));
         response.sources?.forEach((source) => { if (/^https?:\/\//.test(source.url)) sourceLinks.set(source.url, source); });
         const searchRequested = searchOnRequest && !greetingOnly && !webEnabled && response.searchWeb === true;
         if (searchRequested) webEnabled = true;
@@ -340,12 +338,12 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
         return typeof projectId !== 'string' || projectId === 'gym' || !data.projects.some((item) => item.id === projectId) || typeof title !== 'string' || !title.trim() || typeof fileContent !== 'string' || (folderId !== undefined && !data.folders.some((item) => item.id === folderId && item.projectId === projectId));
       });
       if (invalidNewFile) throw new Error('The assistant could not choose a valid project or folder for the new document. Please try again.');
+      const invalidProfileChange = response.proposals?.some((proposal) => proposal.kind === 'profile.update' && (typeof proposal.payload.value !== 'string' || !isUserLine(useWorkspace.getState().personalProfile, proposal.payload.field, proposal.payload.line)));
+      if (invalidProfileChange) throw new Error('La IA no ha encontrado el texto exacto de tu memoria que quería cambiar. Vuelve a intentarlo.');
       if (useWorkspace.getState().chatSessions[sendingThreadId]) {
         if (profileChanged && !greetingOnly && useWorkspace.getState().personalProfile.updatedAt === profileAtSend.updatedAt) state.readProfileForChat(sendingThreadId);
         if (response.model) state.setChatSessionModel(sendingThreadId, subscription ? codexModels.find((item) => item.id === response.model)?.label ?? response.model : formatModelLabel(providerName, response.model));
         state.appendChatMessage(sendingThreadId, newChatMessage('assistant', response.text, [...sourceLinks.values()]));
-        // An edit made meanwhile leaves the day unmarked, so the next message reviews the new text.
-        if (reviewingProfile && useWorkspace.getState().personalProfile.updatedAt === profileAtSend.updatedAt) state.markProfileReviewed(localDay(sentAt));
         if (profileUpdates.length && useWorkspace.getState().personalProfile.updatedAt === profileAtSend.updatedAt) state.applyProfileUpdates(profileUpdates);
         if (response.proposals?.length) state.enqueueProposals(response.proposals.map((proposal) => {
           if (proposal.kind === 'calendar.delete' || proposal.kind === 'task.delete') {
@@ -354,10 +352,20 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
             const date = target && ('start' in target ? target.start : target.due);
             return { ...proposal, before: `${target?.title ?? ''}${date ? ` · ${new Date(date).toLocaleString()}` : ''}`, after: event ? 'Eliminar evento' : 'Eliminar recordatorio/tarea', payload: { ...proposal.payload, expected: JSON.stringify(target) }, id: crypto.randomUUID(), threadId: sendingThreadId, status: 'pending' as const, createdAt: Date.now() };
           }
+          if (proposal.kind === 'profile.update') return { ...proposal, before: proposal.payload.line as string, after: (proposal.payload.value as string).trim() || REMOVED_LINE, id: crypto.randomUUID(), threadId: sendingThreadId, status: 'pending' as const, createdAt: Date.now() };
           const block = proposal.kind === 'file.block.delete' ? data.notes[proposal.payload.noteId as string]?.blocks.find((item) => item.id === proposal.payload.blockId) : undefined;
           return { ...proposal, ...(block ? { before: block.type === 'image' ? `[Image] ${block.caption ?? ''}` : block.content.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160) || `[${block.type} block]`, after: 'Block deleted' } : {}), id: crypto.randomUUID(), threadId: sendingThreadId, status: 'pending' as const, createdAt: Date.now() };
         }));
         if (textSelection && useWorkspace.getState().aiTextSelection === textSelection) state.setAiTextSelection(null);
+        // The answer is already on screen. The review is a request of its own because, mixed with the answer, a short
+        // message or a low effort left it undone; the chat stays busy because the server may take one request at a time.
+        const requested = response.reviewMemory === true;
+        if (requested || needsDailyReview(useWorkspace.getState().personalProfile, new Date()) && mayRetryReview()) {
+          progress('Revisando la memoria personal…');
+          const reviewEffort = codexEfforts.some((item) => item.reasoningEffort === 'medium') ? 'medium' : codexEffort || undefined;
+          const reviewed = await runMemoryReview(sendingThreadId, { model: providerId === 'gemini' ? selectedModel || undefined : subscription ? selectedCodexModel || undefined : undefined, effort: subscription ? reviewEffort : undefined });
+          if (!reviewed && requested) setError({ threadId: sendingThreadId, message: 'No he podido revisar la memoria personal. Vuelve a pedírmelo en un momento.' });
+        }
       }
     } catch (caught) {
       if (useWorkspace.getState().chatSessions[sendingThreadId]) setError({ threadId: sendingThreadId, message: caught instanceof AIQuotaError ? 'Has alcanzado un límite de Gemini API. Prueba otro modelo o consulta tu cuota.' : caught instanceof AIConfigurationError ? 'This provider has no server-side API key yet. Open Settings to configure it securely.' : caught instanceof AIUnavailableError ? 'Gemini is busy right now. Please try again shortly.' : caught instanceof Error ? caught.message : 'The assistant could not respond.', settings: caught instanceof AIConfigurationError, quota: caught instanceof AIQuotaError, retryContent: content });
@@ -390,6 +398,10 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
     setError(null);
   }
 
+  function changedTargetError(proposal: PendingProposal): ChatRunError {
+    return { threadId, proposalId: proposal.id, message: proposal.kind === 'profile.update' ? 'Ese texto de tu memoria personal ha cambiado desde la propuesta. Recházala y vuelve a pedir el cambio.' : CHANGED_TARGET_MESSAGE };
+  }
+
   function resolveAll(resolution: 'approved' | 'rejected') {
     const deletions = pending.filter((proposal) => proposal.kind.endsWith('.delete')).length;
     if (resolution === 'approved' && deletions && !window.confirm(`Approve all ${pending.length} proposals? ${deletions === 1 ? '1 of them deletes' : `${deletions} of them delete`} content.`)) return;
@@ -397,7 +409,7 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
     // A deletion whose target changed stays pending until its current data is reviewed.
     const ids = new Set(pending.map((proposal) => proposal.id));
     const changed = useWorkspace.getState().pendingProposals.find((proposal) => ids.has(proposal.id) && proposal.status === 'pending');
-    if (changed) setError({ threadId, proposalId: changed.id, message: CHANGED_TARGET_MESSAGE });
+    if (changed) setError(changedTargetError(changed));
     else if (error?.proposalId && ids.has(error.proposalId)) setError(null);
   }
 
@@ -406,7 +418,7 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
     if (after?.trim()) {
       const proposal = state.pendingProposals.find((item) => item.id === id);
       const payload = proposal ? { ...proposal.payload } : {};
-      if (proposal?.kind === 'context.update') payload.value = after.trim();
+      if (proposal?.kind === 'context.update' || proposal?.kind === 'profile.update') payload.value = after.trim();
       if (proposal?.kind === 'task.create' || proposal?.kind === 'calendar.create') payload.title = after.trim();
       if (proposal?.kind === 'file.update' || proposal?.kind === 'file.block.create' || proposal?.kind === 'file.create') payload.content = after.trim();
       state.updateProposal(id, { after: after.trim(), payload });
@@ -455,10 +467,10 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
       {messages.length === 0 && !compact && <div className="message assistant"><div className="ai-avatar"><Sparkles size={13} /></div><div>{greeting}</div></div>}
       {messages.map((message, index) => <div key={message.id} className={`message ${message.role}${message.role === 'user' && index > lastAnswerIndex ? ' unanswered' : ''}`}>{message.role === 'user' && index > lastAnswerIndex && <div className="chat-message-actions">{unansweredCount > 1 && <button type="button" disabled={thinking} aria-label="Eliminar mensaje" title="Eliminar este mensaje" onClick={() => removeUnanswered(message.id)}><Trash2 size={14} /></button>}<button type="button" disabled={thinking} aria-label="Reintentar desde este mensaje" title="Reenviar hasta este mensaje y eliminar los posteriores" onClick={() => retryMessage(message.id)}><RotateCcw size={14} /></button></div>}{message.role === 'assistant' && !compact && <div className="ai-avatar"><Sparkles size={13} /></div>}<div className="message-body">{message.role === 'assistant' ? <Suspense fallback={null}><AIMessageContent content={message.content} /></Suspense> : <>{message.content}{message.attachments?.length ? <div className="chat-message-attachments">{message.attachments.map((attachment) => <div key={attachment.id}><Paperclip size={13} /><span>{attachment.name}</span>{attachment.images[0] && <img src={attachment.images[0]} alt={attachment.name} />}</div>)}</div> : null}</>}{message.sources && message.sources.length > 0 && <div className="message-sources">Sources: {message.sources.map((source, index) => <a key={`${source.url}:${index}`} href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a>)}</div>}</div></div>)}
       {thinking && <div className="message assistant">{!compact && <div className="ai-avatar"><Sparkles size={13} /></div>}<div className="chat-progress" role="status" aria-live="polite"><div className="typing"><i /><i /><i /></div>{run?.progress.at(-1) && <p>{run.progress.at(-1)}</p>}</div></div>}
-      {error?.threadId === threadId && <div className="ai-error"><Settings size={16} /><span>{error.message}</span>{error.proposalId && <button onClick={() => reviewChangedDeletion(error.proposalId!)}>Revisar datos actuales</button>}{error.retryContent && !error.settings && <button onClick={() => void send(error.retryContent, true)}>Reintentar</button>}{error.settings && <button onClick={() => state.setActiveView('settings')}>Open settings</button>}{error.quota && <>{compact && <button onClick={() => setModelMenuOpen(true)}>Cambiar modelo</button>}<a href="https://ai.dev/rate-limit" target="_blank" rel="noopener noreferrer">Ver cuota</a></>}</div>}
+      {error?.threadId === threadId && <div className="ai-error"><Settings size={16} /><span>{error.message}</span>{error.proposalId && state.pendingProposals.find((item) => item.id === error.proposalId)?.kind !== 'profile.update' && <button onClick={() => reviewChangedDeletion(error.proposalId!)}>Revisar datos actuales</button>}{error.retryContent && !error.settings && <button onClick={() => void send(error.retryContent, true)}>Reintentar</button>}{error.settings && <button onClick={() => state.setActiveView('settings')}>Open settings</button>}{error.quota && <>{compact && <button onClick={() => setModelMenuOpen(true)}>Cambiar modelo</button>}<a href="https://ai.dev/rate-limit" target="_blank" rel="noopener noreferrer">Ver cuota</a></>}</div>}
       {pending.length > 0 && <div className="proposal-queue"><div className="proposal-heading"><span>First proposal</span><span>{pending.length} pending</span></div>
         <div className="proposal"><strong>{pending[0].title}</strong><p>{pending[0].description}</p>{pending[0].before && <div className="diff-row removed">− {pending[0].before}</div>}<div className="diff-row added">+ {pending[0].after}</div>
-          <div className="proposal-actions"><button onClick={() => { state.resolveProposal(pending[0].id, 'rejected'); if (error?.proposalId === pending[0].id) setError(null); }}>Reject</button>{!['file.block.delete', 'calendar.delete', 'task.delete'].includes(pending[0].kind) && <button onClick={() => modify(pending[0].id, pending[0].after)}><Pencil size={13} /> Modify</button>}<button className="primary" onClick={() => { state.resolveProposal(pending[0].id, 'approved'); if (['calendar.delete', 'task.delete'].includes(pending[0].kind) && useWorkspace.getState().pendingProposals.find((item) => item.id === pending[0].id)?.status === 'pending') setError({ threadId, proposalId: pending[0].id, message: CHANGED_TARGET_MESSAGE }); else if (error?.proposalId === pending[0].id) setError(null); }}><Check size={14} /> Approve</button></div>
+          <div className="proposal-actions"><button onClick={() => { state.resolveProposal(pending[0].id, 'rejected'); if (error?.proposalId === pending[0].id) setError(null); }}>Reject</button>{!['file.block.delete', 'calendar.delete', 'task.delete'].includes(pending[0].kind) && pending[0].payload.value !== '' && <button onClick={() => modify(pending[0].id, pending[0].after)}><Pencil size={13} /> Modify</button>}<button className="primary" onClick={() => { state.resolveProposal(pending[0].id, 'approved'); if (['calendar.delete', 'task.delete', 'profile.update'].includes(pending[0].kind) && useWorkspace.getState().pendingProposals.find((item) => item.id === pending[0].id)?.status === 'pending') setError(changedTargetError(pending[0])); else if (error?.proposalId === pending[0].id) setError(null); }}><Check size={14} /> Approve</button></div>
         </div>{pending.length > 1 && <><div className="proposal-rest"><span>Next</span><ul>{pending.slice(1).map((proposal) => <li key={proposal.id}>{proposal.title}</li>)}</ul></div>
           <div className="proposal-actions proposal-all"><button onClick={() => resolveAll('rejected')}><X size={14} /> Reject all</button><button onClick={() => resolveAll('approved')}><CheckCheck size={14} /> Approve all ({pending.length})</button></div></>}</div>}
       {global && messages.length === 0 && !compact && <div className="prompt-suggestions"><button onClick={() => void send('When is my next exam?')}><CalendarDays size={15} />When is my next exam?</button><button onClick={() => void send('What did I train last week?')}><Dumbbell size={15} />What did I train last week?</button><button onClick={() => void send('Summarize my recent university notes')}><FileText size={15} />Summarize recent notes</button></div>}

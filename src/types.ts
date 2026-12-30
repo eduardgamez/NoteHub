@@ -135,10 +135,10 @@ export interface ChatAttachment { id: string; name: string; mime: string; size: 
 export interface ChatMessageRecord { id: string; role: 'user' | 'assistant'; content: string; createdAt: number; sources?: Array<{ title: string; url: string }>; attachments?: ChatAttachment[] }
 export interface AITextSelection { noteId: string; text: string; blockIds: string[] }
 export type ProfileField = 'classes' | 'routines' | 'events' | 'style' | 'background' | 'topics';
-export interface PersonalProfile { answers: Partial<Record<ProfileField, string>>; notes: string; updatedAt: number; /** Local day (YYYY-MM-DD) of the last daily AI review. */ reviewedOn?: string }
+export interface PersonalProfile { answers: Partial<Record<ProfileField, string>>; notes: string; updatedAt: number; /** When the AI last reviewed the whole memory. */ lastReviewAt?: number }
 export interface ProfileUpdate { field: ProfileField | 'notes'; value: string; replace?: Array<{ field: ProfileField | 'notes'; value: string }> }
 export interface ChatSession { id: string; scope: string; title: string; createdAt: number; updatedAt: number; model?: string; profileSummary?: string; profileReadAt?: number }
-export type ProposalKind = 'context.update' | 'calendar.create' | 'calendar.delete' | 'task.create' | 'task.delete' | 'file.update' | 'file.block.create' | 'file.block.delete' | 'file.create';
+export type ProposalKind = 'context.update' | 'calendar.create' | 'calendar.delete' | 'task.create' | 'task.delete' | 'file.update' | 'file.block.create' | 'file.block.delete' | 'file.create' | 'profile.update';
 export interface PendingProposal {
   id: string;
   threadId: string;

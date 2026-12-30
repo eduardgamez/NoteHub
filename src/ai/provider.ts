@@ -1,6 +1,7 @@
 import { apiUrl } from '../native/bridge';
 import { readProgressStream } from './progressStream';
 import type { ProfileUpdate, ProposalKind } from '../types';
+import type { MemoryChange } from './memoryReview';
 import { cloudSync } from '../sync/cloudSync';
 import { getProviderKey } from './keyVault';
 
@@ -18,7 +19,7 @@ export interface ProviderProposal {
   after: string;
   payload: Record<string, unknown>;
 }
-export interface AIResponse { text: string; progress?: string; proposals?: ProviderProposal[]; profileUpdates?: ProfileUpdate[]; readFiles?: string[]; readBlocks?: string[]; readInk?: string[]; readWorkspace?: Array<'calendar' | 'tasks' | 'gym' | 'context' | 'profile'>; searchWeb?: boolean; model?: string; sources?: Array<{ title: string; url: string }> }
+export interface AIResponse { text: string; progress?: string; proposals?: ProviderProposal[]; profileUpdates?: ProfileUpdate[]; readFiles?: string[]; readBlocks?: string[]; readInk?: string[]; readWorkspace?: Array<'calendar' | 'tasks' | 'gym' | 'context' | 'profile'>; searchWeb?: boolean; reviewMemory?: boolean; memoryChanges?: MemoryChange[]; model?: string; sources?: Array<{ title: string; url: string }> }
 export interface GeminiModelOption { id: string; label: string; profile: 'fast' | 'reasoning' }
 export interface CodexModelOption { id: string; label: string; default: boolean; defaultReasoningEffort: string; supportedReasoningEfforts: Array<{ reasoningEffort: string; description: string }> }
 export interface ProviderStatus { openai: boolean; anthropic: boolean; gemini: boolean; codex: boolean; claude: boolean; codexInstalled?: boolean; claudeInstalled?: boolean; claudeProblem?: string | null; models?: Record<ProviderId, string> }
@@ -27,7 +28,7 @@ export interface CodexLoginState { status: 'idle' | 'pending' | 'complete' | 'fa
 export interface AIProvider {
   id: string;
   name: string;
-  complete(messages: AIMessage[], context: AIContextItem[], options?: { global?: boolean; web?: boolean; purpose?: 'transcribe'; model?: string; thinking?: 'standard' | 'extended'; effort?: string; onProgress?: (text: string) => void }): Promise<AIResponse>;
+  complete(messages: AIMessage[], context: AIContextItem[], options?: { global?: boolean; web?: boolean; purpose?: 'transcribe' | 'memory-review'; model?: string; thinking?: 'standard' | 'extended'; effort?: string; onProgress?: (text: string) => void }): Promise<AIResponse>;
 }
 
 export class AIConfigurationError extends Error {}
@@ -38,7 +39,7 @@ export class ServerAIProvider implements AIProvider {
   id = 'notehub-server';
   name = 'NoteHub secure server';
 
-  async complete(messages: AIMessage[], context: AIContextItem[], options?: { global?: boolean; web?: boolean; purpose?: 'transcribe'; model?: string; thinking?: 'standard' | 'extended'; effort?: string; onProgress?: (text: string) => void }): Promise<AIResponse> {
+  async complete(messages: AIMessage[], context: AIContextItem[], options?: { global?: boolean; web?: boolean; purpose?: 'transcribe' | 'memory-review'; model?: string; thinking?: 'standard' | 'extended'; effort?: string; onProgress?: (text: string) => void }): Promise<AIResponse> {
     const accessToken = await cloudSync.accessToken();
     const provider = getActiveProvider();
     const providerKey = isSubscriptionProvider(provider) ? undefined : await getProviderKey(provider);
