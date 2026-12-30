@@ -36,8 +36,16 @@ try {
  await page.getByRole('button', { name: 'Empezar rutina Mi sesión' }).click();
  await page.getByLabel('Peso serie 1', { exact: true }).fill('32');
  await page.getByLabel('Repeticiones serie 1', { exact: true }).fill('10');
- await page.getByRole('checkbox', { name: 'Completar serie 1', exact: true }).click();
+ const tick = page.getByRole('checkbox', { name: 'Completar serie 1', exact: true });
  const rest = page.getByRole('timer', { name: 'Descanso' });
+ // No rest until one is chosen, at any point of the workout.
+ await tick.click(); assert.equal(await tick.getAttribute('aria-checked'), 'true'); assert.equal(await rest.count(), 0);
+ await tick.click();
+ await page.getByRole('button', { name: 'Opciones del ejercicio' }).click();
+ assert.equal(await page.getByLabel('Descanso del ejercicio').inputValue(), '0');
+ await page.getByLabel('Descanso del ejercicio').selectOption('90');
+ await page.getByRole('button', { name: 'Opciones del ejercicio' }).click();
+ await tick.click();
  assert.match(await rest.locator('strong').innerText(), /^1:(30|29|28)$/);
  await rest.getByRole('button', { name: 'Añadir 15 segundos' }).click();
  assert.match(await rest.locator('strong').innerText(), /^1:4\d$/);
