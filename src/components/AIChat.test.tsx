@@ -61,6 +61,21 @@ describe('memory review in the chat', () => {
     expect(profile().answers.events).toBe('Otro texto');
   });
 
+  it('proposes the missing events of a standing request once, as ordinary events', async () => {
+    const start = new Date(Date.now() + 86_400_000); start.setSeconds(0, 0);
+    const missing = { kind: 'calendar.create' as const, title: 'Cálculo', description: '', after: '', payload: { title: 'Cálculo', start: start.toISOString(), end: new Date(start.getTime() + 3_600_000).toISOString() } };
+    useWorkspace.setState({ calendarEvents: [], personalProfile: { answers: { classes: '/Encargo hasta el 28 de mayo de 2099: crear cada semana Cálculo./' }, notes: '', updatedAt: 5 } });
+    complete.mockResolvedValueOnce({ text: 'Hola' }).mockResolvedValueOnce({ text: '', memoryChanges: [], proposals: [missing, missing] });
+    render(<AIChat global />);
+    await ask('hola', 2);
+    expect(complete.mock.calls[1][1].map((item) => item.type)).toContain('calendar-events');
+    await screen.findByText(/Falta 1 evento de lo que me encargaste/);
+    expect(useWorkspace.getState().calendarEvents).toEqual([]);
+    expect(screen.getByText('+ Cálculo')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Approve/ }));
+    expect(useWorkspace.getState().calendarEvents).toMatchObject([{ title: 'Cálculo', start: missing.payload.start }]);
+  });
+
   it('keeps the memory unmarked when a review fails, and reviews again when asked', async () => {
     complete.mockResolvedValueOnce({ text: 'Primera' }).mockRejectedValueOnce(new Error('Sin conexión'))
       .mockResolvedValueOnce({ text: 'Segunda' }).mockResolvedValueOnce({ text: 'La reviso.', reviewMemory: true }).mockResolvedValueOnce({ text: '', memoryChanges: [] });

@@ -17,6 +17,7 @@ import { updatedEvent, updatedTask } from '../ai/calendarUpdate';
 import { validBlockContent } from '../ai/blockContent';
 import { getInkTranscript } from '../ai/inkTranscript';
 import { isUserLine, needsDailyReview } from '../ai/memoryReview';
+import { eventTime } from '../ai/standingRequests';
 import { REMOVED_LINE, mayRetryReview, runMemoryReview } from '../ai/runMemoryReview';
 import { profileDetails, profileSummary, validProfileUpdates } from '../ai/personalProfile';
 
@@ -376,7 +377,8 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
             const next = (proposal.kind === 'calendar.update' ? updatedEvent(event!, proposal.payload) : updatedTask(task!, proposal.payload))!;
             return { ...proposal, before: deletionPreview(target), after: deletionPreview(next), payload: { ...proposal.payload, expected: JSON.stringify(target) }, id: crypto.randomUUID(), threadId: sendingThreadId, status: 'pending' as const, createdAt: Date.now() };
           }
-          if (proposal.kind === 'profile.update') return { ...proposal, before: proposal.payload.line as string, after: (proposal.payload.value as string).trim() || REMOVED_LINE, id: crypto.randomUUID(), threadId: sendingThreadId, status: 'pending' as const, createdAt: Date.now() };
+          if (proposal.kind === 'calendar.create') return { ...proposal, title: `${proposal.payload.title} · ${eventTime(proposal.payload.start as string, proposal.payload.end as string)}`, description: 'Crear evento', after: proposal.payload.title as string, id: crypto.randomUUID(), threadId: sendingThreadId, status: 'pending' as const, createdAt: Date.now() };
+          if (proposal.kind === 'profile.update') return { ...proposal, title: 'Actualizar tu memoria personal', before: proposal.payload.line as string, after: (proposal.payload.value as string).trim() || REMOVED_LINE, id: crypto.randomUUID(), threadId: sendingThreadId, status: 'pending' as const, createdAt: Date.now() };
           const block = proposal.kind === 'file.block.delete' ? data.notes[proposal.payload.noteId as string]?.blocks.find((item) => item.id === proposal.payload.blockId) : undefined;
           return { ...proposal, ...(block ? { before: block.type === 'image' ? `[Image] ${block.caption ?? ''}` : block.content.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160) || `[${block.type} block]`, after: 'Block deleted' } : {}), id: crypto.randomUUID(), threadId: sendingThreadId, status: 'pending' as const, createdAt: Date.now() };
         }));

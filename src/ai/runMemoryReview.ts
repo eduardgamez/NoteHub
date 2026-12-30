@@ -1,5 +1,8 @@
 import { useWorkspace } from '../store/useWorkspace';
 import { aiProvider } from './provider';
+import { currentTimeContext } from './currentTime';
+import { getAIPermissions } from './permissions';
+import { eventTime, hasStandingRequests, missingEvents, standingRequestContext } from './standingRequests';
 import { REVIEW_MESSAGE_PREFIX, applyMemoryChanges, memoryReviewContext } from './memoryReview';
 
 /** What a proposal to delete a line shows as its result. */
@@ -12,8 +15,13 @@ export const mayRetryReview = () => Date.now() - failedAt > RETRY_AFTER;
 /** Reviews the whole memory and tells the user in the chat what changed. Returns false when it could not be done. */
 export async function runMemoryReview(threadId: string, options: { model?: string; effort?: string; signal?: AbortSignal }): Promise<boolean> {
   try {
-    const { personalProfile, chatThreads } = useWorkspace.getState();
-    const response = await aiProvider.complete([{ role: 'user', content: 'Review the personal memory.' }], memoryReviewContext(personalProfile, chatThreads, new Date()), {
+    const { personalProfile, chatThreads, calendarEvents } = useWorkspace.getState();
+    const now = new Date();
+    // The calendar only travels when the memory holds a request that needs it.
+    const checksCalendar = hasStandingRequests(personalProfile) && getAIPermissions().inspectCalendar;
+    const response = await aiProvider.complete([{ role: 'user', content: 'Review the personal memory.' }], [
+      currentTimeContext(now), ...memoryReviewContext(personalProfile, chatThreads, now), ...(checksCalendar ? standingRequestContext(calendarEvents, now) : []),
+    ], {
       ...options, purpose: 'memory-review',
       // Asking for progress keeps the connection alive during a long review.
       onProgress: () => {},
@@ -27,10 +35,16 @@ export async function runMemoryReview(threadId: string, options: { model?: strin
     // A correction that was already suggested, even if rejected, is not suggested again.
     const suggestions = userLines.filter(({ line }) => !state.pendingProposals.some((item) => item.kind === 'profile.update' && item.payload.line === line));
     if (!state.chatSessions[threadId]) return true;
-    if (response.text.trim()) state.appendChatMessage(threadId, { id: `${REVIEW_MESSAGE_PREFIX}${crypto.randomUUID()}`, role: 'assistant', content: `**Memoria personal**\n\n${response.text.trim()}`, createdAt: Date.now() });
+    const events = checksCalendar ? missingEvents(response.proposals ?? [], state.calendarEvents, state.pendingProposals, now) : [];
+    const text = [response.text.trim(), events.length ? `${events.length === 1 ? 'Falta 1 evento' : `Faltan ${events.length} eventos`} de lo que me encargaste. ${events.length === 1 ? 'Lo tienes' : 'Los tienes'} aquí para aprobar.` : ''].filter(Boolean).join('\n\n');
+    if (text) state.appendChatMessage(threadId, { id: `${REVIEW_MESSAGE_PREFIX}${crypto.randomUUID()}`, role: 'assistant', content: `**Memoria personal**\n\n${text}`, createdAt: Date.now() });
     if (suggestions.length) state.enqueueProposals(suggestions.map((change) => ({
       id: crypto.randomUUID(), threadId, kind: 'profile.update' as const, title: 'Actualizar tu memoria personal', description: 'Este texto lo escribiste tú, así que solo cambia si lo apruebas.',
       before: change.line, after: change.value || REMOVED_LINE, payload: { ...change }, status: 'pending' as const, createdAt: Date.now(),
+    })));
+    if (events.length) state.enqueueProposals(events.map((event) => ({
+      id: crypto.randomUUID(), threadId, kind: 'calendar.create' as const, title: `${event.title} · ${eventTime(event.start, event.end)}`, description: 'Crear evento de un encargo guardado en tu memoria personal.',
+      after: event.title, payload: { ...event }, status: 'pending' as const, createdAt: Date.now(),
     })));
     return true;
   } catch {
