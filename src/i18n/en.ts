@@ -406,6 +406,8 @@ export const en: Record<string, string> = {
   "Récord:": "Record:",
   "kg más que tu mejor marca": "kg over your best",
   "Eliminar serie": "Delete set",
+  "Borrar serie {0}": "Remove set {0}",
+  "Borrar": "Delete",
   "Editar": "Edit",
   "Eliminar serie {0}": "Delete set {0}",
   "Peso corporal": "Body weight",
