@@ -19,6 +19,7 @@ it('completes the set ticked on the widget once and counts the rest from that mo
   applyNativeAction(action);
   const { workout, restUntil } = useGymDraft.getState();
   expect(workout!.exercises[0].sets[1].completed).toBe(true);
+  expect(Math.abs(new Date(workout!.exercises[0].sets[1].completedAt!).getTime() - (now - 30_000))).toBeLessThan(5);
   expect(Math.abs(restUntil - now - 90_000)).toBeLessThan(1500);
   useGymDraft.getState().rest(0);
   applyNativeAction(action);

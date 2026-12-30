@@ -4,8 +4,8 @@ import { TabHeader } from '../PageHeader';
 import { monday } from '../../lib/dates';
 import { keepAboveKeyboard } from '../../native/keyboard';
 import { locale, t } from '../../i18n';
-import { useEffect, useMemo, useState, useRef } from 'react';
-import { ArrowUp, Check, ChevronDown, ChevronLeft, MoreHorizontal, Plus, Search, Trophy, X } from 'lucide-react';
+import { Fragment, useEffect, useMemo, useState, useRef } from 'react';
+import { ArrowUp, Check, ChevronDown, ChevronLeft, MoreHorizontal, Plus, Search, Timer, Trophy, X } from 'lucide-react';
 import { useWorkspace } from '../../store/useWorkspace';
 import { useGymDraft } from '../../gym/draft';
 import { clock, num } from '../../gym/format';
@@ -13,8 +13,8 @@ import { WorkoutCalendar } from './WorkoutCalendar';
 import { bodyShare } from '../../gym/bodyweight';
 import { allExercises, exerciseCatalog, gymLabel, matchesExercise } from '../../gym/catalog';
 import {
-  DEFAULT_REST, bestWeights, completedSets, exerciseHistory, exerciseLog, finishedWorkout, newWorkout, previousSets,
-  recordCounts, recordList, routineFromWorkout, savedSet, weeklyTotals, workoutMinutes, workoutVolume,
+  DEFAULT_REST, bestWeights, completedSets, exerciseHistory, exerciseLog, finishedWorkout, lastSetAt, newWorkout, previousSets,
+  recordCounts, recordList, restsBefore, routineFromWorkout, savedSet, tickSet, weeklyTotals, workoutMinutes, workoutVolume,
 } from '../../gym/workout';
 import { ExerciseDemo, ExerciseFigure } from './ExerciseFigure';
 import type { Exercise, Routine, Workout, WorkoutExerciseLog, WorkoutSet, WorkoutSetType } from '../../types';
@@ -33,6 +33,7 @@ const restOptions = [0, 30, 45, 60, 90, 120, 150, 180, 240, 300];
 const setCount = (count: number) => `${count} ${count === 1 ? t('serie') : t('series')}`;
 // A cleared number falls back to 0; without this, typing after it reads "097.5".
 const numberFrom = (input: HTMLInputElement) => { if (/^0+\d/.test(input.value)) input.value = input.value.replace(/^0+(?=\d)/, ''); return Number(input.value); };
+const RestMark = ({ seconds }: { seconds: number }) => <span className="gym-rest" title={t('Descanso antes de esta serie')}><Timer size={11} aria-hidden />{clock(seconds)}</span>;
 const exerciseName = (names: ExerciseMap, id: string) => names.get(id)?.name ?? t('Ejercicio');
 
 export function GymView() {
@@ -141,14 +142,16 @@ function ActiveWorkout({ names, exercises, workouts, best, onFinish, onMinimize,
   const remaining = Math.max(0, Math.round((restUntil - now) / 1000));
   useEffect(() => { if (restUntil && !remaining) { navigator.vibrate?.(200); rest(0); } }, [restUntil, remaining, rest]);
   const done = completedSets(active).length;
+  const last = lastSetAt(active);
 
   function adjustRest(delta: number) { const next = remaining + delta; setNow(Date.now()); rest(next, Math.max(next, (restTotal || remaining) + delta)); }
 
   return <>
     <div className="gym-session-bar" ref={bar}>
       <button type="button" className="round-button" aria-label={t('Minimizar entrenamiento')} onClick={onMinimize}><ChevronDown size={23} /></button>
-      <strong aria-label={t('Duración')}>{clock(Math.max(0, Math.floor((now - new Date(active.startedAt).getTime()) / 1000)))}</strong>
-      <span>{num(workoutVolume(active))} kg · {setCount(done)}</span>
+      <div className="gym-session-time"><strong aria-label={t('Duración')}>{clock(Math.max(0, Math.floor((now - new Date(active.startedAt).getTime()) / 1000)))}</strong>
+        <span>{num(workoutVolume(active))} kg · {setCount(done)}</span></div>
+      {last != null && <div className="gym-since" role="timer" aria-label={t('Tiempo desde la última serie')} title={t('Tiempo desde la última serie')}><Timer size={17} aria-hidden />{clock(Math.max(0, Math.floor((now - last) / 1000)))}</div>}
       <button className="gym-pill" disabled={!done} onClick={onFinish}>{t('Terminar')}</button>
     </div>
     <div className="gym-session-head"><input aria-label={t('Nombre del entrenamiento')} value={active.title} onChange={(event) => setWorkout({ ...active, title: event.target.value })} /></div>
@@ -178,6 +181,7 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
   const swipe = useSwipeRows();
   const ids = active.exercises.map((log) => log.exerciseId).join();
   const previous = useMemo(() => new Map(ids.split(',').filter(Boolean).map((id) => [id, previousSets(id, workouts)])), [ids, workouts]);
+  const rests = useMemo(() => restsBefore(active), [active]);
   const changeLog = (index: number, update: (log: WorkoutExerciseLog) => WorkoutExerciseLog) => onChange({ ...active, exercises: active.exercises.map((log, i) => i === index ? update(log) : log) });
   const changeSet = (exerciseIndex: number, setIndex: number, change: Partial<WorkoutSet>) => changeLog(exerciseIndex, (log) => ({ ...log, sets: log.sets.map((set, index) => index === setIndex ? { ...set, ...change } : set) }));
   function move(index: number, direction: number) {
@@ -189,7 +193,9 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
   function toggle(exerciseIndex: number, setIndex: number) {
     const log = active.exercises[exerciseIndex], set = log.sets[setIndex];
     if (!set.completed && !set.reps) { document.getElementById(`reps-${set.id}`)?.focus(); return; }
-    changeSet(exerciseIndex, setIndex, { completed: !set.completed });
+    // Filling in a finished workout says nothing about when the set was done.
+    const next = finished ? { ...set, completed: !set.completed } : tickSet(set, !set.completed);
+    changeLog(exerciseIndex, (entry) => ({ ...entry, sets: entry.sets.map((item, index) => index === setIndex ? next : item) }));
     if (!set.completed) onDone?.(log);
   }
 
@@ -223,6 +229,7 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
           const isRecord = set.completed && set.type !== 'warmup' && record != null && set.weight > record;
           return <div className={`gym-set ${finished && set.completed ? '' : set.completed ? 'completed' : set.edited ? '' : 'untouched'}`} key={set.id} {...swipe}>
             <button className={`gym-set-number ${set.type ?? ''}`} aria-label={t`Tipo de serie ${index + 1}`} aria-expanded={setMenu === set.id} onClick={() => setSetMenu(setMenu === set.id ? null : set.id)}>{set.type ? typeMark[set.type] : position}</button>
+            {index > 0 && rests.has(set.id) && <RestMark seconds={rests.get(set.id)!} />}
             <span className="gym-cell"><input aria-label={t`Peso serie ${index + 1}`} type="number" inputMode="decimal" min="0" step=".5" value={set.weight} onFocus={(event) => event.target.select()}
               onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { weight: value, edited: true }); }} />{before && before.weight !== set.weight && <small title={t('La vez anterior')}>{num(before.weight)}</small>}</span>
             <span className="gym-cell"><input id={`reps-${set.id}`} aria-label={t`Repeticiones serie ${index + 1}`} type="number" inputMode="numeric" min="0" step="1" value={set.reps} onFocus={(event) => event.target.select()}
@@ -243,7 +250,7 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
             </>}
           </div>;
         })}
-        <button className="gym-add-set" onClick={() => changeLog(exerciseIndex, (entry) => ({ ...entry, sets: [...entry.sets, { ...(entry.sets.at(-1) ?? { weight: 0, reps: 8, rir: 2 }), id: crypto.randomUUID(), completed: Boolean(finished), edited: false }] }))}><Plus size={14} />{t('Añadir serie')}</button>
+        <button className="gym-add-set" onClick={() => changeLog(exerciseIndex, (entry) => ({ ...entry, sets: [...entry.sets, { ...(entry.sets.at(-1) ?? { weight: 0, reps: 8, rir: 2 }), id: crypto.randomUUID(), completed: Boolean(finished), completedAt: undefined, edited: false }] }))}><Plus size={14} />{t('Añadir serie')}</button>
       </section>;
     })}
 
@@ -327,6 +334,7 @@ function History({ workouts, names, opened, onToggle, onOpen, onExercise, onEdit
     {sorted.map((workout) => {
       const open = opened === workout.id;
       const prs = records.get(workout.id) ?? 0;
+      const rests = open ? restsBefore(workout) : null;
       return <article className="gym-entry" id={`workout-${workout.id}`} key={workout.id}>
         <button className="gym-entry-head" aria-expanded={open} onClick={() => onToggle(workout.id)}>
           <strong>{workout.title}</strong>
@@ -339,7 +347,7 @@ function History({ workouts, names, opened, onToggle, onOpen, onExercise, onEdit
           return <div className="gym-entry-line" key={log.exerciseId}>
             <ExerciseFigure exercise={names.get(log.exerciseId)} />
             <span>{open ? exerciseName(names, log.exerciseId) : `${done.length} × ${exerciseName(names, log.exerciseId)}`}</span>
-            <small>{open ? done.map((set) => `${set.type ? `${typeMark[set.type]} ` : ''}${setShort(log.exerciseId, set)}`).join(' · ') : setText(log.exerciseId, bestSet)}</small>
+            <small>{open ? done.map((set, index) => <Fragment key={set.id}>{index > 0 && (rests?.has(set.id) ? <> <RestMark seconds={rests.get(set.id)!} /> </> : ' · ')}<span className="gym-entry-set">{set.type ? `${typeMark[set.type]} ` : ''}{setShort(log.exerciseId, set)}</span></Fragment>) : setText(log.exerciseId, bestSet)}</small>
           </div>;
         })}
         {open && <>

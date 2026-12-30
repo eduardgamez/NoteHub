@@ -193,7 +193,7 @@ export function prepareGymProposal(data: GymData, proposal: ProviderProposal, op
         const type = set.type === undefined || set.type === null || set.type === 'normal' ? undefined : set.type;
         if (type !== undefined && type !== 'warmup' && type !== 'failure' && type !== 'drop') throw new GymProposalError('Set type must be warmup, failure or drop.');
         const completed = set.completed === undefined ? completedByDefault : set.completed === true;
-        return { id: before?.id ?? crypto.randomUUID(), weight: number(set.weight, 'weight', 0, 2000, false), reps: number(set.reps, 'reps', completed ? 1 : 0, 999), completed, ...(set.rir == null ? {} : { rir: number(set.rir, 'rir', 0, 10) }), ...(type ? { type } : {}), ...(before?.metrics ? { metrics: before.metrics } : {}) };
+        return { id: before?.id ?? crypto.randomUUID(), weight: number(set.weight, 'weight', 0, 2000, false), reps: number(set.reps, 'reps', completed ? 1 : 0, 999), completed, ...(completed && before?.completedAt ? { completedAt: before.completedAt } : {}), ...(set.rir == null ? {} : { rir: number(set.rir, 'rir', 0, 10) }), ...(type ? { type } : {}), ...(before?.metrics ? { metrics: before.metrics } : {}) };
       }) };
     });
   }

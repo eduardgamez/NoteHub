@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bestWeights, completedSets, exerciseHistory, exerciseLog, finishedWorkout, newWorkout, personalRecords, recordCounts, routineFromWorkout, weeklyTotals, workoutVolume } from './workout';
+import { bestWeights, completedSets, exerciseHistory, exerciseLog, finishedWorkout, lastSetAt, newWorkout, personalRecords, recordCounts, restsBefore, routineFromWorkout, tickSet, weeklyTotals, workoutVolume } from './workout';
 import { lastBodyweight } from './bodyweight';
 import type { Workout } from '../types';
 const past: Workout = { id: 'past', title: 'Sesión', startedAt: '2026-09-01T10:00:00Z', exercises: [{ exerciseId: 'press', sets: [{ id: 'valid', reps: 8, weight: 20, rir: 2, completed: true }, { id: 'draft', reps: 10, weight: 100, completed: false }] }] };
@@ -28,6 +28,20 @@ describe('workout summaries and session creation', () => {
     const saved = finishedWorkout(next, '2026-11-09T11:00:00Z');
     expect(saved.exercises.map((log) => [log.exerciseId, log.sets.length])).toEqual([['press', 2]]);
     expect(routineFromWorkout(next, 'routine').exercises.map((item) => [item.exerciseId, item.targetSets, item.restSeconds])).toEqual([['press', 3, 120], ['row', 1, undefined]]);
+  });
+  it('measures the rest between sets by the clock, across exercises, and forgets a set that is unticked', () => {
+    const at = (time: string) => new Date(`2026-12-30T10:${time}Z`).getTime();
+    const set = (id: string) => ({ id, reps: 8, weight: 20, completed: false });
+    const workout: Workout = { id: 'w', title: 'Sesión', startedAt: '2026-12-30T10:00:00Z', exercises: [
+      { exerciseId: 'press', sets: [tickSet(set('a'), true, at('01:00')), tickSet(set('b'), true, at('05:30')), { ...set('old'), completed: true }] },
+      { exerciseId: 'row', sets: [tickSet(set('c'), true, at('03:00')), set('d')] },
+    ] };
+    expect([...restsBefore(workout)]).toEqual([['c', 120], ['b', 150]]);
+    expect(lastSetAt(workout)).toBe(at('05:30'));
+    expect([...restsBefore(finishedWorkout(workout))]).toEqual([['c', 120], ['b', 150]]);
+    expect(tickSet(workout.exercises[0].sets[0], false)).toEqual(set('a'));
+    expect(newWorkout(routineFromWorkout(workout), [workout]).exercises.flatMap((log) => log.sets).some((item) => 'completedAt' in item)).toBe(false);
+    expect(lastSetAt(past)).toBeUndefined();
   });
   it('groups sessions into Monday-based weeks ending with the current one', () => {
     const recent: Workout = { ...past, id: 'recent', startedAt: '2026-11-09T10:00:00' };
