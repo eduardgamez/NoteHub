@@ -8,8 +8,8 @@ h1, h2, h3 { text-wrap: balance; }
 .app-frame button, .app-frame a, .reminder-popover button { touch-action: manipulation; }
 .keyboard-open { --safe-b: 0px; }
 .loading-screen { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; background: var(--panel); color: var(--muted); font-size: 15px; text-align: center; }
-.brand-mark { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-size: 18px; font-weight: 700; letter-spacing: -.02em; }
-.loading-screen .brand-mark { width: 48px; height: 48px; border-radius: 14px; font-size: 25px; }
+.brand-mark { flex: none; width: 34px; height: 34px; display: block; fill: var(--accent); }.brand-mark path { fill: var(--on-accent); }
+.loading-screen .brand-mark { width: 48px; height: 48px; }
 
 .page { flex: 1; min-width: 0; min-height: 0; overflow: hidden auto; padding: 26px 32px 60px; background: var(--panel); scrollbar-width: thin; }
 .page-column { max-width: 720px; margin: 0 auto; }
@@ -43,7 +43,7 @@ h1, h2, h3 { text-wrap: balance; }
 /* One highlight that glides between the options (SlidingSet.tsx). */
 .sliding-set { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .sliding-set button { position: relative; z-index: 1; }
-.sliding-thumb { position: absolute; z-index: 0; top: 0; left: 0; border-radius: 22px; background: var(--panel-raised); box-shadow: 0 1px 3px rgb(0 0 0 / .13); pointer-events: none; opacity: 0; transition: transform .24s var(--ease), width .24s var(--ease), opacity .16s; }
+.sliding-thumb { position: absolute; z-index: 0; top: 0; left: 0; border-radius: 22px; background: var(--panel-raised); box-shadow: 0 1px 3px rgb(0 0 0 / .13); pointer-events: none; opacity: 0; transition: transform .32s cubic-bezier(.4, 0, .15, 1), width .32s cubic-bezier(.4, 0, .15, 1); }
 .sliding-set[data-dragging] .sliding-thumb { transition: transform .07s linear, width .16s var(--ease); }
 [data-theme='dark'] :is(.segmented, .gym-nav, .theme-setting) > .sliding-thumb { background: #3b413f; }
 @media (hover: hover) {
@@ -185,7 +185,7 @@ h1, h2, h3 { text-wrap: balance; }
 .calendar-controls { flex: none; margin-bottom: 14px; display: flex; align-items: center; gap: 4px; }
 .calendar-controls .segmented { margin-right: auto; }
 .brand-button { flex: none; padding: 0; border: 0; background: transparent; }
-.brand-button .brand-mark { width: 44px; height: 44px; border-radius: 13px; font-size: 23px; }
+.brand-button .brand-mark { width: 44px; height: 44px; }
 .wide .calendar-view { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto auto; align-items: center; column-gap: 8px; }
 .wide .calendar-view > :is(.week-calendar, .month-calendar) { align-self: stretch; }
 .wide .calendar-view .tab-title { margin-bottom: 14px; }.wide .calendar-view .page-actions { grid-column: 3; grid-row: 1; margin-bottom: 14px; }.wide .calendar-view .calendar-controls { grid-column: 2; grid-row: 1; }
