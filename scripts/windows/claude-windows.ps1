@@ -58,7 +58,9 @@
   # Starts when the user signs in to Windows, without a window.
   $runner = Join-Path $folder 'claude-bridge.cmd'
   $command = "conhost.exe --headless cmd.exe /d /s /c `"`"$runner`"`""
-  Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'NoteHubClaude' -Value $command
+  $startup = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+  if (-not (Test-Path $startup)) { New-Item $startup | Out-Null } # New accounts may not have it yet.
+  Set-ItemProperty $startup -Name 'NoteHubClaude' -Value $command
   $started = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $command }
   if ($started.ReturnValue -ne 0) { throw 'La conexion no ha podido arrancar. Reinicia el ordenador.' }
   Write-Host 'Listo. Claude ya responde en NoteHub desde este ordenador siempre que este encendido.' -ForegroundColor Green
