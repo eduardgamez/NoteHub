@@ -22,7 +22,7 @@ export function CanvasToolbar({ addBlock, onImage }: CanvasToolbarProps) {
   const optionsRef = useRef<HTMLDivElement>(null);
   const [optionsOpen, setOptionsOpen] = useState<'ink' | 'eraser' | null>(null);
   const [colorsOpen, setColorsOpen] = useState(false);
-  const [optionsPosition, setOptionsPosition] = useState({ left: 0, top: 0 });
+  const [optionsPosition, setOptionsPosition] = useState({ left: 0, bottom: 0 });
   const tool = useWorkspace((state) => state.tool);
   const setTool = useWorkspace((state) => state.setTool);
   const activeNoteId = useWorkspace((state) => state.activeNoteId);
@@ -67,7 +67,7 @@ export function CanvasToolbar({ addBlock, onImage }: CanvasToolbarProps) {
       return;
     }
     const rect = (nextTool === 'ink' ? pencilRef : eraserRef).current?.getBoundingClientRect();
-    if (rect) setOptionsPosition({ left: Math.max(8, Math.min(rect.left, window.innerWidth - (nextTool === 'ink' ? 204 : 57))), top: rect.bottom + 8 });
+    if (rect) setOptionsPosition({ left: Math.max(8, Math.min(rect.left, window.innerWidth - (nextTool === 'ink' ? 204 : 57))), bottom: window.innerHeight - rect.top + 8 });
     setOptionsOpen(optionsOpen === nextTool ? null : nextTool);
     setColorsOpen(false);
   }

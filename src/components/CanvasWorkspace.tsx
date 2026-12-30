@@ -25,6 +25,11 @@ function caretRect(): DOMRect | null {
   return isTextField(document.activeElement) ? document.activeElement.getBoundingClientRect() : null;
 }
 
+// Keeps the bottom toolbar right above the on-screen keyboard while a block is being written.
+function liftToolbar(viewport: HTMLElement, covered: number) {
+  viewport.parentElement?.style.setProperty('--keyboard-lift', `${Math.max(0, Math.round(covered))}px`);
+}
+
 function selectionRect(start: Point, end: Point): DocumentRect {
   return { x: Math.min(start.x, end.x), y: Math.min(start.y, end.y), width: Math.abs(end.x - start.x), height: Math.abs(end.y - start.y) };
 }
@@ -123,18 +128,22 @@ export function CanvasWorkspace() {
         const caret = keyboard && editing() ? caretRect() : null;
         if (!caret) return;
         const bounds = viewport.getBoundingClientRect();
-        const top = bounds.top + 70, bottom = Math.min(bounds.bottom, document.documentElement.clientHeight - keyboard) - 24;
+        const top = bounds.top + 70, bottom = Math.min(bounds.bottom, document.documentElement.clientHeight - keyboard) - 72;
         const distance = caret.bottom > bottom ? Math.min(caret.bottom - bottom, caret.top - top) : caret.top < top ? caret.top - top : 0;
         if (!distance) return;
         ownUntil = performance.now() + 700;
         viewport.scrollBy({ top: distance, behavior: 'smooth' });
       });
     };
+    const coveredHeight = () => {
+      const shell = viewport.parentElement?.getBoundingClientRect();
+      return keyboard && editing() && shell ? Math.max(0, keyboard - (document.documentElement.clientHeight - shell.bottom)) : 0;
+    };
     const keyboardChanged = (event: Event) => {
       keyboard = (event as CustomEvent<{ height: number }>).detail.height;
       hold();
-      const shell = viewport.parentElement?.getBoundingClientRect();
-      const covered = keyboard && editing() && shell ? Math.max(0, keyboard - (document.documentElement.clientHeight - shell.bottom)) : 0;
+      const covered = coveredHeight();
+      liftToolbar(viewport, covered);
       if (covered > room) setRoom(covered);
       dropRoom();
       reveal();
@@ -153,7 +162,7 @@ export function CanvasWorkspace() {
     const focusChanged = (event: FocusEvent) => {
       hold();
       if (event.type === 'focusin' && isTextField(document.activeElement)) lock(viewport.contains(document.activeElement));
-      if (event.type === 'focusin') reveal();
+      if (event.type === 'focusin') { liftToolbar(viewport, coveredHeight()); reveal(); }
     };
     // iOS may still try to scroll the document to the field while the keyboard
     // slides in or out; put it back unless the finger or the lift above is scrolling.
@@ -187,7 +196,29 @@ export function CanvasWorkspace() {
       viewport.removeEventListener('wheel', wheel);
       viewport.removeEventListener('input', reveal);
       viewport.style.removeProperty('--keyboard-room');
+      liftToolbar(viewport, 0);
       void nativeBridge.keyboardLock({ locked: false }).catch(() => {});
+    };
+  }, []);
+
+  useEffect(() => {
+    const viewport = viewportRef.current, visible = window.visualViewport;
+    if (!viewport || !visible || isNativeIOS()) return;
+    // On the web the keyboard shrinks only the visual viewport, so the page itself has to make room for it.
+    const update = () => {
+      const shell = viewport.parentElement?.getBoundingClientRect();
+      const editing = isTextField(document.activeElement) && viewport.contains(document.activeElement);
+      const covered = shell && editing && visible.scale < 1.05 ? shell.bottom - (visible.offsetTop + visible.height) : 0;
+      liftToolbar(viewport, covered > 80 ? covered : 0);
+    };
+    visible.addEventListener('resize', update);
+    visible.addEventListener('scroll', update);
+    document.addEventListener('focusin', update);
+    return () => {
+      visible.removeEventListener('resize', update);
+      visible.removeEventListener('scroll', update);
+      document.removeEventListener('focusin', update);
+      liftToolbar(viewport, 0);
     };
   }, []);
 
