@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';
 // The side panels follow the finger, stay closed past a quarter of the way, and come back otherwise.
-const server = spawn('npm', ['run', 'dev:web', '--', '--host', '127.0.0.1', '--port', '5196', '--strictPort'], { stdio: 'ignore' });
+const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5196', '--strictPort'], { stdio: 'ignore' });
 let browser;
 try {
  browser = await chromium.launch();
