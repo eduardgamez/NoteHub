@@ -44,12 +44,27 @@ const models = [
 ];
 export function listClaudeModels() { return models; }
 
+// Claude Code presents its tools as the way to act, so without this Claude calls WebSearch with a
+// placeholder query ("noop") instead of asking NoteHub for calendar or file data through the JSON reply.
+const runtimeNote = (web?: boolean) => `
+
+Runtime: ${web ? 'WebSearch is your only tool. Use it only when the request needs current public information, always with a real query; never call it as a placeholder.' : 'You have no tools in this step.'} The workspace is not reachable through tools: to read calendar, tasks, files or any other section, reply right away with the JSON that requests it (readWorkspace, readFiles, readBlocks, readInk) and you will receive the data in the next step. Workspace changes, deletions included, are the proposals in that JSON. Your whole reply must be that single JSON object, with no text before or after it.`;
+
+/** Keeps the JSON envelope when Claude adds a sentence or a code fence around it. */
+export function jsonEnvelope(raw: string) {
+  const start = raw.indexOf('{');
+  const end = raw.lastIndexOf('}');
+  if (start < 0 || end < start) return raw;
+  const candidate = raw.slice(start, end + 1);
+  try { return typeof JSON.parse(candidate).text === 'string' ? candidate : raw; } catch { return raw; }
+}
+
 export function claudeArguments(input: { system: string; model?: string; effort?: string; web?: boolean }) {
   const model = models.find((item) => item.id === input.model) ?? models[0];
   const effort = model.supportedReasoningEfforts.some((item) => item.reasoningEffort === input.effort) ? input.effort : model.defaultReasoningEffort;
   return { model: model.id, args: [
-    '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
-    '--model', model.id, ...(effort ? ['--effort', effort] : []), '--system-prompt', input.system,
+    '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
+    '--model', model.id, ...(effort ? ['--effort', effort] : []), '--system-prompt', input.system + runtimeNote(input.web),
     // NoteHub never lets the model touch files or run commands; web search is the only optional tool.
     '--tools', input.web ? 'WebSearch' : '', ...(input.web ? ['--allowedTools', 'WebSearch'] : []),
     '--strict-mcp-config', '--setting-sources', '', '--no-session-persistence', '--disable-slash-commands',
@@ -63,6 +78,11 @@ export async function completeWithClaude(input: { system: string; prompt: string
   const idleTimeout = Number.isFinite(configuredTimeout) && configuredTimeout > 0 ? configuredTimeout : 300_000;
   const child = spawn(claudeBin(), args, { cwd: directory, stdio: ['pipe', 'pipe', 'pipe'], env: claudeEnvironment() });
   let timer: ReturnType<typeof setTimeout> | undefined;
+  // iOS drops a request after a minute without data, so a long answer keeps reporting that it is alive.
+  let lastProgress = Date.now();
+  const progress = (text: string) => { lastProgress = Date.now(); input.onProgress?.(text); };
+  let beats = 0;
+  const heartbeat = setInterval(() => { if (Date.now() - lastProgress >= 15_000) progress(beats++ % 2 ? 'Claude sigue preparando la respuesta…' : 'Claude está preparando la respuesta…'); }, 5_000);
   try {
     const text = await new Promise<string>((resolve, reject) => {
       let stderr = '';
@@ -79,14 +99,16 @@ export async function completeWithClaude(input: { system: string; prompt: string
         resetIdleTimer(); // Thinking and tool activity keep long requests alive.
         if (event.type === 'assistant') {
           for (const part of event.message?.content ?? []) {
-            if (part.type === 'tool_use' && part.name === 'WebSearch') input.onProgress?.(typeof part.input?.query === 'string' ? `Buscando en la web: ${part.input.query.slice(0, 200)}` : 'Buscando en la web…');
+            if (part.type !== 'tool_use' || part.name !== 'WebSearch') continue;
+            const query = typeof part.input?.query === 'string' ? part.input.query.trim() : '';
+            if (query && !/^(?:noop|no-op|none|n\/a|test|placeholder)$/i.test(query)) progress(`Buscando en la web: ${query.slice(0, 200)}`);
           }
         }
         if (event.type === 'result') {
           const result = typeof event.result === 'string' ? event.result : '';
           if (event.is_error || event.subtype !== 'success') finish(new Error(result || 'Claude Code could not complete the request.'));
           else if (!result.trim()) finish(new Error('Claude returned an empty response.'));
-          else finish(undefined, result);
+          else finish(undefined, jsonEnvelope(result));
         }
       });
       child.stderr.on('data', (chunk) => { stderr = (stderr + chunk).slice(-600); });
@@ -101,6 +123,7 @@ export async function completeWithClaude(input: { system: string; prompt: string
     return { text, model };
   } finally {
     clearTimeout(timer);
+    clearInterval(heartbeat);
     child.kill();
     await rm(directory, { recursive: true, force: true });
   }
