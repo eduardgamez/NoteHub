@@ -1,7 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { aiProvider } from '../ai/provider';
-import { localDay } from '../ai/dailyProfileReview';
 import { seedWorkspace } from '../data/seed';
 import { useWorkspace } from '../store/useWorkspace';
 import { AIChat } from './AIChat';
@@ -15,7 +14,8 @@ vi.mock('../ai/provider', async (original) => ({
 
 vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
 const complete = vi.mocked(aiProvider.complete);
-const reviewed = (call: number) => complete.mock.calls[call][1].some((item) => item.id === 'daily-memory-review');
+const purposes = () => complete.mock.calls.map(([, , options]) => options?.purpose ?? 'chat');
+const profile = () => useWorkspace.getState().personalProfile;
 async function ask(text: string, calls: number) {
   const input = screen.getAllByRole('textbox').at(-1)!;
   fireEvent.change(input, { target: { value: text } });
@@ -23,45 +23,55 @@ async function ask(text: string, calls: number) {
   await waitFor(() => expect(complete).toHaveBeenCalledTimes(calls));
 }
 
-describe('daily memory review in the chat', () => {
+describe('memory review in the chat', () => {
   beforeEach(() => {
     complete.mockReset();
-    useWorkspace.setState({ ...structuredClone(seedWorkspace), chatThreads: {}, chatSessions: {}, activeChatIds: {}, personalProfile: { answers: { events: '/Viaje a Roma el 12 de diciembre./' }, notes: '', updatedAt: 5 } });
+    useWorkspace.setState({ ...structuredClone(seedWorkspace), chatThreads: {}, chatSessions: {}, activeChatIds: {}, pendingProposals: [], personalProfile: { answers: { events: 'Mi viaje a Roma es en marzo\n/Cursa el semestre de otoño./' }, notes: '', updatedAt: 5 } });
   });
   afterEach(cleanup);
 
-  it('reviews with the first message of the day, even a greeting, and not again', async () => {
-    complete.mockResolvedValueOnce({ text: 'Hola', profileUpdates: [{ field: 'events', value: '(eliminar)', replace: [{ field: 'events', value: 'Viaje a Roma el 12 de diciembre.' }] }] });
-    complete.mockResolvedValue({ text: 'Vale' });
-    useWorkspace.getState().setProfileField('notes', 'Vive en una ciudad inventada');
+  it('answers a greeting, then reviews once a day, says what changed and asks before touching user text', async () => {
+    complete.mockResolvedValueOnce({ text: 'Hola' }).mockResolvedValueOnce({ text: 'He anotado que el semestre terminó.', memoryChanges: [
+      { from: ['m2'], field: 'background', value: 'Terminó el semestre de otoño.' }, { from: ['m1'], field: 'events', value: 'Mi viaje a Roma es en abril' },
+    ] }).mockResolvedValue({ text: 'Vale' });
     render(<AIChat global />);
-    await ask('hola', 1);
-    expect(reviewed(0)).toBe(true);
-    expect(complete.mock.calls[0][1].find((item) => item.id === 'personal-profile')?.content).toContain('Roma');
-    await waitFor(() => expect(useWorkspace.getState().personalProfile).toMatchObject({ answers: { events: '' }, reviewedOn: localDay(new Date()) }));
-    await screen.findByText('Hola');
-    await ask('¿Qué tal?', 2);
-    expect(reviewed(1)).toBe(false);
+    await ask('hola', 2);
+    expect(purposes()).toEqual(['chat', 'memory-review']);
+    await screen.findByText(/He anotado que el semestre terminó/);
+    expect(profile().answers).toEqual({ events: 'Mi viaje a Roma es en marzo', background: '/Terminó el semestre de otoño./' });
+    expect(screen.getByText('− Mi viaje a Roma es en marzo')).toBeInTheDocument();
+    expect(screen.getByText('+ Mi viaje a Roma es en abril')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Approve/ }));
+    expect(profile().answers.events).toBe('Mi viaje a Roma es en abril');
+    await ask('¿Qué tal?', 3);
+    await screen.findByText('Vale');
+    expect(purposes()).toEqual(['chat', 'memory-review', 'chat']);
   });
 
-  it('applies every update of the review but at most 3 in other messages', async () => {
-    const facts = (prefix: string) => ({ text: prefix, profileUpdates: [1, 2, 3, 4, 5].map((n) => ({ field: 'notes' as const, value: `${prefix} ${n}` })) });
-    complete.mockResolvedValueOnce(facts('Revisado')).mockResolvedValueOnce(facts('Normal'));
+  it('proposes a surgical change to user text when told something new', async () => {
+    useWorkspace.setState({ personalProfile: { ...profile(), lastReviewAt: Date.now() } });
+    complete.mockResolvedValueOnce({ text: 'Te propongo el cambio.', proposals: [{ kind: 'profile.update', title: 'Viaje', description: '', after: '', payload: { field: 'events', line: 'Mi viaje a Roma es en marzo', value: 'Mi viaje a Roma es en mayo' } }] });
     render(<AIChat global />);
-    await ask('uno', 1);
-    await waitFor(() => expect(useWorkspace.getState().personalProfile.notes.match(/Revisado/g)).toHaveLength(5));
-    await ask('dos', 2);
-    await waitFor(() => expect(useWorkspace.getState().personalProfile.notes.match(/Normal/g)).toHaveLength(3));
+    await ask('al final voy en mayo', 1);
+    await screen.findByText('+ Mi viaje a Roma es en mayo');
+    expect(profile().answers.events).toContain('en marzo');
+    useWorkspace.getState().setProfileField('events', 'Otro texto');
+    fireEvent.click(screen.getByRole('button', { name: /Approve/ }));
+    await screen.findByText(/ha cambiado desde la propuesta/);
+    expect(profile().answers.events).toBe('Otro texto');
   });
 
-  it('tries again with the next message when the first request fails', async () => {
-    complete.mockRejectedValueOnce(new Error('Sin conexión')).mockResolvedValue({ text: 'Vale' });
+  it('keeps the memory unmarked when a review fails, and reviews again when asked', async () => {
+    complete.mockResolvedValueOnce({ text: 'Primera' }).mockRejectedValueOnce(new Error('Sin conexión'))
+      .mockResolvedValueOnce({ text: 'Segunda' }).mockResolvedValueOnce({ text: 'La reviso.', reviewMemory: true }).mockResolvedValueOnce({ text: '', memoryChanges: [] });
     render(<AIChat global />);
-    await ask('uno', 1);
-    await screen.findByText(/Sin conexión/);
-    expect(useWorkspace.getState().personalProfile.reviewedOn).toBeUndefined();
-    await ask('dos', 2);
-    expect(reviewed(1)).toBe(true);
-    await waitFor(() => expect(useWorkspace.getState().personalProfile.reviewedOn).toBe(localDay(new Date())));
+    await ask('uno', 2);
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+    expect(profile().lastReviewAt).toBeUndefined();
+    await ask('dos', 3);
+    await screen.findByText('Segunda');
+    await ask('ordena mi memoria', 5);
+    await waitFor(() => expect(profile().lastReviewAt).toBeTypeOf('number'));
+    expect(purposes()).toEqual(['chat', 'memory-review', 'chat', 'chat', 'memory-review']);
   });
 });

@@ -9,11 +9,11 @@ import { makeBlock } from '../lib/blockFactory';
 import { applyLayout, insertInLayout, layoutOf, moveInLayout } from '../lib/blockLayout';
 import { ensureTitleBlock, titleFromBlock } from '../lib/noteTitle';
 import { isStarterWorkspace } from '../lib/starterWorkspace';
+import { replaceUserLine } from '../ai/memoryReview';
 import { updateAIProfile, migrateAIProfileText, profileSummary, validProfileUpdates } from '../ai/personalProfile';
 import type {
   AITextSelection, AppView, CalendarEvent, CanvasBlock, ChatMessageRecord, ChatSession, Exercise, Folder, FolderContext, InkStroke,
-  Note, PendingProposal, ProfileField, ProfileUpdate, Project, Routine, Task, ToolMode, Workout, WorkspaceStateData,
-} from '../types';
+  Note, PendingProposal, ProfileField, ProfileUpdate, Project, Routine, Task, ToolMode, Workout, WorkspaceStateData, PersonalProfile } from '../types';
 
 interface WorkspaceStore extends WorkspaceStateData {
   hydrated: boolean;
@@ -92,7 +92,8 @@ interface WorkspaceStore extends WorkspaceStateData {
   readProfileForChat: (sessionId: string) => string;
   setProfileField: (field: ProfileField | 'notes', value: string) => void;
   applyProfileUpdates: (updates: ProfileUpdate[]) => void;
-  markProfileReviewed(day: string): void;
+  /** Saves the memory as a review left it and records that it was reviewed. */
+  finishMemoryReview: (profile: PersonalProfile) => void;
   enqueueProposals: (proposals: PendingProposal[]) => void;
   updateProposal: (id: string, changes: Partial<Pick<PendingProposal, 'title' | 'description' | 'before' | 'after' | 'payload'>>) => void;
   resolveProposal: (id: string, resolution: 'approved' | 'rejected') => void;
@@ -535,9 +536,12 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
       : { ...state.personalProfile, answers: { ...state.personalProfile.answers, [field]: value }, updatedAt: Math.max(Date.now(), state.personalProfile.updatedAt + 1) } }));
     persist(get()); syncEngine.publish({ kind: 'profile.upsert', profile: get().personalProfile });
   },
-  markProfileReviewed(day) {
-    // updatedAt stays the same: the facts did not change, so open chats need not read them again.
-    set((state) => ({ personalProfile: { ...state.personalProfile, reviewedOn: day } }));
+  finishMemoryReview(profile) {
+    set((state) => {
+      const changed = profile.notes !== state.personalProfile.notes || JSON.stringify(profile.answers) !== JSON.stringify(state.personalProfile.answers);
+      // Without changes updatedAt stays the same, so open chats need not read the memory again.
+      return { personalProfile: { ...profile, lastReviewAt: Date.now(), updatedAt: changed ? Math.max(Date.now(), state.personalProfile.updatedAt + 1) : state.personalProfile.updatedAt } };
+    });
     persist(get()); syncEngine.publish({ kind: 'profile.upsert', profile: get().personalProfile });
   },
   applyProfileUpdates(updates) {
@@ -592,6 +596,14 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
           if (typeof proposal.payload.expected === 'string' && !deletionSnapshotMatches(proposal.payload.expected, target)) return;
           if (event) get().removeEvent(targetId); else get().removeTask(targetId);
         }
+      }
+      if (proposal.kind === 'profile.update') {
+        const { field, line, value } = proposal.payload;
+        const profile = typeof line === 'string' && typeof value === 'string' ? replaceUserLine(get().personalProfile, { field: field as ProfileField | 'notes', line, value }) : null;
+        // The user has edited that line since: leave the proposal pending rather than guess.
+        if (!profile) return;
+        set({ personalProfile: { ...profile, updatedAt: Math.max(Date.now(), profile.updatedAt + 1) } });
+        syncEngine.publish({ kind: 'profile.upsert', profile: get().personalProfile });
       }
       if (proposal.kind === 'calendar.create') {
         const { title, start, end, projectId } = proposal.payload;
