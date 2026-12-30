@@ -48,7 +48,7 @@ const startBroker = async () => {
   return child;
 };
 const call = (path, options = {}, user = 'owner') => fetch(`${origin}${path}`, { ...options, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${user}` } });
-const available = async () => { const status = await (await call('/api/ai/status?claude=1')).json(); return status.providers.claude === true; };
+const available = async () => { const status = await (await call('/api/ai/status?claude=1')).json(); return status.providers.claude === true && !status.claudeInstalled; }; // Installed is only reported without a paired computer.
 const ask = async () => {
   const response = await call('/api/ai/complete', { method: 'POST', body: JSON.stringify({ provider: 'claude', messages: [{ role: 'user', content: 'Hola, ¿qué tal? 😀' }], context: [], permissions: {} }) });
   const body = await response.json();
@@ -62,7 +62,9 @@ const connect = async () => {
   const { code } = await (await call('/api/ai/claude/pair', { method: 'POST' })).json();
   if (windows) {
     // The window waits for a key at the end, so the input is closed. Nothing may keep this command open.
-    execFileSync('cmd.exe', ['/d', '/c', join(published, 'conectar-claude.cmd')], { input: '\r\n', stdio: ['pipe', 'inherit', 'inherit'], timeout: 300_000, env: { ...process.env, NOTEHUB_PAIR_CODE: code } });
+    const installer = spawn('cmd.exe', ['/d', '/c', join(published, 'conectar-claude.cmd')], { stdio: ['pipe', 'inherit', 'inherit'], timeout: 300_000, env: { ...process.env, NOTEHUB_PAIR_CODE: code } });
+    installer.stdin.end('\r\n');
+    await new Promise((resolve) => installer.on('exit', resolve));
   } else {
     const program = join(published, 'claude-bridge.mjs');
     execFileSync(process.execPath, [program, 'pair', origin, code], { env, stdio: 'inherit' });
