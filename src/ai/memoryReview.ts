@@ -42,7 +42,6 @@ export function memoryReviewContext(profile: PersonalProfile, chatThreads: Recor
   const earlier = write(messages.filter((message) => message.id.startsWith(REVIEW_MESSAGE_PREFIX)).slice(-5));
   const lines = memoryLines(profile);
   return [
-    { id: 'today', type: 'date', content: `${localDay(now)}, ${now.toLocaleDateString('en-US', { weekday: 'long' })}` },
     { id: 'memory', type: 'memory-lines', content: sections.map(({ field, label }) => `## ${field} = ${label}\n${lines.filter((line) => line.field === field).map((line) => `[${line.id}] ${line.ai ? 'AI' : 'USER'}: ${line.text}`).join('\n') || '(empty)'}`).join('\n') },
     ...(recent ? [{ id: 'recent', type: 'recent-user-messages', content: recent }] : []),
     ...(earlier ? [{ id: 'earlier', type: 'earlier-review-messages', content: earlier }] : []),

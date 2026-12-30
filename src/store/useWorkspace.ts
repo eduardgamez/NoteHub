@@ -3,6 +3,7 @@ import { completedSets, finishedWorkout } from '../gym/workout';
 import { isGymKind, type GymPayload } from '../ai/gymAccess';
 import { isDemoRoutine, isDemoWorkout } from '../gym/demoData';
 import { richBlockContent } from '../ai/blockContent';
+import { updatedEvent, updatedTask } from '../ai/calendarUpdate';
 import { deletionSnapshotMatches, deletionSnapshotHasId } from '../ai/deletionProposal';
 import { create } from 'zustand';
 import { seedWorkspace } from '../data/seed';
@@ -634,6 +635,17 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
         if (!profile) return;
         set({ personalProfile: { ...profile, updatedAt: Math.max(Date.now(), profile.updatedAt + 1) } });
         syncEngine.publish({ kind: 'profile.upsert', profile: get().personalProfile });
+      }
+      if (proposal.kind === 'calendar.update' || proposal.kind === 'task.update') {
+        const { eventId, taskId, expected } = proposal.payload;
+        const event = proposal.kind === 'calendar.update' ? get().calendarEvents.find((item) => item.id === eventId) : undefined;
+        const task = proposal.kind === 'task.update' ? get().tasks.find((item) => item.id === taskId) : undefined;
+        const target = event ?? task;
+        // Changed or deleted since the proposal: it stays pending until its current data is reviewed.
+        if (!target || typeof expected !== 'string' || !deletionSnapshotMatches(expected, target)) return;
+        const nextEvent = event && updatedEvent(event, proposal.payload), nextTask = task && updatedTask(task, proposal.payload);
+        if (nextEvent) get().updateEvent(nextEvent);
+        if (nextTask) get().updateTask(nextTask);
       }
       if (proposal.kind === 'calendar.create') {
         const { title, start, end, projectId } = proposal.payload;
