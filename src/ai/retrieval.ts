@@ -1,4 +1,5 @@
 import { reminderDone, isAllDayReminder } from '../lib/reminderTime';
+import { localDateText } from './currentTime';
 import type { AIContextItem } from './provider';
 import type { CanvasBlock, Note, WorkspaceStateData } from '../types';
 import type { AIPermissions } from './permissions';
@@ -33,9 +34,9 @@ export function retrieveWorkspaceContext(query: string, data: WorkspaceStateData
   }));
 
   if (!options.projectId) {
-    if (!permissions || permissions.inspectCalendar) data.calendarEvents.filter((event) => score(event.title, queryTerms) > 0 || /calendar|free|available|when|study|exam/i.test(query)).slice(0, 12).forEach((event) => context.push({ id: event.id, type: 'calendar-event', content: `${event.title}: ${event.start}–${event.end}` }));
-    data.tasks.filter((task) => score(task.title, queryTerms) > 0 || /task|remind|checklist|todo/i.test(query)).slice(0, 12).forEach((task) => context.push({ id: task.id, type: 'task', content: `${task.reminder ? 'Reminder' : 'Task'} · ${reminderDone(task) ? 'Done' : 'Open'}: ${task.title}${task.due ? ` · due ${task.due}${isAllDayReminder(task) ? ' (todo el día, sin hora)' : ''}` : ''}` }));
-    if ((!permissions || permissions.inspectGym) && /gym|workout|train|press|row|calf|weight|exercise|progress/i.test(query)) data.workouts.slice(-12).forEach((workout) => context.push({ id: workout.id, type: 'workout', content: `${workout.title} ${workout.startedAt}: ${workout.exercises.map((entry) => `${data.exercises.find((exercise) => exercise.id === entry.exerciseId)?.name}: ${entry.sets.map((set) => `${set.weight}kg×${set.reps} RIR${set.rir ?? '?'}`).join(', ')}`).join('; ')}` }));
+    if (!permissions || permissions.inspectCalendar) data.calendarEvents.filter((event) => score(event.title, queryTerms) > 0 || /calendar|free|available|when|study|exam/i.test(query)).slice(0, 12).forEach((event) => context.push({ id: event.id, type: 'calendar-event', content: `${event.title}: ${localDateText(event.start)}–${localDateText(event.end)}` }));
+    data.tasks.filter((task) => score(task.title, queryTerms) > 0 || /task|remind|checklist|todo/i.test(query)).slice(0, 12).forEach((task) => context.push({ id: task.id, type: 'task', content: `${task.reminder ? 'Reminder' : 'Task'} · ${reminderDone(task) ? 'Done' : 'Open'}: ${task.title}${task.due ? ` · due ${localDateText(task.due)}${isAllDayReminder(task) ? ' (todo el día, sin hora)' : ''}` : ''}` }));
+    if ((!permissions || permissions.inspectGym) && /gym|workout|train|press|row|calf|weight|exercise|progress/i.test(query)) data.workouts.slice(-12).forEach((workout) => context.push({ id: workout.id, type: 'workout', content: `${workout.title} ${localDateText(workout.startedAt)}: ${workout.exercises.map((entry) => `${data.exercises.find((exercise) => exercise.id === entry.exerciseId)?.name}: ${entry.sets.map((set) => `${set.weight}kg×${set.reps} RIR${set.rir ?? '?'}`).join(', ')}`).join('; ')}` }));
   }
 
   return context.sort((a, b) => (b._score ?? 1) - (a._score ?? 1)).slice(0, 20).map(({ id, type, content }) => ({ id, type, content }));
@@ -64,19 +65,19 @@ export type WorkspaceSection = 'calendar' | 'tasks' | 'gym' | 'context';
 export function readWorkspaceSection(data: WorkspaceStateData, section: WorkspaceSection, query: string, options: { projectId?: string; permissions?: AIPermissions } = {}): AIContextItem[] {
   const queryTerms = terms(query);
   const checklistText = (items: Array<{ text: string; done: boolean }> = []) => items.length ? ` · checklist: ${items.map((item) => `${item.done ? '✓' : '○'} ${item.text}`).join('; ')}` : '';
-  const taskItem = (task: WorkspaceStateData['tasks'][number]): AIContextItem => ({ id: task.id, type: 'task', content: `${task.reminder ? 'Reminder' : 'Task'} · ${reminderDone(task) ? 'Done' : 'Open'}: ${task.title}${task.due ? ` · due ${task.due}${isAllDayReminder(task) ? ' (todo el día, sin hora)' : ''}` : ''}${task.projectId ? ` · project=${task.projectId}` : ''}${checklistText(task.checklist)}` });
+  const taskItem = (task: WorkspaceStateData['tasks'][number]): AIContextItem => ({ id: task.id, type: 'task', content: `${task.reminder ? 'Reminder' : 'Task'} · ${reminderDone(task) ? 'Done' : 'Open'}: ${task.title}${task.due ? ` · due ${localDateText(task.due)}${isAllDayReminder(task) ? ' (todo el día, sin hora)' : ''}` : ''}${task.projectId ? ` · project=${task.projectId}` : ''}${checklistText(task.checklist)}` });
   const inProject = (projectId?: string) => !options.projectId || projectId === options.projectId;
   const result: AIContextItem[] = [];
   if (section === 'calendar' && options.permissions?.inspectCalendar !== false) {
     // Calendar access is workspace-wide, even inside a project chat. Rank, never discard.
-    [...data.calendarEvents].sort((a, b) => score(`${b.title} ${b.notes ?? ''}`, queryTerms) - score(`${a.title} ${a.notes ?? ''}`, queryTerms)).forEach((event) => result.push({ id: event.id, type: 'calendar-event', content: `${event.title}: ${event.start}–${event.end}${event.projectId ? ` · project=${event.projectId}` : ''}${event.notes ? ` · ${event.notes}` : ''}${checklistText(event.checklist)}` }));
+    [...data.calendarEvents].sort((a, b) => score(`${b.title} ${b.notes ?? ''}`, queryTerms) - score(`${a.title} ${a.notes ?? ''}`, queryTerms)).forEach((event) => result.push({ id: event.id, type: 'calendar-event', content: `${event.title}: ${localDateText(event.start)}–${localDateText(event.end)}${event.projectId ? ` · project=${event.projectId}` : ''}${event.notes ? ` · ${event.notes}` : ''}${checklistText(event.checklist)}` }));
     data.tasks.filter((task) => task.reminder || task.due).forEach((task) => result.push(taskItem(task)));
   }
   if (section === 'tasks') {
     [...data.tasks].sort((a, b) => score(b.title, queryTerms) - score(a.title, queryTerms)).forEach((task) => result.push(taskItem(task)));
   }
   if (section === 'gym' && options.permissions?.inspectGym !== false) {
-    data.workouts.slice(-20).forEach((workout) => result.push({ id: workout.id, type: 'workout', content: `${workout.title} ${workout.startedAt}: ${workout.exercises.map((entry) => `${data.exercises.find((exercise) => exercise.id === entry.exerciseId)?.name ?? entry.exerciseId}: ${entry.sets.map((set) => `${set.weight}kg×${set.reps} RIR${set.rir ?? '?'}`).join(', ')}`).join('; ')}` }));
+    data.workouts.slice(-20).forEach((workout) => result.push({ id: workout.id, type: 'workout', content: `${workout.title} ${localDateText(workout.startedAt)}: ${workout.exercises.map((entry) => `${data.exercises.find((exercise) => exercise.id === entry.exerciseId)?.name ?? entry.exerciseId}: ${entry.sets.map((set) => `${set.weight}kg×${set.reps} RIR${set.rir ?? '?'}`).join(', ')}`).join('; ')}` }));
   }
   if (section === 'context' && options.permissions?.readProjectContext !== false) {
     data.projects.filter((project) => inProject(project.id)).forEach((project) => project.context.forEach((item) => result.push({ id: `project:${project.id}:${item.id}`, type: 'project-context', content: `${project.title} · ${item.label}: ${item.value}` })));
