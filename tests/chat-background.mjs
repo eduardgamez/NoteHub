@@ -70,13 +70,13 @@ try {
  if (process.env.SHOT) { await page.setViewportSize({ width: 393, height: 852 }); await page.waitForTimeout(300); await page.locator('.message.assistant').screenshot({ path: process.env.SHOT }); await page.setViewportSize({ width: 1280, height: 720 }); }
  assert.equal(await page.getByText(/^Estoy comprobando la información disponible\s*$/, { exact: true }).count(), 0);
  await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
- await page.getByRole('button', { name: 'Hoy', exact: true }).click();
+ await page.getByRole('button', { name: 'Calendario', exact: true }).click();
  await page.getByText(/^Ahora estoy contrastando los datos\s*$/, { exact: true }).waitFor();
  assert.equal(await page.getByRole('button', { name: 'Enviar', exact: true }).count(), 0);
  await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
  // Let the response finish while the chat panel is unmounted.
  await page.waitForTimeout(4500);
- await page.getByRole('button', { name: 'Hoy', exact: true }).click();
+ await page.getByRole('button', { name: 'Calendario', exact: true }).click();
  await page.getByText('Respuesta terminada en segundo plano.', { exact: true }).waitFor();
  assert.equal(await page.getByRole('button', { name: 'Enviar', exact: true }).isEnabled(), true);
  assert.equal(await page.locator('.chat-progress').count(), 0);
@@ -96,7 +96,7 @@ try {
  await page.getByRole('button', { name: 'Enviar', exact: true }).click();
  await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
  await page.waitForTimeout(2200);
- await page.getByRole('button', { name: 'Hoy', exact: true }).click();
+ await page.getByRole('button', { name: 'Calendario', exact: true }).click();
  await page.getByText('Codex no ha enviado actividad durante demasiado tiempo. Vuelve a intentarlo.', { exact: true }).waitFor();
  assert.equal(await page.getByRole('button', { name: 'Enviar', exact: true }).isEnabled(), true);
  console.log('Background chat passed with real broker and simulated Codex: live commentary, remount, duplicate prevention and completion while hidden.');

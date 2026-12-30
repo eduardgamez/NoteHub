@@ -20,13 +20,13 @@ try {
   await page.evaluate(async () => { (await import('/src/store/useWorkspace.ts')).useWorkspace.getState().setAiOpen(false); });
   await button('Gimnasio').click(); await button('Entrenamiento vacío').click(); await button('Minimizar entrenamiento').click();
   await page.locator('.app-dock-workout').waitFor();
-  await page.locator('.app-tabs').getByText('Hoy').click(); await button('Ajustes').click();
+  await page.locator('.app-tabs').getByText('Calendario').click(); await button('Ajustes').click();
   await button('Mostrar el gimnasio').click();
   await page.locator('.app-dock-workout').waitFor({ state: 'detached' });
-  assert.deepEqual(await page.locator('.app-tabs button').allTextContents(), ['Hoy', 'Proyectos']);
+  assert.deepEqual(await page.locator('.app-tabs button').allTextContents(), ['Calendario', 'Proyectos']);
   if (process.env.SHOT) { await button('Mostrar el gimnasio').scrollIntoViewIfNeeded(); await page.waitForTimeout(300); await page.screenshot({ path: process.env.SHOT }); }
   const trace = async (where) => assert.ok(!/gimnasio|entren/i.test(await frame.innerText()), `gym shown in ${where}`);
-  for (const name of ['Hoy', 'Proyectos']) { await page.locator('.app-tabs').getByText(name).click(); await trace(name); }
+  for (const name of ['Calendario', 'Proyectos']) { await page.locator('.app-tabs').getByText(name).click(); await trace(name); }
   await page.evaluate(async () => { (await import('/src/store/useWorkspace.ts')).useWorkspace.getState().setActiveView('profile'); });
   await page.getByRole('heading', { name: 'Memoria' }).waitFor(); await trace('Memoria');
   await button('Abrir la IA').click(); await page.getByText('¿Qué me queda hoy?').waitFor(); await trace('IA');

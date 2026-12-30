@@ -94,7 +94,7 @@ try {
   await page.locator('.title-block h1', { hasText: 'Cache memory' }).waitFor();
 
   // Calendar and gym
-  await button('Hoy').click();
+  await button('Calendario').click();
   await button('Crear').click();
   const creation = page.getByRole('dialog', { name: 'Crear en el calendario' });
   await creation.getByRole('button', { name: 'Recordatorio', exact: true }).click();

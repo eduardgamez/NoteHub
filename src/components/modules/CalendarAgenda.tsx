@@ -1,3 +1,4 @@
+import { SlidingSet } from '../SlidingSet';
 import { t } from '../../i18n';
 import { Fragment, useState } from 'react';
 import { Bell, Check, ChevronDown } from 'lucide-react';
@@ -59,5 +60,5 @@ export function DayAgenda({ day, now, events, tasks, onOpenEvent, onOpenTask, on
 
 export function WeekStrip({ day, now, busy, onPick }: { day: Date; now: Date; busy: (day: Date) => boolean; onPick: (day: Date) => void }) {
   const start = monday(day);
-  return <div className="week-strip">{weekdays.map((label, index) => { const date = addDays(start, index); return <button type="button" key={index} className={`${sameDay(date, day) ? 'active' : ''} ${sameDay(date, now) ? 'today' : ''}`} aria-label={capital(format(date, { weekday: 'long', day: 'numeric' }))} aria-pressed={sameDay(date, day)} onClick={() => onPick(date)}><span>{label}</span><strong>{date.getDate()}</strong><i className={busy(date) ? 'busy' : ''} /></button>; })}</div>;
+  return <SlidingSet mark="strong" className="week-strip">{weekdays.map((label, index) => { const date = addDays(start, index); return <button type="button" key={index} className={`${sameDay(date, day) ? 'active' : ''} ${sameDay(date, now) ? 'today' : ''}`} aria-label={capital(format(date, { weekday: 'long', day: 'numeric' }))} aria-pressed={sameDay(date, day)} onClick={() => onPick(date)}><span>{label}</span><strong>{date.getDate()}</strong><i className={busy(date) ? 'busy' : ''} /></button>; })}</SlidingSet>;
 }
