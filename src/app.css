@@ -715,7 +715,7 @@ h1, h2, h3 { text-wrap: balance; }
 .permission-grid button { flex: none; width: 52px; height: 32px; padding: 3px; border: 0; border-radius: 16px; background: var(--line-strong); transition: background .18s; }.permission-grid button.enabled { background: var(--accent); }
 .permission-grid i { width: 26px; height: 26px; display: block; border-radius: 50%; background: var(--panel); transition: transform .18s var(--ease); }.permission-grid .enabled i { transform: translateX(20px); }
 .status-chip { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
-.workspace-backups { margin-top: 12px; }.workspace-backups summary { min-height: 44px; display: flex; align-items: center; color: var(--accent); font-weight: 550; cursor: pointer; }.workspace-backups button { min-height: 44px; }
+.workspace-backups { display: flex; flex-wrap: wrap; gap: 10px; }
 .profile-prompt { border-bottom: 1px solid var(--line); }
 .profile-prompt summary { min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--text-soft); font-size: 15px; font-weight: 550; cursor: pointer; list-style: none; }.profile-prompt summary::-webkit-details-marker { display: none; }
 .profile-prompt summary svg { flex: none; color: var(--muted); transition: transform .18s var(--ease); }.profile-prompt[open] summary svg { transform: rotate(180deg); }
