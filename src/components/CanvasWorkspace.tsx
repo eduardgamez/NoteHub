@@ -1,7 +1,8 @@
 import { t } from '../i18n';
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Copy, GripVertical, Sparkles, Trash2, X } from 'lucide-react';
+import { Copy, GripVertical, Trash2, X } from 'lucide-react';
+import { AIMark } from './AIMark';
 import { useWorkspace } from '../store/useWorkspace';
 import { captureTextSelection } from '../ai/textSelection';
 import type { AITextSelection, BlockType, CanvasBlock, Point } from '../types';
@@ -480,11 +481,11 @@ export function CanvasWorkspace() {
     {selection.length > 0 && <div className="selection-bar" role="toolbar" aria-label={t('Bloques seleccionados')}>
       <span aria-live="polite">{selection.length} {selection.length === 1 ? t('bloque') : t('bloques')}</span>
       {movable && <button type="button" className="drag" aria-label={t('Arrastrar para mover los bloques')} title={t('Arrastra para mover')} onPointerDown={(event) => { event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); startReorder(movable.id, event.clientX, event.clientY); }} onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) moveReorder(movable.id, event.clientX, event.clientY); }} onPointerUp={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) endReorder(movable.id); }} onPointerCancel={() => endReorder(movable.id, true)}><GripVertical size={20} /></button>}
-      <button type="button" aria-label={t('Preguntar a la IA por los bloques')} title={t('Preguntar a la IA')} onClick={() => askAI()}><Sparkles size={20} /></button>
+      <button type="button" aria-label={t('Preguntar a la IA por los bloques')} title={t('Preguntar a la IA')} onClick={() => askAI()}><AIMark size={17} /></button>
       <button type="button" aria-label={t('Duplicar los bloques')} title={t('Duplicar')} disabled={!movable} onClick={() => useWorkspace.getState().duplicateSelectedBlocks()}><Copy size={19} /></button>
       <button type="button" aria-label={t('Eliminar los bloques')} title={t('Eliminar')} disabled={!movable} onClick={() => useWorkspace.getState().removeSelectedBlocks()}><Trash2 size={19} /></button>
       <button type="button" aria-label={t('Quitar la selección')} title={t('Quitar la selección')} onClick={clearSelection}><X size={20} /></button>
     </div>}
-    {crossTextPosition && createPortal(<div className="text-selection-tools" ref={crossTextToolsRef} style={crossTextPosition}><button type="button" className="format-bubble selection-ai-bubble" title={t('Enviar selección a la IA')} aria-label={t('Enviar selección a la IA')} onPointerDown={(event) => event.preventDefault()} onClick={() => { const selection = captureTextSelection(crossTextRangeRef.current, note.id, pageRef.current); if (selection) askAI(selection); setCrossTextPosition(null); }}><Sparkles size={15} /></button></div>, document.body)}
+    {crossTextPosition && createPortal(<div className="text-selection-tools" ref={crossTextToolsRef} style={crossTextPosition}><button type="button" className="format-bubble selection-ai-bubble" title={t('Enviar selección a la IA')} aria-label={t('Enviar selección a la IA')} onPointerDown={(event) => event.preventDefault()} onClick={() => { const selection = captureTextSelection(crossTextRangeRef.current, note.id, pageRef.current); if (selection) askAI(selection); setCrossTextPosition(null); }}><AIMark size={15} /></button></div>, document.body)}
   </main>;
 }

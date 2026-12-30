@@ -1,7 +1,8 @@
 import { BrandMark } from './BrandMark';
 import { t } from '../i18n';
 import { useEffect, useState } from 'react';
-import { Brain, Calendar, Dumbbell, Folder, Search, Settings, Sparkles } from 'lucide-react';
+import { Brain, Calendar, Dumbbell, Folder, Search, Settings } from 'lucide-react';
+import { AIMark } from './AIMark';
 import { useGymDraft } from '../gym/draft';
 import { useGymOn } from '../gym/section';
 import { clock } from '../gym/format';
@@ -56,7 +57,7 @@ export function AppDock() {
     {workout && <button className="app-dock-workout" onClick={() => { setExpanded(true); navigate('gym'); }}><Dumbbell size={18} /><span>{workout.title}</span><strong><WorkoutClock /></strong></button>}
     <div>
       <SlidingSet as="nav" className="app-tabs" aria-label={t('Principal')}>{shownTabs.map(([id, label, Icon]) => <button key={id} className={active === id ? 'active' : ''} aria-current={active === id ? 'page' : undefined} onClick={() => navigate(id)}><Icon size={22} /><span>{label}</span></button>)}</SlidingSet>
-      <button className="app-dock-ai ai-panel-opener" aria-label={t('Abrir la IA')} onClick={() => setAiOpen(true)}><Sparkles size={23} /></button>
+      <button className="app-dock-ai ai-panel-opener" aria-label={t('Abrir la IA')} onClick={() => setAiOpen(true)}><AIMark size={21} /></button>
     </div>
   </div>;
 }

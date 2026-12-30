@@ -100,6 +100,7 @@ h1, h2, h3 { text-wrap: balance; }
 .panel-resizer:hover::after, .panel-resizer.dragging::after { background: var(--accent); }
 .project-sidebar-toggle, .ai-panel-toggle { position: absolute; z-index: 20; top: 14px; width: 48px; height: 48px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--panel-raised); color: var(--text); box-shadow: var(--shadow); animation: fade .2s ease-out; transition: transform .14s var(--ease); }
 .project-sidebar-toggle { left: 16px; }
+.ai-mark { font-weight: 700; line-height: 1; letter-spacing: .01em; }
 .ai-panel-toggle { right: 16px; background: var(--accent); color: var(--on-accent); }
 .ai-panel-toggle.low { top: auto; bottom: 24px; width: 60px; height: 60px; right: 24px; }
 .narrow .project-sidebar { position: fixed; z-index: 60; inset: 0 56px 0 0; width: auto; height: auto; padding-top: var(--safe-t); padding-bottom: var(--safe-b); border: 0; border-radius: 0 28px 28px 0; box-shadow: var(--shadow); }
