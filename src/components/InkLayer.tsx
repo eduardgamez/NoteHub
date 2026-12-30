@@ -1,7 +1,16 @@
-import { memo, useMemo, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
 import { useWorkspace } from '../store/useWorkspace';
 import type { Point, ToolMode } from '../types';
 import { nearestBlock, projectStroke, type DocumentLayout } from '../lib/documentInk';
+import { isPhone } from '../lib/responsive';
+import { watchTwoFingerPan } from '../lib/twoFingerPan';
+
+// A second finger that lands this soon means the first one was not drawing: it
+// was the start of a two-finger scroll.
+const SETTLE_TIME = 300;
+const SETTLE_DISTANCE = 24;
+// Erasing starts a little later than the touch, so scrolling never erases.
+const ERASE_DELAY = 150;
 
 interface InkLayerProps {
   noteId: string;
@@ -37,8 +46,40 @@ export function InkLayer({ noteId, mode, toWorld, layout, moving }: InkLayerProp
   // Mapping from screen to page coordinates, measured once per stroke so the
   // pen never forces a layout read on every sample.
   const mapping = useRef({ x: 0, y: 0, scale: 1 });
+  // The finger that is drawing or erasing on a phone; null for a pen or a mouse.
+  const finger = useRef<{ time: number; x: number; y: number; moved: number; erase: Point[] } | null>(null);
+  const layer = useRef<SVGSVGElement>(null);
+  const panning = useRef(false);
+  const stopGlide = useRef<() => void>(() => {});
+  const active = mode === 'ink' || mode === 'eraser';
+  // Phones have no pen: one finger draws and two scroll. Tablets keep the
+  // fingers for scrolling, so a palm resting next to the pencil never draws.
+  const fingerDraws = active && isPhone();
 
   const visible = useMemo(() => strokes.map((stroke) => projectStroke(stroke, blocks, layout)).filter((stroke) => stroke !== null), [strokes, blocks, layout]);
+
+  useEffect(() => {
+    const viewport = layer.current?.closest<HTMLElement>('.document-viewport');
+    if (!fingerDraws || !viewport || !layer.current) return;
+    const pan = watchTwoFingerPan(viewport, layer.current, {
+      canStart: () => {
+        const touch = finger.current;
+        return !touch || performance.now() - touch.time < SETTLE_TIME || touch.moved < SETTLE_DISTANCE;
+      },
+      onStart: () => { panning.current = true; discard(); },
+      onEnd: () => { panning.current = false; },
+    });
+    stopGlide.current = pan.stopGlide;
+    return () => { pan.stop(); panning.current = false; stopGlide.current = () => {}; discard(); };
+  }, [fingerDraws, mode, noteId]);
+
+  function discard() {
+    activePointer.current = null;
+    finger.current = null;
+    currentRef.current = [];
+    if (frame.current !== null) { cancelAnimationFrame(frame.current); frame.current = null; }
+    currentPath.current?.setAttribute('d', '');
+  }
 
   function pagePoint(clientX: number, clientY: number, pressure: number): Point {
     const { x, y, scale } = mapping.current;
@@ -66,15 +107,17 @@ export function InkLayer({ noteId, mode, toWorld, layout, moving }: InkLayerProp
   function pointerDown(event: React.PointerEvent<SVGSVGElement>) {
     if (event.shiftKey) return;
     if (mode !== 'ink' && mode !== 'eraser') return;
-    // Fingers and the palm scroll the page; only the pen or a mouse draws.
-    if (event.pointerType === 'touch') return;
-    if (activePointer.current !== null) return;
+    const touch = event.pointerType === 'touch';
+    if (touch && !fingerDraws) return;
+    if (activePointer.current !== null || panning.current) return;
+    stopGlide.current();
     event.preventDefault();
     activePointer.current = event.pointerId;
     event.currentTarget.setPointerCapture(event.pointerId);
     const origin = toWorld(0, 0), unit = toWorld(1, 1);
     mapping.current = { x: origin.x, y: origin.y, scale: 1 / ((unit.x - origin.x) || 1) };
-    if (mode === 'eraser') { eraseAt(toWorld(event.clientX, event.clientY)); return; }
+    finger.current = touch ? { time: performance.now(), x: event.clientX, y: event.clientY, moved: 0, erase: [] } : null;
+    if (mode === 'eraser') { erase(toWorld(event.clientX, event.clientY)); return; }
     currentRef.current = [];
     currentPath.current?.setAttribute('stroke', inkColor);
     currentPath.current?.setAttribute('stroke-width', String(inkWidth));
@@ -84,7 +127,9 @@ export function InkLayer({ noteId, mode, toWorld, layout, moving }: InkLayerProp
 
   function pointerMove(event: React.PointerEvent<SVGSVGElement>) {
     if (activePointer.current !== event.pointerId) return;
-    if (mode === 'eraser') { eraseAt(toWorld(event.clientX, event.clientY)); return; }
+    const touch = finger.current;
+    if (touch) touch.moved = Math.max(touch.moved, Math.hypot(event.clientX - touch.x, event.clientY - touch.y));
+    if (mode === 'eraser') { erase(toWorld(event.clientX, event.clientY)); return; }
     const coalesced = event.nativeEvent.getCoalescedEvents?.();
     const events = coalesced?.length ? coalesced : [event.nativeEvent];
     for (const item of events) addPoint(pagePoint(item.clientX, item.clientY, item.pressure));
@@ -95,7 +140,11 @@ export function InkLayer({ noteId, mode, toWorld, layout, moving }: InkLayerProp
     if (activePointer.current !== event.pointerId) return;
     activePointer.current = null;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-    if (mode === 'eraser') return;
+    const touch = finger.current;
+    // iOS took the touch for itself (a notification, the home gesture).
+    if (touch && event.type === 'pointercancel' && touch.moved < SETTLE_DISTANCE) { discard(); return; }
+    finger.current = null;
+    if (mode === 'eraser') { touch?.erase.forEach(eraseAt); return; }
     if (event.type === 'pointerup') addPoint(pagePoint(event.clientX, event.clientY, event.pressure));
     const current = currentRef.current;
     currentRef.current = [];
@@ -117,13 +166,21 @@ export function InkLayer({ noteId, mode, toWorld, layout, moving }: InkLayerProp
     });
   }
 
+  function erase(point: Point) {
+    const touch = finger.current;
+    if (!touch) { eraseAt(point); return; }
+    touch.erase.push(point);
+    if (performance.now() - touch.time < ERASE_DELAY) return;
+    touch.erase.forEach(eraseAt);
+    touch.erase = [];
+  }
+
   function eraseAt(point: Point) {
     const hit = visible.find((stroke) => point.x >= stroke.bounds.x - 10 && point.x <= stroke.bounds.x + stroke.bounds.width + 10 && point.y >= stroke.bounds.y - 10 && point.y <= stroke.bounds.y + stroke.bounds.height + 10 && stroke.points.some((sample) => Math.hypot(sample.x - point.x, sample.y - point.y) < 14));
     if (hit) removeStroke(noteId, hit.id);
   }
 
-  const active = mode === 'ink' || mode === 'eraser';
-  return <svg className={`ink-layer ${active ? 'active' : ''} ${mode === 'eraser' ? 'eraser' : ''}`} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp}>
+  return <svg ref={layer} className={`ink-layer ${active ? 'active' : ''} ${fingerDraws ? 'finger-draws' : ''} ${mode === 'eraser' ? 'eraser' : ''}`} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp}>
     {visible.map((stroke) => <StrokePath key={stroke.id} points={stroke.points} color={stroke.color} width={stroke.width} transform={moving?.ids.includes(stroke.id) ? `translate(${moving.dx} ${moving.dy})` : undefined} />)}
     <path ref={currentPath} stroke={inkColor} strokeWidth={inkWidth} fill="none" strokeLinecap="round" strokeLinejoin="round" />
   </svg>;

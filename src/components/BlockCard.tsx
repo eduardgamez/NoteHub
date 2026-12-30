@@ -247,6 +247,9 @@ export const BlockCard = memo(function BlockCard({ block, zoom, selected, active
     updateCurrent({ execution: result });
   }
 
+  const running = block.execution?.status === 'loading' || block.execution?.status === 'running';
+  const runLabel = block.execution?.status === 'loading' ? t('Cargando Python') : block.execution?.status === 'running' ? t('Ejecutando') : t('Ejecutar');
+
   return <article
     ref={blockRef}
     className={`canvas-block type-${block.type} ${block.isTitle ? 'title-block' : ''} ${selected ? 'selected' : ''} ${active ? 'active-block' : ''} ${reorderClass}`}
@@ -305,7 +308,7 @@ export const BlockCard = memo(function BlockCard({ block, zoom, selected, active
     {(block.type === 'text' || block.type === 'list') && <div className={`rich-block ${block.type === 'list' ? 'list-rich-block' : ''}`} contentEditable suppressContentEditableWarning onBlur={(event) => updateContent(event.currentTarget.innerHTML)} dangerouslySetInnerHTML={{ __html: block.content }} />}
 
     {block.type === 'code' && <div className="code-block">
-      <div className="code-header"><span><i className="python-dot" /><select value={block.language ?? 'python'} onChange={(event) => updateCurrent({ language: event.target.value, execution: undefined }, true)}><option value="python">Python</option><option value="c">C</option><option value="javascript">JavaScript</option><option value="typescript">TypeScript</option><option value="sql">SQL</option></select></span>{(block.language ?? 'python') === 'python' && <button onClick={() => void runPython()} disabled={block.execution?.status === 'loading' || block.execution?.status === 'running'}>{block.execution?.status === 'loading' || block.execution?.status === 'running' ? <LoaderCircle className="spin" size={13} /> : <Play size={13} fill="currentColor" />} {block.execution?.status === 'loading' ? t('Cargando Python') : block.execution?.status === 'running' ? t('Ejecutando') : t('Ejecutar')}</button>}</div>
+      <div className="code-header"><span><i className="python-dot" /><select value={block.language ?? 'python'} onChange={(event) => updateCurrent({ language: event.target.value, execution: undefined }, true)}><option value="python">Python</option><option value="c">C</option><option value="javascript">JavaScript</option><option value="typescript">TypeScript</option><option value="sql">SQL</option></select></span>{(block.language ?? 'python') === 'python' && <button type="button" className="run-code" title={runLabel} aria-label={runLabel} onClick={() => void runPython()} disabled={running}>{running ? <LoaderCircle className="spin" size={13} /> : <Play size={13} fill="currentColor" />}</button>}</div>
       <pre contentEditable suppressContentEditableWarning spellCheck={false} onBlur={(event) => updateContent(event.currentTarget.textContent ?? '')} dangerouslySetInnerHTML={{ __html: highlightCode(block.content, block.language) }} />
       {(block.language ?? 'python') === 'python' && <CodeOutput block={block} />}
     </div>}
@@ -457,7 +460,7 @@ function TableBlock({ block, zoom }: { block: CanvasBlock; zoom: number }) {
 
 function CodeOutput({ block }: { block: CanvasBlock }) {
   const output = block.execution;
-  if (!output || output.status === 'idle') return <div className="code-output"><span>›</span><span>{t('Ejecuta para ver el resultado')}</span></div>;
+  if (!output || output.status === 'idle') return null;
   if (output.status === 'loading' || output.status === 'running') return <div className="code-output running"><LoaderCircle className="spin" size={12} /><span>{output.status === 'loading' ? t('Cargando Python…') : t('Ejecutando…')}</span></div>;
   return <div className={`code-result ${output.status}`}>
     {output.stdout && <pre>{output.stdout}</pre>}{output.result && <pre>{output.result}</pre>}{output.html && <div className="python-html" dangerouslySetInnerHTML={{ __html: output.html }} />}{output.image && <img src={output.image} alt={t('Gráfico de Python')} />}{output.error && <pre className="traceback">{output.error}</pre>}

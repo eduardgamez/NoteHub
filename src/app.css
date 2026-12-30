@@ -382,7 +382,9 @@ h1, h2, h3 { text-wrap: balance; }
 }
 /* These labels live on the document, which phones show at under half its size. */
 .document-mode .code-header { font-size: 17px; text-transform: none; letter-spacing: 0; }
-.document-mode .code-header button { height: 28px; padding: 0 12px; border-radius: 14px; font-family: inherit; font-size: 16px; }
+.document-mode .code-header button { position: relative; width: 40px; height: 28px; padding: 0; justify-content: center; border-radius: 14px; }
+/* A fingertip's worth of room around the triangle, at any page scale. The header is too low for it, so it reaches down into the corner of the code. */
+@media (pointer: coarse) { .document-mode .code-header button::after { content: ''; position: absolute; top: -5px; right: -12px; width: calc(44px / var(--doc-zoom, 1)); height: calc(44px / var(--doc-zoom, 1)); } }
 .document-mode .code-header button svg { width: 15px; height: 15px; }
 .document-mode :is(.code-output, .code-result) { font-size: 16px; }
 .document-mode .add-item { margin: 8px 0 0 31px; font-size: 20px; }
@@ -519,6 +521,7 @@ h1, h2, h3 { text-wrap: balance; }
 .ai-context-remove, .ai-context-help { flex: none; width: 34px; height: 34px; padding: 0; display: grid; place-items: center; border: 0; background: transparent; color: var(--muted); }
 .ai-context-help svg, .ai-context-remove svg { width: 16px; height: 16px; }
 .ai-context-tip { position: absolute; right: 0; bottom: calc(100% + 4px); padding: 9px 14px; border-radius: 14px; background: var(--panel-raised); box-shadow: var(--shadow); color: var(--text); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .14s; }
+.ai-context-tip-line { display: block; margin-top: 6px; }
 .ai-context-tip.open { opacity: 1; visibility: visible; }
 .ai-context-tip svg { vertical-align: -2px; }
 @media (hover: hover) { .ai-context-help:hover + .ai-context-tip { opacity: 1; visibility: visible; } }
