@@ -571,6 +571,9 @@ h1, h2, h3 { text-wrap: balance; }
 .gym-set.completed input { background: transparent; color: var(--on-soft); }
 .gym-cell:has(small) input { padding-bottom: 12px; }
 .gym-cell small { position: absolute; left: 0; right: 0; bottom: 2px; color: var(--muted); font-size: 11.5px; line-height: 13px; text-align: center; font-variant-numeric: tabular-nums; pointer-events: none; }
+.gym-base { position: absolute; z-index: 2; top: 0; right: calc(100% + 5px); width: 44px; height: 38px; padding-top: 4px; border-radius: 12px; background: var(--accent-soft); box-shadow: 0 0 0 2px var(--panel); color: var(--on-soft); font-size: 10.5px; font-weight: 500; line-height: 11px; text-align: center; animation: fade .14s ease-out; }
+.gym-set .gym-base input { position: absolute; inset: 0; height: 100%; padding: 13px 0 0; background: transparent; color: inherit; font-size: 16px; font-weight: 600; }
+.gym-base input::placeholder { color: inherit; opacity: .6; }
 .gym-set-number { width: 38px; height: 40px; padding: 0; border: 0; border-radius: 12px; background: transparent; color: var(--text-soft); font-size: 17px; font-weight: 600; }
 .gym-set-number.warmup { color: var(--orange); }.gym-set-number.failure { color: var(--red); }.gym-set-number.drop { color: #8576d6; }
 .gym-check { position: relative; justify-self: end; width: 36px; height: 36px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--hover); color: var(--faint); transition: background .16s, transform .16s var(--ease); }

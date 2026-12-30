@@ -113,6 +113,8 @@ export interface Exercise {
   category: string;
   equipment: string;
   notes?: string;
+  /** Kg the empty bar or machine weighs, as the user last noted it. Only a reminder: nothing adds it to a set. */
+  baseWeight?: number;
   /** Names other apps give it, chosen by the user in an import. */
   importNames?: string[];
 }

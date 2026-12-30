@@ -42,6 +42,8 @@ const setCount = (count: number) => `${count} ${count === 1 ? t('serie') : t('se
 // A cleared number falls back to 0; without this, typing after it reads "097.5".
 const numberFrom = (input: HTMLInputElement) => { if (/^0+\d/.test(input.value)) input.value = input.value.replace(/^0+(?=\d)/, ''); return Number(input.value); };
 const RestMark = ({ seconds }: { seconds: number }) => <span className="gym-rest" title={t('Descanso antes de esta serie')}><Timer size={11} aria-hidden />{clock(seconds)}</span>;
+// Bars, machines and exercises of unknown equipment can weigh something before they are loaded.
+const canHaveBase = (exercise?: Exercise) => Boolean(exercise && (exercise.baseWeight || bodyShare(exercise.id) == null && !['Mancuernas', 'Polea', 'Peso corporal'].includes(exercise.equipment)));
 const exerciseName = (names: ExerciseMap, id: string) => names.get(id)?.name ?? t('Ejercicio');
 
 export function GymView() {
@@ -178,6 +180,17 @@ function ActiveWorkout({ names, exercises, workouts, best, onFinish, onMinimize,
   </>;
 }
 
+/** Reminds what the empty bar or machine weighs while a weight is typed. The set keeps the total the user writes. */
+function BaseWeight({ exercise }: { exercise: Exercise }) {
+  function save(value: number) {
+    const { exercises, upsertExercise } = useWorkspace.getState();
+    const saved = [...exercises, ...exerciseCatalog].find((item) => item.id === exercise.id) ?? exercise;
+    upsertExercise({ ...saved, baseWeight: Math.min(500, value) || undefined });
+  }
+  return <label className="gym-base">{t('Base')}<input aria-label={t('Peso de la barra o la máquina vacía')} type="number" inputMode="decimal" min="0" max="500" step=".5" placeholder="—" value={exercise.baseWeight ?? ''} onFocus={(event) => event.target.select()}
+    onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) save(value); }} /></label>;
+}
+
 /** The exercises, sets and notes of a workout, in progress or already finished. */
 function WorkoutExercises({ workout: active, names, exercises, workouts, best, finished, onChange, onExercise, onCreate, onDone }: {
   workout: Workout; names: ExerciseMap; exercises: Exercise[]; workouts: Workout[]; best: Map<string, number>; finished?: boolean;
@@ -186,6 +199,7 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
   const [actions, setActions] = useState<string | null>(null);
   const [setMenu, setSetMenu] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
+  const [weighing, setWeighing] = useState<string | null>(null);
   const swipe = useSwipeRows();
   const ids = active.exercises.map((log) => log.exerciseId).join();
   const previous = useMemo(() => new Map(ids.split(',').filter(Boolean).map((id) => [id, previousSets(id, workouts)])), [ids, workouts]);
@@ -213,6 +227,7 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
       const record = best.get(log.exerciseId);
       const share = bodyShare(log.exerciseId);
       const title = <><ExerciseFigure exercise={names.get(log.exerciseId)} />{exerciseName(names, log.exerciseId)}{supersetLetter(active, log) && <small className="gym-superset">{t`Superserie ${supersetLetter(active, log)}`}</small>}</>;
+      const exercise = names.get(log.exerciseId);
       let position = 0;
       return <section className="gym-exercise" key={log.exerciseId}>
         <div className="gym-exercise-head">
@@ -238,7 +253,7 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
           return <div className={`gym-set ${finished && set.completed ? '' : set.completed ? 'completed' : set.edited ? '' : 'untouched'}`} key={set.id} {...swipe}>
             <button className={`gym-set-number ${set.type ?? ''}`} aria-label={t`Tipo de serie ${index + 1}`} aria-expanded={setMenu === set.id} onClick={() => setSetMenu(setMenu === set.id ? null : set.id)}>{set.type ? typeMark[set.type] : position}</button>
             {index > 0 && rests.has(set.id) && <RestMark seconds={rests.get(set.id)!} />}
-            <span className="gym-cell"><input aria-label={t`Peso serie ${index + 1}`} type="number" inputMode="decimal" min="0" step=".5" value={set.weight} onFocus={(event) => event.target.select()}
+            <span className="gym-cell" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setWeighing(null); }}>{weighing === set.id && exercise && canHaveBase(exercise) && <BaseWeight exercise={exercise} />}<input aria-label={t`Peso serie ${index + 1}`} type="number" inputMode="decimal" min="0" step=".5" value={set.weight} onFocus={(event) => { setWeighing(set.id); event.target.select(); }}
               onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { weight: value, edited: true }); }} />{before && before.weight !== set.weight && <small title={t('La vez anterior')}>{num(before.weight)}</small>}</span>
             <span className="gym-cell"><input id={`reps-${set.id}`} aria-label={t`Repeticiones serie ${index + 1}`} type="number" inputMode="numeric" min="0" step="1" value={set.reps} onFocus={(event) => event.target.select()}
               onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { reps: Math.min(999, Math.floor(value)), edited: true }); }} />{before && before.reps !== set.reps && <small title={t('La vez anterior')}>{before.reps}</small>}</span>

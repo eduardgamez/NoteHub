@@ -416,6 +416,8 @@ export const en: Record<string, string> = {
   "cuenta el {0} %": "counts {0}%",
   "reps": "reps",
   "Peso añadido": "Added weight",
+  "Base": "Base",
+  "Peso de la barra o la máquina vacía": "Weight of the empty bar or machine",
   "Fecha y hora": "Date and time",
   "Duración (min)": "Duration (min)",
   "La fecha no puede ser futura.": "The date can’t be in the future.",

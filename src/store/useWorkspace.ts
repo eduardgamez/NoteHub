@@ -95,6 +95,7 @@ interface WorkspaceStore extends WorkspaceStateData {
   addWorkout: (workout: Workout) => void;
   updateWorkout: (workout: Workout) => void;
   addExercise: (exercise: Exercise) => void;
+  upsertExercise: (exercise: Exercise) => void;
   importWorkouts: (workouts: Workout[], exercises: Exercise[]) => void;
   upsertRoutine: (routine: Routine) => void;
   removeRoutine: (id: string) => void;
@@ -545,6 +546,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
   removeRoutine(id) { set((state) => ({ routines: state.routines.filter((item) => item.id !== id) })); persist(get()); syncEngine.publish({ kind: 'routine.remove', routineId: id }); },
   removeWorkout(id) { set((state) => ({ workouts: state.workouts.filter((item) => item.id !== id) })); persist(get()); syncEngine.publish({ kind: 'workout.remove', workoutId: id }); },
   addExercise(exercise) { set((state) => ({ exercises: [...state.exercises, exercise] })); persist(get()); syncEngine.publish({ kind: 'exercise.upsert', exercise }); },
+  upsertExercise(exercise) { set((state) => ({ exercises: state.exercises.some((item) => item.id === exercise.id) ? state.exercises.map((item) => item.id === exercise.id ? exercise : item) : [...state.exercises, exercise] })); persist(get()); syncEngine.publish({ kind: 'exercise.upsert', exercise }); },
   importWorkouts(workouts, exercises) {
     const newer = <T extends { id: string }>(items: T[], changed: T[]) => { const byId = new Map(changed.map((item) => [item.id, item])); return [...items.filter((item) => !byId.has(item.id)), ...changed]; };
     set((state) => ({ workouts: newer(state.workouts, workouts), exercises: newer(state.exercises, exercises) })); persist(get());

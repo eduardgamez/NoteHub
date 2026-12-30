@@ -35,7 +35,17 @@ try {
  // Logging: values, completion, rest timer, set types, extra sets.
  await page.getByRole('button', { name: 'Empezar rutina Mi sesión' }).click();
  await page.getByLabel('Peso serie 1', { exact: true }).fill('32');
+ // The empty bar is only a reminder next to the weight being typed: noted once per exercise, never added.
+ const base = page.getByLabel('Peso de la barra o la máquina vacía');
+ assert.equal(await base.inputValue(), '');
+ await base.click(); await page.keyboard.type('20');
+ assert.equal((await store()).exercises.find((exercise) => exercise.id === 'x-press-de-banca').baseWeight, 20);
  await page.getByLabel('Repeticiones serie 1', { exact: true }).fill('10');
+ assert.equal(await base.count(), 0);
+ await page.getByLabel('Peso serie 2', { exact: true }).click();
+ assert.equal(await base.inputValue(), '20');
+ assert.equal(await page.getByLabel('Peso serie 1', { exact: true }).inputValue(), '32');
+ await page.getByLabel('Repeticiones serie 1', { exact: true }).click();
  const tick = page.getByRole('checkbox', { name: 'Completar serie 1', exact: true });
  const rest = page.getByRole('timer', { name: 'Descanso' });
  // No rest until one is chosen, at any point of the workout.
@@ -67,6 +77,10 @@ try {
  await page.evaluate(async () => (await import('/src/store/useWorkspace.ts')).useWorkspace.setState({ aiOpen: false }));
  await page.setViewportSize({ width: 375, height: 800 });
  await page.screenshot({ path: join(shots, 'gym-session-mobile.png') });
+ await page.getByLabel('Peso serie 2', { exact: true }).click();
+ assert.equal(await base.inputValue(), '20');
+ await page.locator('.gym-base').evaluate((label) => Promise.all(label.getAnimations().map((animation) => animation.finished)));
+ await page.screenshot({ path: join(shots, 'gym-base-mobile.png') });
  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
 
  // Finishing keeps completed sets only and leaves the routine as planned.
