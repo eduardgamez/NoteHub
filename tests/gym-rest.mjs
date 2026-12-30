@@ -72,20 +72,24 @@ try {
  // Nothing on the top bar is pushed out or cut.
  for (const part of ['.gym-session-time span', '.gym-since', '.gym-session-bar .gym-pill']) assert.ok(await page.locator(part).evaluate((item) => item.scrollWidth <= item.clientWidth + 1 && item.getBoundingClientRect().right <= innerWidth), part);
 
- // The one between exercises stands over the first number of the second, without making it taller.
- assert.equal(await page.locator('.gym-exercise').nth(1).locator('.gym-set-head .gym-rest').count(), 1);
- assert.equal(await page.locator('.gym-exercise').first().locator('.gym-set-head .gym-rest').count(), 0);
+ // Neither exercise grows with its clocks: the first row with one is as tall as the last without.
+ const rows = page.locator('.gym-exercise').nth(1).locator('.gym-set:not(.gym-set-head)');
+ assert.equal(Math.round((await rows.first().boundingBox()).height), Math.round((await rows.nth(3).boundingBox()).height));
+ console.log('Second exercise height:', (await page.locator('.gym-exercise').nth(1).boundingBox()).height);
+ // The one between exercises stands over the first number of the second, inside its row, and the heading stays.
+ assert.equal(await page.locator('.gym-exercise').nth(1).locator('.gym-set.completed').first().locator('.gym-rest').count(), 1);
+ assert.equal(await page.locator('.gym-exercise').first().locator('.gym-set.completed').first().locator('.gym-rest').count(), 0);
+ assert.equal(await page.locator('.gym-exercise').nth(1).locator('.gym-set-head span').first().innerText(), 'Serie');
+ for (const theme of ['light', 'dark']) { await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme); await page.clock.runFor(1000); await page.screenshot({ path: join(shots, `descanso-${theme}.png`) }); }
  console.log('Exercise height with 5 sets:', height);
 
- // Saved with the workout and shown in its history, and in the correction.
+ // Saved with the workout and shown on opening it from the history.
  await page.getByRole('button', { name: 'Terminar', exact: true }).click();
- const lines = page.locator('.gym-entry-line small');
- assert.match((await lines.first().innerText()).replace(/\s+/g, ' '), /^102,5×8 2:0\d 102,5×8 12:0\d 102,5×8$/);
- assert.match((await lines.nth(1).innerText()).replace(/\s+/g, ' ').trim(), /^1:3\d ×8 1:3\d ×8 0:3\d ×8$/);
- await page.locator('.gym-entry').scrollIntoViewIfNeeded();
- await page.screenshot({ path: join(shots, 'descanso-historial.png') });
- await page.getByRole('button', { name: 'Editar', exact: true }).click();
+ await page.locator('.gym-entry').click();
+ await tick(0, 0).or(page.getByRole('button', { name: 'Eliminar serie 1' }).first()).first().waitFor();
  assert.equal((await marks(0)).length, 2);
+ assert.match((await marks(1)).join(), /^1:3\d,1:3\d,0:3\d$/);
+ await page.screenshot({ path: join(shots, 'descanso-historial.png') });
  await page.getByRole('button', { name: 'Añadir serie' }).first().click();
  assert.equal((await marks(0)).length, 2);
  console.log('Rest clocks passed: time since the last set, rest between sets, added and unticked sets, widget ticks, history, correction and mobile width.');
