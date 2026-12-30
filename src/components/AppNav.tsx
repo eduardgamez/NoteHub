@@ -4,7 +4,7 @@ import { Brain, Calendar, Dumbbell, Folder, Search, Settings, Sparkles } from 'l
 import { useGymDraft } from '../gym/draft';
 import { useGymOn } from '../gym/section';
 import { clock } from '../gym/format';
-import { isProjectView, navigate } from '../lib/navigate';
+import { isProjectView, navigate, tabBehind } from '../lib/navigate';
 import { useWorkspace } from '../store/useWorkspace';
 import type { AppView } from '../types';
 import { SlidingSet } from './SlidingSet';
@@ -48,7 +48,8 @@ export function AppDock() {
   const { workout: draft, expanded, setExpanded } = useGymDraft();
   const shownTabs = useTabs();
   const workout = useGymOn() ? draft : null;
-  const active = current(view);
+  // Settings and search belong to no tab: the highlight stays on the one they were opened from.
+  const section = current(view), active = shownTabs.some(([id]) => id === section) ? section : tabBehind();
   if (view === 'note' || view === 'context' || view === 'search' || view === 'gym' && workout && expanded) return null;
   return <div className="app-dock">
     {workout && <button className="app-dock-workout" onClick={() => { setExpanded(true); navigate('gym'); }}><Dumbbell size={18} /><span>{workout.title}</span><strong><WorkoutClock /></strong></button>}

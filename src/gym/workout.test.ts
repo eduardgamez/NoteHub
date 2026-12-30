@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { bestWeights, completedSets, exerciseLog, finishedWorkout, newWorkout, personalRecords, recordCounts, routineFromWorkout, weeklyTotals, workoutVolume } from './workout';
+import { bestWeights, completedSets, exerciseHistory, exerciseLog, finishedWorkout, newWorkout, personalRecords, recordCounts, routineFromWorkout, weeklyTotals, workoutVolume } from './workout';
+import { lastBodyweight } from './bodyweight';
 import type { Workout } from '../types';
 const past: Workout = { id: 'past', title: 'Sesión', startedAt: '2026-09-01T10:00:00Z', exercises: [{ exerciseId: 'press', sets: [{ id: 'valid', reps: 8, weight: 20, rir: 2, completed: true }, { id: 'draft', reps: 10, weight: 100, completed: false }] }] };
 describe('workout summaries and session creation', () => {
@@ -33,5 +34,20 @@ describe('workout summaries and session creation', () => {
     const earlier: Workout = { ...past, id: 'earlier', startedAt: '2026-11-08T23:00:00' };
     const weeks = weeklyTotals([recent, earlier], 8, new Date('2026-11-15T12:00:00').getTime());
     expect(weeks.slice(-3).map((week) => [week.sessions, week.volume])).toEqual([[0, 0], [1, 160], [1, 160]]);
+  });
+  it('counts the body weight of each workout, and only where one was given', () => {
+    const pullUps = (id: string, startedAt: string, bodyweight?: number): Workout => ({ id, title: id, startedAt, bodyweight, exercises: [
+      { exerciseId: 'x-dominadas', sets: [{ id: 'a', reps: 10, weight: 0, completed: true }, { id: 'b', reps: 5, weight: 10, completed: true }] },
+      { exerciseId: 'x-flexiones', sets: [{ id: 'c', reps: 10, weight: 0, completed: true }] },
+      { exerciseId: 'x-plancha', sets: [{ id: 'd', reps: 60, weight: 0, completed: true }] },
+      { exerciseId: 'press', sets: [{ id: 'e', reps: 1, weight: 100, completed: true }] },
+    ] });
+    const old = pullUps('old', '2026-09-01T10:00:00Z'), first = pullUps('first', '2026-10-01T10:00:00Z', 80), later = pullUps('later', '2026-11-01T10:00:00Z', 75);
+    expect(workoutVolume(old)).toBe(150);
+    expect(workoutVolume(first)).toBe(80 * 10 + 90 * 5 + 512 + 100);
+    expect(lastBodyweight([later, first, old])).toBe(75);
+    expect(newWorkout(undefined, [later, first, old]).bodyweight).toBe(75);
+    expect('bodyweight' in newWorkout(undefined, [old])).toBe(false);
+    expect(exerciseHistory('x-dominadas', [first])[0].volume).toBe(1250);
   });
 });

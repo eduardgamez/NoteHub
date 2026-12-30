@@ -58,6 +58,21 @@ try {
   await option('.app-tabs', 'Calendario').tap(); await page.waitForTimeout(350);
   assert.equal(await chosen('.app-tabs'), 'Calendario'); assert.ok(await gap('.app-tabs', 'Calendario') < 1);
 
+  // The three tabs share one header: logo, title and + stay in place.
+  const places = [];
+  for (const tab of ['Calendario', 'Proyectos', 'Gimnasio']) {
+    await option('.app-tabs', tab).tap(); await page.locator('.tab-title h1', { hasText: tab }).waitFor();
+    places.push(await page.evaluate(() => ['.brand-button', '.tab-title h1', '.tab-title p', '.tab-header .primary'].map((selector) => { const box = document.querySelector(selector).getBoundingClientRect(); return [selector.endsWith('primary') ? box.right : box.left, box.top].map(Math.round); })));
+  }
+  assert.deepEqual(places[1], places[0]); assert.deepEqual(places[2], places[0]);
+  // Settings keep the highlight on the tab they came from, and go back to it.
+  await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
+  assert.equal(await chosen('.app-tabs'), 'Gimnasio');
+  await page.getByRole('button', { name: 'Volver', exact: true }).click(); await page.locator('.gym-app').waitFor();
+  // The logo returns to today.
+  await page.getByRole('button', { name: 'Ir a hoy', exact: true }).click(); await page.waitForTimeout(350);
+  assert.equal(await chosen('.app-tabs'), 'Calendario'); assert.equal(await chosen('.segmented'), 'Día');
+
   // The days of the week, too.
   const days = page.locator('.week-strip button');
   const from = await centre(days.first()), to = await centre(days.last());

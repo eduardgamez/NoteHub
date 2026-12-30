@@ -1,3 +1,4 @@
+import { TabHeader } from '../PageHeader';
 import { SlidingSet } from '../SlidingSet';
 import { language, t } from '../../i18n';
 import { useNotificationNavigation } from '../../native/navigation';
@@ -5,10 +6,10 @@ import { EditableTaskList } from './EditableTaskList';
 import { eventDone, isAllDayReminder, reminderDate, reminderDone } from '../../lib/reminderTime';
 import { addDays, capital, format, monday, monthDays, progressText, sameDay, time, weekdays } from '../../lib/dates';
 import { useNarrow } from '../../lib/responsive';
-import { navigate } from '../../lib/navigate';
+import { HOME_EVENT, navigate } from '../../lib/navigate';
 import { DayAgenda, WeekStrip } from './CalendarAgenda';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Bell, Check, ChevronLeft, ChevronRight, Plus, Search, Settings, Trash2, X } from 'lucide-react';
+import { Bell, Check, ChevronLeft, ChevronRight, Search, Trash2, X } from 'lucide-react';
 import { useWorkspace } from '../../store/useWorkspace';
 import type { CalendarEvent, ChecklistEntry, Task } from '../../types';
 
@@ -231,19 +232,17 @@ export function CalendarView() {
   const title = mode === 'day' ? capital(format(cursor, { weekday: 'long', day: 'numeric', ...(cursor.getMonth() === now.getMonth() ? {} : { month: 'short' }) }))
     : mode === 'month' ? capital(format(cursor, { month: 'long', ...(narrow && cursor.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) }))
     : (() => { const first = monday(cursor), last = addDays(first, 6); return `${first.getDate()}${first.getMonth() === last.getMonth() ? '' : ` ${format(first, { month: 'short' })}`} – ${last.getDate()} ${narrow || first.getMonth() !== last.getMonth() ? '' : language === 'es' ? 'de ' : ''}${format(last, { month: !narrow && first.getMonth() === last.getMonth() ? 'long' : 'short' })}`; })();
+  useEffect(() => { const home = () => { setCursor(new Date()); setMode(narrow ? 'day' : 'week'); }; window.addEventListener(HOME_EVENT, home); return () => window.removeEventListener(HOME_EVENT, home); }, [narrow]);
   const nowTop = ((now.getHours() + now.getMinutes() / 60) - hours[0]) / hours.length * 100;
   const agenda = <DayAgenda hours={mode === 'day'} day={cursor} now={now} events={events} tasks={datedTasks} onOpenEvent={openEvent} onOpenTask={openTask} onUpdateEvent={updateEvent} onUpdateTask={updateTask} />;
 
   return <main className={`page calendar-view mode-${mode}`} aria-label={t('Calendario')}>
-    <header className="page-header calendar-header">
-      {narrow && <button type="button" className="brand-button" aria-label={t('Ir a hoy')} onClick={() => { setCursor(new Date()); setMode('day'); }}><span className="brand-mark">N</span></button>}
-      <h1>{title}</h1>
-      {narrow && <div className="page-actions"><button type="button" className="round-button" aria-label={t('Buscar')} onClick={() => navigate('search')}><Search size={21} /></button><button type="button" className="round-button" aria-label={t('Ajustes')} onClick={() => navigate('settings')}><Settings size={21} /></button><button type="button" className="round-button primary calendar-create" aria-label={t('Crear')} onClick={startCreating}><Plus size={22} /></button></div>}
-    </header>
+    <TabHeader title={t('Calendario')} subtitle={title} addLabel={t('Crear')} onAdd={startCreating}>
+      {narrow && <button type="button" className="round-button" aria-label={t('Buscar')} onClick={() => navigate('search')}><Search size={21} /></button>}
+    </TabHeader>
     <div className="calendar-controls">
       <SlidingSet className="segmented">{modes.map(([id, label]) => <button type="button" key={id} className={mode === id ? 'active' : ''} aria-pressed={mode === id} onClick={() => setMode(id)}>{label}</button>)}</SlidingSet>
       <button type="button" className="round-button" aria-label={t('Anterior')} onClick={() => move(-1)}><ChevronLeft size={20} /></button><button type="button" className="round-button" aria-label={t('Siguiente')} onClick={() => move(1)}><ChevronRight size={20} /></button>
-      {!narrow && <button type="button" className="round-button primary calendar-create" aria-label={t('Crear')} title={t('Crear evento o recordatorio')} onClick={startCreating}><Plus size={21} /></button>}
     </div>
 
     {mode === 'month' ? <><MonthGrid narrow={narrow} cursor={cursor} onPick={setCursor} events={events} reminders={datedTasks} onOpenEvent={openEvent} onRemoveEvent={removeEvent} onOpenReminder={openTask} now={now} />{narrow && <section className="month-agenda"><h2>{capital(format(cursor, { weekday: 'long', day: 'numeric' }))}</h2>{agenda}</section>}</>

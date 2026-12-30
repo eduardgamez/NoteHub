@@ -34,7 +34,7 @@ try {
   await page.getByText('Física de Edu').first().waitFor();
   await button('Gym').click(); await button('Exercises').click();
   await page.getByText('Bench press', { exact: true }).waitFor();
-  await button('Today').click(); await button('Settings').click(); await button('Español').click();
+  await button('Calendar').click(); await button('Settings').click(); await button('Español').click();
   await button('Proyectos').waitFor();
   console.log('Language: English and back, with the user data kept.');
 } finally { await browser?.close(); try { process.kill(-server.pid); } catch { /* already closed */ } }

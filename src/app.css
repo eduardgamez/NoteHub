@@ -17,6 +17,9 @@ h1, h2, h3 { text-wrap: balance; }
 .page-header h1 { flex: 1; min-width: 0; margin: 0; overflow: hidden; font-size: 33px; font-weight: 650; line-height: 1.15; letter-spacing: -.035em; text-overflow: ellipsis; white-space: nowrap; }
 .page-actions { display: flex; align-items: center; gap: 4px; }
 .page-back { margin-left: -12px; }
+.tab-title { flex: 1; min-width: 0; }
+.page .tab-title h1 { font-size: 30px; line-height: 1.12; }
+.tab-title p { margin: 2px 0 0; overflow: hidden; color: var(--muted); font-size: 15px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
 .page-intro { margin: -10px 0 26px; max-width: 58ch; color: var(--muted); font-size: 15px; line-height: 1.5; }
 .page h2 { margin: 34px 0 10px; font-size: 19px; font-weight: 600; letter-spacing: -.015em; }
 .empty-note { margin: 0; padding: 26px 0; color: var(--muted); font-size: 15px; }
@@ -178,16 +181,18 @@ h1, h2, h3 { text-wrap: balance; }
 .project-context-divider { height: 1px; margin: 5px 10px; background: var(--line); }
 
 /* ---- Calendar ---- */
-.calendar-view { container: calendar / inline-size; display: flex; flex-direction: column; padding: 24px 24px 20px; overflow: hidden; }
-.calendar-header { flex: none; margin-bottom: 14px; padding-right: 0; }
+.calendar-view { container: calendar / inline-size; display: flex; flex-direction: column; padding: 26px 24px 20px; overflow: hidden; }
 .calendar-controls { flex: none; margin-bottom: 14px; display: flex; align-items: center; gap: 4px; }
 .calendar-controls .segmented { margin-right: auto; }
 .brand-button { flex: none; padding: 0; border: 0; background: transparent; }
 .brand-button .brand-mark { width: 36px; height: 36px; }
-.wide .calendar-view { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; column-gap: 16px; }
+.wide .calendar-view { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto auto; align-items: center; column-gap: 8px; }
+.wide .calendar-view > :is(.week-calendar, .month-calendar) { align-self: stretch; }
+.wide .calendar-view .tab-title { margin-bottom: 14px; }.wide .calendar-view .page-actions { grid-column: 3; grid-row: 1; margin-bottom: 14px; }.wide .calendar-view .calendar-controls { grid-column: 2; grid-row: 1; }
 .wide .calendar-view > :is(.week-calendar, .month-calendar) { grid-column: 1 / -1; }
 
-@container calendar (max-width: 700px) { .wide .calendar-header h1 { font-size: 24px; } }
+.wide :is(.calendar-view, .gym-top) > .tab-header { display: contents; }
+@container calendar (max-width: 700px) { .wide .calendar-view h1 { font-size: 24px; } }
 .week-calendar { --time-w: 50px; --day-w: minmax(0, 1fr); --hour-h: 54px; position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: var(--time-w) repeat(var(--days), var(--day-w)); grid-template-rows: auto auto minmax(calc(var(--hours) * var(--hour-h)), 1fr); overflow: auto; border-top: 1px solid var(--line); scrollbar-width: thin; overscroll-behavior: contain; }
 .calendar-corner, .day-heading, .calendar-prehour { background: var(--panel); }
 .day-heading { position: sticky; z-index: 6; top: 0; height: 52px; display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 14px; color: var(--muted); }
@@ -263,13 +268,13 @@ h1, h2, h3 { text-wrap: balance; }
 .agenda-now span { position: absolute; top: -9px; left: 0; padding: 1px 4px 1px 0; background: var(--panel); color: var(--red); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 .narrow .calendar-view { padding: 12px 16px calc(120px + var(--safe-b)); overflow: hidden auto; }
-.narrow .calendar-view .page-header { margin-bottom: 12px; gap: 11px; }
-.narrow .calendar-view h1 { font-size: 25px; }
-.narrow .calendar-view .page-actions { gap: 0; margin-right: -6px; }
-.narrow .calendar-view .page-actions .primary { margin-left: 4px; }
+.narrow .tab-header { min-height: 46px; margin-bottom: 12px; gap: 11px; }
+.narrow .tab-header .page-actions { gap: 0; }
+.narrow .tab-header .primary { margin-left: 4px; }
+.narrow .tab-title h1 { font-size: 24px; }.narrow .tab-title p { margin-top: 1px; font-size: 14px; }
 .narrow .calendar-view .calendar-controls { margin-bottom: 8px; }
 .narrow .mode-week { padding: 12px 0 0; overflow: hidden; }
-.narrow .mode-week > :is(.calendar-header, .calendar-controls) { margin-left: 16px; margin-right: 16px; }
+.narrow .mode-week > :is(.tab-header, .calendar-controls) { margin-left: 16px; margin-right: 16px; }
 .narrow .week-calendar { --time-w: 46px; --day-w: calc((100vw - 46px) / 3); --hour-h: 58px; padding-bottom: calc(104px + var(--safe-b)); scroll-padding-left: 46px; scroll-snap-type: x proximity; scrollbar-width: none; }
 .narrow .week-calendar::-webkit-scrollbar { display: none; }
 .narrow .day-heading { scroll-snap-align: start; }
@@ -484,11 +489,13 @@ h1, h2, h3 { text-wrap: balance; }
 @media (hover: hover) { :is(.ai-chat-toolbar-actions button, .ai-model-group button, .ai-chat-history-row, .proposal-actions button:not(.primary), .composer-actions button:not(.send-button)):hover { background: var(--hover); } .provider-empty button:hover { background: var(--accent-soft); } .ai-composer .composer-actions button:not(.send-button):hover { background: var(--line); } }
 
 /* ---- Gym ---- */
-.gym-column { max-width: 640px; min-height: 100%; margin: 0 auto; display: flex; flex-direction: column; }
+.gym-column > .gym-top + h2 { margin-top: 20px; }
+.gym-column { max-width: 720px; min-height: 100%; margin: 0 auto; display: flex; flex-direction: column; }
 .gym-app { padding-bottom: 0; }
 .gym-column::after { content: ''; flex: none; height: 60px; }
 .gym-top { margin-bottom: 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 20px; }
-.gym-top h1 { margin: 0; font-size: 33px; font-weight: 650; line-height: 44px; letter-spacing: -.035em; }
+.wide .gym-top { flex-wrap: nowrap; gap: 8px; }.wide .gym-top .page-actions { order: 1; }
+.gym-top h1 { margin: 0; overflow: hidden; font-weight: 650; letter-spacing: -.035em; text-overflow: ellipsis; white-space: nowrap; }
 .gym-nav { padding: 3px; display: flex; border-radius: 22px; background: var(--hover); }
 .gym-nav button { position: relative; min-height: 38px; padding: 0 16px; border: 0; border-radius: 19px; background: transparent; color: var(--muted); font-size: 15px; font-weight: 500; }
 .gym-nav button[data-on] { color: var(--text); font-weight: 600; }
@@ -508,8 +515,6 @@ h1, h2, h3 { text-wrap: balance; }
 .gym-icon { flex: none; width: 40px; height: 40px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--muted); }
 .gym-icon svg { width: 20px; height: 20px; }
 :is(.gym-app, .gym-sheet) button:disabled { opacity: .35; }
-.gym-label { display: flex; align-items: center; justify-content: space-between; }
-.gym-label h2 { margin: 10px 0; }
 .gym-row { display: flex; align-items: center; gap: 14px; border-bottom: 1px solid var(--line); }
 .gym-row-main { flex: 1; min-width: 0; min-height: 70px; padding: 12px 0; border: 0; background: transparent; color: var(--text); text-align: left; }
 .gym-row-main strong { display: block; font-size: 17px; font-weight: 550; letter-spacing: -.01em; }
@@ -528,6 +533,16 @@ h1, h2, h3 { text-wrap: balance; }
 .gym-exercise-name { min-width: 0; padding: 0; display: flex; align-items: center; gap: 12px; border: 0; background: transparent; color: var(--text); font-size: 18px; font-weight: 600; letter-spacing: -.015em; text-align: left; }
 .gym-app .gym-note { width: 100%; padding: 8px 0 4px; display: block; border: 0; outline: 0 !important; background: transparent; color: var(--text-soft); font-size: 15px; resize: none; }
 .gym-column > .gym-note { margin-top: 14px; }
+.gym-bodyweight { min-height: 44px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--text-soft); font-size: 15px; }
+.gym-bodyweight input { width: 74px; height: 40px; padding: 0; border: 0; border-radius: 13px; outline: 0 !important; background: var(--hover); color: var(--text); font-size: 17px; font-weight: 600; text-align: center; appearance: textfield; -moz-appearance: textfield; }
+.gym-bodyweight input::-webkit-inner-spin-button { display: none; }
+.gym-bodyweight small { color: var(--muted); font-size: 14px; }
+.gym-when { margin-top: 16px; display: grid; grid-template-columns: minmax(0, 1fr) 98px; gap: 10px; }
+.gym-when label { min-width: 0; color: var(--muted); font-size: 14px; }
+.gym-when input { width: 100%; min-width: 0; height: 46px; margin-top: 6px; padding: 0 12px; display: block; border: 0; border-radius: 13px; outline: 0 !important; background: var(--hover); color: var(--text); font-size: 16px; -webkit-appearance: none; appearance: none; }
+:is(.gym-when, .gym-bodyweight) input:focus { box-shadow: inset 0 0 0 2px var(--accent); }
+.gym-when p { grid-column: 1 / -1; margin: 0; color: var(--red); font-size: 14px; }
+.gym-set-remove { justify-self: end; }
 .gym-note::placeholder { color: var(--faint); }
 .gym-actions { padding: 6px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 15px; animation: fade .16s ease-out; }
 .gym-actions :is(button, label) { min-height: 40px; padding: 0 15px; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 20px; background: var(--hover); color: var(--text); font-weight: 500; }
@@ -615,7 +630,7 @@ h1, h2, h3 { text-wrap: balance; }
 .gym-entry-line .gym-figure { width: 34px; height: 34px; }.gym-entry-line .gym-figure + span { flex: 1; min-width: 0; }
 .gym-routine-line .gym-figure { width: 38px; height: 38px; margin-right: 10px; display: inline-grid; vertical-align: middle; }
 .gym-demo { margin: 16px 0 6px; text-align: center; }.gym-demo img { width: 100%; height: min(320px, 44dvh); display: block; border-radius: 24px; background: var(--figure); object-fit: contain; }
-.gym-demo figcaption { margin-top: 10px; color: var(--muted); font-size: 14.5px; }.gym-demo a { margin-top: 5px; display: block; color: var(--faint); font-size: 12.5px; text-decoration: none; }
+.gym-demo a { margin-top: 5px; display: block; color: var(--faint); font-size: 12.5px; text-decoration: none; }
 .gym-backdrop .gym-backdrop { z-index: 210; }
 .gym-backdrop { padding-bottom: var(--keyboard-room, 0px); }
 .gym-sheet { width: min(540px, 100vw); height: min(720px, 90%); display: flex; flex-direction: column; border-radius: 28px; background: var(--panel); box-shadow: var(--shadow); animation: pop .18s var(--ease); }
@@ -676,21 +691,20 @@ h1, h2, h3 { text-wrap: balance; }
 .narrow .pwa-toast { left: 14px; right: 14px; bottom: calc(96px + var(--safe-b)); justify-content: space-between; }
 
 /* ---- Phones ---- */
-.narrow .page:not(.calendar-view, .project-page) { padding: 14px 20px calc(130px + var(--safe-b)); }
+.narrow .page:not(.calendar-view, .project-page) { padding: 12px 16px calc(130px + var(--safe-b)); }
 .narrow .gym-app.page { padding-bottom: 0; }
 .narrow .gym-column::after { height: calc(130px + var(--safe-b)); }
 .narrow .gym-session.page { padding-top: 0; }
 .narrow .gym-session .gym-column::after { height: calc(30px + var(--safe-b) + var(--keyboard-room, 0px)); }
-.narrow .page-header { margin-bottom: 16px; }
-.narrow .page-header h1 { font-size: 30px; }
-.narrow .gym-top { margin-bottom: 14px; }.narrow .gym-top h1 { font-size: 30px; }.narrow .gym-nav { width: 100%; }.narrow .gym-nav button { flex: 1; padding: 0; }
+.narrow .page-header:not(.tab-header) { margin-bottom: 16px; }
+.narrow .page-header:not(.tab-header) h1 { font-size: 25px; }
+.narrow .gym-top { margin-bottom: 14px; display: block; }.narrow .gym-nav { width: 100%; }.narrow .gym-nav button { flex: 1; padding: 0; }
 .narrow .theme-setting { width: 100%; }.narrow .theme-setting button { flex: 1; justify-content: center; padding: 0; }
-.narrow .calendar-view .page-header h1 { font-size: 25px; }
 .narrow .project-workspace .document-viewport { padding-top: 70px; }
 /* Under 16px, iOS zooms the page when a field gets the focus. */
 @media (pointer: coarse) { .reminder-moment input, .gym-note, .gym-app .gym-note, .gym-actions select, .ink-options-row select { font-size: 16px; } }
 @media (min-width: 821px) and (max-width: 1100px) { .project-layout { --project-sidebar-w: 260px; --ai-panel-w: 330px; } .app-rail { width: 196px; } }
-@media (max-width: 370px) { .calendar-controls .segmented button { padding: 0 11px; } .narrow .calendar-view h1 { font-size: 22px; } }
+@media (max-width: 370px) { .calendar-controls .segmented button { padding: 0 11px; } .narrow .tab-title h1 { font-size: 21px; } }
 @container (max-width: 760px) { .project-workspace .document-viewport { padding-right: 8px; padding-left: 8px; } }
 @container (max-width: 520px) { .project-workspace .document-viewport { padding-right: 4px; padding-left: 4px; } }
 .settings-switch { display: grid; gap: 2px; }.settings-switch strong { font-size: 20px; font-weight: 600; letter-spacing: -.015em; }.settings-switch small { color: var(--muted); font-size: 14.5px; }

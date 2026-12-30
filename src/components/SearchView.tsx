@@ -3,7 +3,7 @@ import { t } from '../i18n';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { FileText, Search, X } from 'lucide-react';
 import { searchNotes, type NoteMatch } from '../lib/noteSearch';
-import { navigate } from '../lib/navigate';
+import { navigate, tabBehind } from '../lib/navigate';
 import { useNarrow } from '../lib/responsive';
 import { useWorkspace } from '../store/useWorkspace';
 import { PageHeader } from './PageHeader';
@@ -31,7 +31,7 @@ export function SearchView() {
   }
 
   return <main className="page search-view"><div className="page-column">
-    <PageHeader title={t('Buscar')} onBack={narrow ? () => navigate('calendar') : undefined} />
+    <PageHeader title={t('Buscar')} onBack={narrow ? () => navigate(tabBehind()) : undefined} />
     <label className="search-field"><Search size={19} /><input type="search" autoFocus aria-label={t('Buscar en las notas')} placeholder={t('Buscar en las notas')} value={query} onChange={(event) => setQuery(event.target.value)} />{query && <button type="button" aria-label={t('Borrar búsqueda')} onClick={() => setQuery('')}><X size={17} /></button>}</label>
     <div className="search-results">{query.trim() && (results.length ? results.map((result) => <button type="button" key={result.note.id} onClick={() => openResult(result)}><FileText size={19} /><span><strong>{result.note.title}</strong><small>{result.blocks[0]?.snippet ?? projects.find((project) => project.id === result.note.projectId)?.title}</small></span></button>) : <p className="empty-note">{t('No hay notas con ese texto.')}</p>)}</div>
   </div></main>;
