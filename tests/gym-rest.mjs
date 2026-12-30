@@ -29,6 +29,10 @@ try {
 
  // The clock starts with the first set and restarts with each one; the rest stays written between them.
  const height = Math.round((await page.locator('.gym-exercise').first().boundingBox()).height);
+ // Sets are ticked in order within an exercise; the next exercise does not wait.
+ await tick(0, 1).click({ force: true });
+ assert.equal(await tick(0, 1).getAttribute('aria-checked'), 'false');
+ assert.equal(await tick(1, 0).getAttribute('aria-disabled'), null);
  await tick(0, 0).click();
  await page.clock.runFor(125_000);
  assert.match(await since.innerText(), /^2:0[4-7]$/);
@@ -48,6 +52,13 @@ try {
  await tick(0, 2).click();
  assert.equal((await marks(0)).length, 1);
  await tick(0, 2).click();
+ // Unticking an earlier one keeps the later ones, and it can be ticked again.
+ await tick(0, 1).click();
+ assert.equal(await tick(0, 2).getAttribute('aria-checked'), 'true');
+ assert.equal(await tick(0, 3).getAttribute('aria-disabled'), 'true');
+ await page.clock.runFor(1000);
+ await tick(0, 1).click();
+ assert.equal(await tick(0, 3).getAttribute('aria-disabled'), null);
  await page.clock.runFor(95_000);
  await tick(1, 0).click();
  await page.clock.runFor(95_000);

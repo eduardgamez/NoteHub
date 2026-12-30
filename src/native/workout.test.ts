@@ -14,6 +14,11 @@ it('gives the widget the sets still to do, with their place in the exercise', ()
   ]);
 });
 
+it('keeps back the sets that wait for one without repetitions', () => {
+  useGymDraft.setState({ workout: { id: 'w', title: 'Empuje', startedAt: '2026-12-30T10:00:00Z', exercises: [{ exerciseId: 'bench', sets: [set('a'), set('empty', false, 0), set('b')] }, { exerciseId: 'row', sets: [set('c')] }] } });
+  expect(pendingSets(useGymDraft.getState().workout!, []).map((item) => item.id)).toEqual(['a', 'c']);
+});
+
 it('completes the set ticked on the widget once and counts the rest from that moment', () => {
   const now = Date.now(), action = { id: 'x', targetId: 'workout:w', kind: 'check' as const, itemId: 'b', done: true, at: now / 1000 - 30 };
   applyNativeAction(action);

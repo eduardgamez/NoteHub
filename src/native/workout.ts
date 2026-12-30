@@ -13,8 +13,10 @@ export interface NativeWorkout { id: string; title: string; startedAt: number; r
 export function pendingSets(workout: Workout, exercises: Exercise[]): NativeSet[] {
   // The widget reads the picture from the app itself, so only its file name travels.
   const known = new Map(allExercises(exercises).map((exercise) => [exercise.id, { exercise: exercise.name, figure: exerciseFigure(exercise)?.still.split('/').pop() }]));
-  return workout.exercises.flatMap((log) => log.sets.map((set, index) => ({ set, id: set.id, exerciseId: log.exerciseId, exercise: t('Ejercicio'), ...known.get(log.exerciseId), number: index + 1, total: log.sets.length, weight: set.weight, reps: set.reps, rest: log.restSeconds ?? DEFAULT_REST })))
-    .filter((item) => !item.set.completed && item.reps > 0).map(({ set: _set, ...item }) => item);
+  // A set without repetitions has to be filled in within the app, and those after it wait for it.
+  const blocked = (log: Workout['exercises'][number], index: number) => log.sets.slice(0, index).some((set) => !set.completed && !(set.reps > 0));
+  return workout.exercises.flatMap((log) => log.sets.map((set, index) => ({ set, blocked: blocked(log, index), id: set.id, exerciseId: log.exerciseId, exercise: t('Ejercicio'), ...known.get(log.exerciseId), number: index + 1, total: log.sets.length, weight: set.weight, reps: set.reps, rest: log.restSeconds ?? DEFAULT_REST })))
+    .filter((item) => !item.set.completed && item.reps > 0 && !item.blocked).map(({ set: _set, blocked: _blocked, ...item }) => item);
 }
 
 /** A tick made on the widget. Repeating it changes nothing. */
