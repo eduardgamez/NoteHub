@@ -1,5 +1,3 @@
-import type { AIContextItem } from './provider';
-
 const pad = (value: number) => String(value).padStart(2, '0');
 
 /** ISO date and time with the device's own offset, e.g. 2026-12-30T13:10+01:00. */
@@ -15,6 +13,6 @@ export function localDateText(value: string): string {
   return Number.isNaN(date.getTime()) ? value : localISO(date);
 }
 
-export function currentTimeContext(now: Date): AIContextItem {
+export function currentTimeContext(now: Date): { id: string; type: string; content: string } {
   return { id: 'current-time', type: 'current-time', content: `Now: ${localISO(now)} (${now.toLocaleDateString('en-US', { weekday: 'long' })}), time zone ${Intl.DateTimeFormat().resolvedOptions().timeZone}. This is the user's local time. Use it for "today", "tomorrow", "next Monday" and to tell what is already past. Workspace dates are supplied in local time; write proposal dates in local time with the correct offset for that date, never in UTC.` };
 }

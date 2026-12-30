@@ -1,5 +1,6 @@
 import type { CalendarEvent, PendingProposal, PersonalProfile } from '../types';
 import { localDateText } from './currentTime';
+import { preparedUntil } from './assistantSettings';
 import { memoryLines } from './memoryReview';
 import type { ProviderProposal } from './provider';
 
@@ -7,19 +8,12 @@ import type { ProviderProposal } from './provider';
 // Its events are ordinary events; nothing else in the app knows about it.
 export const hasStandingRequests = (profile: PersonalProfile) => memoryLines(profile).some((line) => /^encargo\b/i.test(line.text));
 
-/** Events are prepared until the end of next week, so the calendar is never filled months ahead. */
-export function preparedUntil(now: Date): Date {
-  const daysToSunday = (7 - now.getDay()) % 7;
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysToSunday + 7, 23, 59);
-}
-
-export function standingRequestContext(events: CalendarEvent[], now: Date): Array<{ id: string; type: string; content: string }> {
-  const until = preparedUntil(now);
+export function standingRequestContext(events: CalendarEvent[], now: Date, weeks?: number): Array<{ id: string; type: string; content: string }> {
+  const until = preparedUntil(now, weeks);
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const listed = events.filter((event) => new Date(event.end) >= today && new Date(event.start) <= until)
     .sort((a, b) => a.start.localeCompare(b.start)).map((event) => `${event.title}: ${localDateText(event.start)} to ${localDateText(event.end)}`);
   return [
-    { id: 'create-until', type: 'date', content: localDateText(until.toISOString()) },
     { id: 'calendar', type: 'calendar-events', content: listed.join('\n') || '(no events in this period)' },
   ];
 }
@@ -28,8 +22,8 @@ const minute = (value: unknown) => Math.floor(new Date(String(value)).getTime() 
 const name = (value: unknown) => String(value).trim().toLocaleLowerCase();
 
 /** Leaves out events that exist or were already proposed: one the user rejected or deleted must not come back every day. */
-export function missingEvents(proposals: ProviderProposal[], events: CalendarEvent[], earlier: PendingProposal[], now: Date): Array<{ title: string; start: string; end: string; projectId?: string }> {
-  const until = preparedUntil(now).getTime();
+export function missingEvents(proposals: ProviderProposal[], events: CalendarEvent[], earlier: PendingProposal[], now: Date, weeks?: number): Array<{ title: string; start: string; end: string; projectId?: string }> {
+  const until = preparedUntil(now, weeks).getTime();
   const taken = [...events, ...earlier.filter((item) => item.kind === 'calendar.create').map((item) => item.payload as { title: unknown; start: unknown; end: unknown })]
     .map((item) => ({ title: name(item.title), start: minute(item.start), end: minute(item.end) }));
   return proposals.flatMap(({ kind, payload }) => {

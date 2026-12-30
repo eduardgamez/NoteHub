@@ -135,10 +135,12 @@ export interface ChatAttachment { id: string; name: string; mime: string; size: 
 export interface ChatMessageRecord { id: string; role: 'user' | 'assistant'; content: string; createdAt: number; sources?: Array<{ title: string; url: string }>; attachments?: ChatAttachment[] }
 export interface AITextSelection { noteId: string; text: string; blockIds: string[] }
 export type ProfileField = 'classes' | 'routines' | 'events' | 'style' | 'background' | 'topics';
-export interface PersonalProfile { answers: Partial<Record<ProfileField, string>>; notes: string; updatedAt: number; /** When the AI last reviewed the whole memory. */ lastReviewAt?: number }
+/** What the user chose about the AI's own initiatives, and what it has already asked. */
+export interface AssistantState { weeksAhead?: number; cleanupEveryDays?: number; askedWeeksAhead?: boolean; askedCleanup?: boolean; lastCleanupAt?: number; lastQuestionAt?: number; suggested?: string[] }
+export interface PersonalProfile { answers: Partial<Record<ProfileField, string>>; notes: string; updatedAt: number; /** When the AI last reviewed the whole memory. */ lastReviewAt?: number; assistant?: AssistantState }
 export interface ProfileUpdate { field: ProfileField | 'notes'; value: string; replace?: Array<{ field: ProfileField | 'notes'; value: string }> }
 export interface ChatSession { id: string; scope: string; title: string; createdAt: number; updatedAt: number; model?: string; profileSummary?: string; profileReadAt?: number }
-export type ProposalKind = 'context.update' | 'calendar.create' | 'calendar.update' | 'calendar.delete' | 'task.create' | 'task.update' | 'task.delete' | 'file.update' | 'file.block.create' | 'file.block.delete' | 'file.create' | 'profile.update';
+export type ProposalKind = 'context.update' | 'calendar.create' | 'calendar.update' | 'calendar.delete' | 'calendar.cleanup.delete' | 'task.create' | 'task.update' | 'task.delete' | 'file.update' | 'file.block.create' | 'file.block.delete' | 'file.create' | 'profile.update';
 export interface PendingProposal {
   id: string;
   threadId: string;

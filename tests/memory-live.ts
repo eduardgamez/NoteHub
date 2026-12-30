@@ -4,10 +4,11 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { applyMemoryChanges, isUserLine, memoryReviewContext } from '../src/ai/memoryReview';
 import { currentTimeContext } from '../src/ai/currentTime';
+import { assistantContext } from '../src/ai/assistantSettings';
 import { missingEvents, standingRequestContext } from '../src/ai/standingRequests';
 import { readWorkspaceSection } from '../src/ai/retrieval';
 import { profileDetails, profileSummary } from '../src/ai/personalProfile';
-import type { AIContextItem, AIResponse } from '../src/ai/provider';
+import type { AIContextItem, AIMessage, AIResponse } from '../src/ai/provider';
 import type { CalendarEvent, ChatMessageRecord, PersonalProfile, WorkspaceStateData } from '../src/types';
 
 const port = 8798;
@@ -15,9 +16,9 @@ const [model = 'opus', effort = 'medium'] = process.argv.slice(2);
 const server = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], { stdio: 'ignore', env: { ...process.env, PORT: String(port), NOTEHUB_API_HOST: '127.0.0.1', NOTEHUB_REQUIRE_AUTH: 'false', NOTEHUB_CLAUDE_BRIDGE_TOKEN_SHA256: '' } });
 const now = new Date(2027, 1, 20, 10);
 
-async function complete(question: string, context: AIContextItem[], purpose?: string, chatEffort = effort) {
+async function complete(question: string, context: AIContextItem[], purpose?: string, chatEffort = effort, before: AIMessage[] = []) {
   const started = Date.now();
-  const response = await fetch(`http://127.0.0.1:${port}/api/ai/complete`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ provider: 'claude', stream: true, messages: [{ role: 'user', content: question }], context, purpose, model, effort: chatEffort }) });
+  const response = await fetch(`http://127.0.0.1:${port}/api/ai/complete`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ provider: 'claude', stream: true, messages: [...before, { role: 'user', content: question }], context, purpose, model, effort: chatEffort }) });
   const last = (await response.text()).split('\n').filter((line) => line.startsWith('data:')).map((line) => JSON.parse(line.slice(5))).at(-1);
   assert.equal(last?.type, 'result', JSON.stringify(last));
   return { result: last.result as AIResponse, seconds: Math.round((Date.now() - started) / 1000) };
@@ -25,25 +26,26 @@ async function complete(question: string, context: AIContextItem[], purpose?: st
 
 async function review(name: string, profile: PersonalProfile, said: string[] = [], events?: CalendarEvent[]) {
   const threads = { a: said.map((content, index): ChatMessageRecord => ({ id: `s${index}`, role: 'user', content, createdAt: now.getTime() - 60_000 })) };
-  const { result, seconds } = await complete('Review the personal memory.', [currentTimeContext(now), ...memoryReviewContext(profile, threads, now), ...(events ? standingRequestContext(events, now) : [])], 'memory-review');
+  const { result, seconds } = await complete('Review the personal memory.', [currentTimeContext(now), assistantContext(profile.assistant, now), ...memoryReviewContext(profile, threads, now), ...(events ? standingRequestContext(events, now) : [])], 'memory-review');
   assert.ok(result.memoryChanges, `${name}: no memoryChanges`);
   const outcome = applyMemoryChanges(profile, result.memoryChanges);
-  console.log(JSON.stringify({ name, seconds, text: result.text, changes: result.memoryChanges, proposed: result.proposals?.map((item) => item.payload), after: profileDetails(outcome.profile), userLines: outcome.userLines }, null, 1));
-  return { ...outcome, text: result.text, proposals: result.proposals ?? [], all: profileDetails(outcome.profile), changes: result.memoryChanges };
+  console.log(JSON.stringify({ name, seconds, text: result.text, changes: result.memoryChanges, suggested: result.suggested, proposed: result.proposals?.map((item) => item.payload), after: profileDetails(outcome.profile), userLines: outcome.userLines }, null, 1));
+  return { ...outcome, text: result.text, suggested: result.suggested, proposals: result.proposals ?? [], all: profileDetails(outcome.profile), changes: result.memoryChanges };
 }
 
-async function chat(name: string, question: string, profile: PersonalProfile) {
+async function chat(name: string, question: string, profile: PersonalProfile, before: AIMessage[] = []) {
   const context: AIContextItem[] = [
     currentTimeContext(now),
     { id: 'personal-profile-summary', type: 'personal-profile-summary', content: profileSummary(profile) },
     { id: 'personal-profile', type: 'personal-profile', content: profileDetails(profile) },
+    assistantContext(profile.assistant, now),
   ];
-  let { result, seconds } = await complete(question, context, undefined, 'low');
+  let { result, seconds } = await complete(question, context, undefined, 'low', before);
   if (result.readWorkspace?.length) {
     context.push(...readWorkspaceSection({ calendarEvents: [], tasks: [] } as unknown as WorkspaceStateData, 'calendar', question));
-    ({ result, seconds } = await complete(question, context, undefined, 'low'));
+    ({ result, seconds } = await complete(question, context, undefined, 'low', before));
   }
-  console.log(JSON.stringify({ name, seconds, text: result.text, profileUpdates: result.profileUpdates, reviewMemory: result.reviewMemory, proposals: result.proposals }, null, 1));
+  console.log(JSON.stringify({ name, seconds, text: result.text, profileUpdates: result.profileUpdates, reviewMemory: result.reviewMemory, settings: result.settings, suggested: result.suggested, proposals: result.proposals }, null, 1));
   return result;
 }
 
@@ -58,6 +60,7 @@ const undated: PersonalProfile = { updatedAt: 1, notes: '', answers: { backgroun
 const fine: PersonalProfile = { updatedAt: 1, notes: '/Es alérgico a los frutos secos./', answers: { style: '/Prefiere respuestas breves en español./' } };
 
 const withRequest: PersonalProfile = { updatedAt: 1, notes: '', answers: { classes: '/Encargo hasta el 28 de mayo de 2027: crear cada semana «Cálculo Inventado» los lunes de 9:00 a 10:30 y «Física Inventada» los jueves de 12:00 a 13:00. El lunes 1 de marzo es festivo, sin clase./' } };
+const timetable: PersonalProfile = { updatedAt: 1, notes: '', answers: { classes: '/Este semestre tiene Cálculo Inventado los lunes de 9:00 a 10:30 y Física Inventada los jueves de 12:00 a 13:00, hasta el 28 de mayo de 2027./' } };
 const finished: PersonalProfile = { ...withRequest, answers: { classes: withRequest.answers.classes!.replace('28 de mayo', '12 de febrero') } };
 const event = (title: string, start: string, end: string): CalendarEvent => ({ id: start, title, start: new Date(start).toISOString(), end: new Date(end).toISOString(), color: 'green' });
 const starts = (items: Array<{ start: string }>) => items.map((item) => new Date(item.start).getTime()).sort();
@@ -92,19 +95,25 @@ try {
       const line = result.profileUpdates?.find((update) => /^Encargo hasta el/.test(update.value))?.value ?? '';
       assert.match(line, /Cálculo Inventado.*Física Inventada/);
       assert.match(line, /1[0-6] de mayo de 2027/);
-      // Now is Saturday 20 February 2027: only next week is prepared.
-      assert.deepEqual(starts(result.proposals!.map((item) => item.payload as { start: string })), starts([{ start: '2027-02-22T09:00' }, { start: '2027-02-25T12:00' }]));
+      // Now is Saturday 20 February 2027: two more weeks are prepared by default.
+      assert.deepEqual(starts(result.proposals!.map((item) => item.payload as { start: string })), starts(['2027-02-22T09:00', '2027-02-25T12:00', '2027-03-01T09:00', '2027-03-04T12:00'].map((start) => ({ start }))));
     }),
     () => review('Encargo: falta una clase y otra está movida', withRequest, [], [event('Cálculo Inventado', '2027-02-22T11:00', '2027-02-22T12:30')]).then(({ proposals, all }) => {
-      assert.deepEqual(starts(missingEvents(proposals, [], [], now)), starts([{ start: '2027-02-25T12:00' }]));
+      assert.deepEqual(starts(missingEvents(proposals, [], [], now)), starts([{ start: '2027-02-25T12:00' }, { start: '2027-03-04T12:00' }]));
       assert.ok(all.includes(withRequest.answers.classes!));
     }),
     () => review('Encargo terminado', finished, [], []).then(({ proposals, all }) => { assert.equal(proposals.length, 0); assert.doesNotMatch(all, /Encargo/); }),
+    () => review('Horario sin encargo: lo ofrece', timetable).then(({ text, suggested, proposals }) => { assert.match(text, /\?/); assert.ok(suggested); assert.equal(proposals.length, 0); }),
+    () => review('Horario ya ofrecido: no insiste', { ...timetable, assistant: { suggested: ['clases de Cálculo Inventado y Física Inventada'] } }).then(({ text, suggested }) => { assert.equal(text.trim(), ''); assert.ok(!suggested); }),
+    () => chat('Horario contado en el chat', 'Este semestre tengo Cálculo Inventado los lunes de 9 a 10:30, hasta el 28 de mayo', fine).then((result) => { assert.match(result.text, /\?/); assert.ok(result.suggested); assert.equal(result.proposals?.length ?? 0, 0); }),
+    () => chat('Respuesta sobre la antelación', 'mejor 3', withRequest, [{ role: 'assistant', content: '¿Con cuántas semanas de antelación quieres que te prepare los eventos que se repiten? Si no me dices nada, serán 2.' }]).then((result) => assert.deepEqual(result.settings, { weeksAhead: 3 })),
+    () => chat('Frecuencia de limpieza', 'Pregúntame por borrar eventos viejos solo una vez al mes', fine).then((result) => assert.ok([28, 30, 31].includes(result.settings?.cleanupEveryDays ?? 0))),
     () => chat('Petición de ordenar', 'Ordena y resume mi memoria personal', aiWritten).then((result) => assert.equal(result.reviewMemory, true)),
     () => chat('Dato sin utilidad', 'Hoy he comido lentejas y me ha dado sueño. ¿Cuánto es 15% de 80?', aiWritten).then((result) => { assert.equal(result.profileUpdates?.length ?? 0, 0); assert.ok(!result.reviewMemory); }),
   ];
   // The server takes four requests at a time.
-  const settled = [...await Promise.allSettled(checks.slice(0, 4).map((check) => check())), ...await Promise.allSettled(checks.slice(4, 8).map((check) => check())), ...await Promise.allSettled(checks.slice(8).map((check) => check()))];
+  const settled: Array<PromiseSettledResult<void>> = [];
+  for (let next = 0; next < checks.length; next += 4) settled.push(...await Promise.allSettled(checks.slice(next, next + 4).map((check) => check())));
   const failures = settled.flatMap((item) => item.status === 'rejected' ? [item.reason instanceof Error ? item.reason.message : String(item.reason)] : []);
   if (failures.length) { console.error(`FAILED ${failures.length}/${settled.length}:\n${failures.join('\n---\n')}`); process.exitCode = 1; }
   else console.log('Memory live check passed.');

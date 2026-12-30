@@ -17,6 +17,8 @@ import { updatedEvent, updatedTask } from '../ai/calendarUpdate';
 import { validBlockContent } from '../ai/blockContent';
 import { getInkTranscript } from '../ai/inkTranscript';
 import { isUserLine, needsDailyReview } from '../ai/memoryReview';
+import { askPending } from '../ai/askPending';
+import { assistantContext, validSettings, withSuggestion } from '../ai/assistantSettings';
 import { eventTime } from '../ai/standingRequests';
 import { REMOVED_LINE, mayRetryReview, runMemoryReview } from '../ai/runMemoryReview';
 import { profileDetails, profileSummary, validProfileUpdates } from '../ai/personalProfile';
@@ -253,6 +255,7 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
         ...attachmentContext(conversation),
         { id: 'personal-profile-summary', type: 'personal-profile-summary', content: personalSummary || '(empty profile)' },
         ...(!greetingOnly ? [{ id: 'personal-profile', type: 'personal-profile', content: profileDetails(profileAtSend) }] : []),
+        ...(!greetingOnly && permissions.inspectCalendar ? [assistantContext(profileAtSend.assistant, new Date())] : []),
         ...(!greetingOnly ? [workspaceFileMap(data, access), ...(!global && note ? [{ id: note.id, type: 'current-file', content: `Open file: ${note.title}; project: ${project?.title ?? note.projectId}` }] : [])] : []),
       ];
       const page = document.querySelector<HTMLElement>('.document-page');
@@ -364,6 +367,7 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
         if (response.model) state.setChatSessionModel(sendingThreadId, subscription ? codexModels.find((item) => item.id === response.model)?.label ?? response.model : formatModelLabel(providerName, response.model));
         state.appendChatMessage(sendingThreadId, newChatMessage('assistant', response.text, [...sourceLinks.values()]));
         if (profileUpdates.length && useWorkspace.getState().personalProfile.updatedAt === profileAtSend.updatedAt) state.applyProfileUpdates(profileUpdates);
+        state.updateAssistant({ ...validSettings(response.settings), ...withSuggestion(profileAtSend.assistant, response.suggested), ...(response.suggested ? { lastQuestionAt: Date.now() } : {}) });
         if (response.proposals?.length) state.enqueueProposals(response.proposals.map((proposal) => {
           if (proposal.kind === 'calendar.delete' || proposal.kind === 'task.delete') {
             const event = proposal.kind === 'calendar.delete';
@@ -392,6 +396,7 @@ export function AIChat({ global = false, compact = false, home = false }: AIChat
           const reviewed = await runMemoryReview(sendingThreadId, { model: providerId === 'gemini' ? selectedModel || undefined : subscription ? selectedCodexModel || undefined : undefined, effort: subscription ? reviewEffort : undefined, signal });
           if (!reviewed && requested && !signal?.aborted) setError({ threadId: sendingThreadId, message: 'No he podido revisar la memoria personal. Vuelve a pedírmelo en un momento.' });
         }
+        if (!signal?.aborted) askPending(sendingThreadId);
       }
     } catch (caught) {
       // Stopped by the user: the message stays in the chat, ready to be resent.

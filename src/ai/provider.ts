@@ -1,6 +1,6 @@
 import { apiUrl } from '../native/bridge';
 import { readProgressStream } from './progressStream';
-import type { ProfileUpdate, ProposalKind } from '../types';
+import type { AssistantState, ProfileUpdate, ProposalKind } from '../types';
 import type { MemoryChange } from './memoryReview';
 import { cloudSync } from '../sync/cloudSync';
 import { getProviderKey } from './keyVault';
@@ -19,7 +19,7 @@ export interface ProviderProposal {
   after: string;
   payload: Record<string, unknown>;
 }
-export interface AIResponse { text: string; progress?: string; proposals?: ProviderProposal[]; profileUpdates?: ProfileUpdate[]; readFiles?: string[]; readBlocks?: string[]; readInk?: string[]; readWorkspace?: Array<'calendar' | 'tasks' | 'gym' | 'context' | 'profile'>; searchWeb?: boolean; reviewMemory?: boolean; memoryChanges?: MemoryChange[]; model?: string; sources?: Array<{ title: string; url: string }> }
+export interface AIResponse { text: string; progress?: string; proposals?: ProviderProposal[]; profileUpdates?: ProfileUpdate[]; readFiles?: string[]; readBlocks?: string[]; readInk?: string[]; readWorkspace?: Array<'calendar' | 'tasks' | 'gym' | 'context' | 'profile'>; searchWeb?: boolean; reviewMemory?: boolean; memoryChanges?: MemoryChange[]; settings?: Pick<AssistantState, 'weeksAhead' | 'cleanupEveryDays'>; suggested?: string; model?: string; sources?: Array<{ title: string; url: string }> }
 export interface GeminiModelOption { id: string; label: string; profile: 'fast' | 'reasoning' }
 export interface CodexModelOption { id: string; label: string; default: boolean; defaultReasoningEffort: string; supportedReasoningEfforts: Array<{ reasoningEffort: string; description: string }> }
 export interface ProviderStatus { openai: boolean; anthropic: boolean; gemini: boolean; codex: boolean; claude: boolean; codexInstalled?: boolean; claudeInstalled?: boolean; claudeProblem?: string | null; models?: Record<ProviderId, string> }
