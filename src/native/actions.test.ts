@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { useWorkspace } from '../store/useWorkspace';
 import { applyNativeAction } from './actions';
 import { nativeItems } from './bridge';
-vi.mock('../lib/storage', () => ({ loadWorkspace: vi.fn(), scheduleSave: vi.fn(), preserveWorkspace: vi.fn() }));
+vi.mock('../lib/storage', () => ({ loadWorkspace: vi.fn(), scheduleSave: vi.fn(), preserveInBackground: vi.fn() }));
 vi.mock('../sync/syncEngine', () => ({ syncEngine: { publish: vi.fn() } }));
 beforeEach(() => useWorkspace.setState({ tasks: [{ id: 'reminder', title: 'Gastos', reminder: true, done: false, due: '2026-09-30', checklist: [{ id: 'check', text: 'Revisar', done: false }] }] }));
 it('replays a native check idempotently instead of toggling it twice', () => {

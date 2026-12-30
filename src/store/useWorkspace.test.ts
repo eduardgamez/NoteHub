@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { seedWorkspace } from '../data/seed';
 import { loadWorkspace } from '../lib/storage';
 import { cloudSync } from '../sync/cloudSync';
@@ -6,12 +6,24 @@ import { syncEngine } from '../sync/syncEngine';
 import type { PendingProposal } from '../types';
 import type { SyncOperation } from '../sync/syncEngine';
 
-vi.mock('../lib/storage', () => ({ loadWorkspace: vi.fn(), preserveWorkspace: vi.fn().mockResolvedValue(undefined), scheduleSave: vi.fn() }));
+vi.mock('../lib/storage', () => ({ loadWorkspace: vi.fn(), preserveInBackground: vi.fn(), scheduleSave: vi.fn() }));
 vi.mock('../sync/syncEngine', () => ({ syncEngine: { publish: vi.fn(), subscribe: vi.fn() } }));
 
 import { aiOpensByDefault, useWorkspace } from './useWorkspace';
 
 describe('workspace hydration across devices', () => {
+  // The cloud copy is only read when needed, so an unused reply must not reach the next test.
+  afterEach(() => { vi.restoreAllMocks(); });
+  it('opens this device’s copy without waiting for the network', async () => {
+    const local = { ...structuredClone(seedWorkspace), syncUserId: 'me', projects: [{ id: 'mine', title: 'Mine', emoji: '◇', context: [] }] };
+    vi.mocked(loadWorkspace).mockResolvedValueOnce(local);
+    vi.spyOn(cloudSync, 'savedSessionUserId').mockResolvedValueOnce('me');
+    const session = vi.spyOn(cloudSync, 'sessionUserId').mockReturnValue(new Promise(() => {}));
+    const snapshot = vi.spyOn(cloudSync, 'loadSnapshot').mockReturnValue(new Promise(() => {}));
+    await useWorkspace.getState().hydrate();
+    expect(useWorkspace.getState().projects.map((project) => project.id)).toEqual(['mine']);
+    expect(session).not.toHaveBeenCalled(); expect(snapshot).not.toHaveBeenCalled();
+  });
   it('starts with a blank chat while preserving history for explicit selection', async () => {
     const local = structuredClone(seedWorkspace);
     local.chatSessions = { old: { id: 'old', scope: 'global', title: 'Previous chat', createdAt: 1, updatedAt: 2 } };

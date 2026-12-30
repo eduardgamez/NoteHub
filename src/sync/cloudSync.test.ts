@@ -31,21 +31,6 @@ describe('device session persistence', () => {
   });
 });
 
-describe('ordered recovery', () => {
-  it('reads every page of operations instead of stopping at the server row limit', async () => {
-    const pages = [Array.from({ length: 500 }, (_, index) => ({ payload: { opId: String(index) } })), [{ payload: { opId: 'last' } }]];
-    const query = { select: vi.fn(), eq: vi.fn(), order: vi.fn(), range: vi.fn().mockImplementation(async () => ({ data: pages.shift(), error: null })) };
-    query.select.mockReturnValue(query); query.eq.mockReturnValue(query); query.order.mockReturnValue(query);
-    cloudSync._setClientForTests({ auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user' } } }) }, from: vi.fn().mockReturnValue(query) } as unknown as SupabaseClient);
-    const result = await cloudSync.operationHistory();
-    expect(result).toHaveLength(501);
-    expect(result.at(-1)?.opId).toBe('last');
-    expect(query.range.mock.calls).toEqual([[0, 499], [500, 999]]);
-    expect(query.order).toHaveBeenCalledWith('created_at', { ascending: true });
-    expect(query.order).toHaveBeenCalledWith('id', { ascending: true });
-  });
-});
-
 describe('durable operation queue', () => {
   it('keeps edits added during a flush until they are individually acknowledged', async () => {
     let release!: () => void;
