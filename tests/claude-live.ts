@@ -62,10 +62,20 @@ try {
     console.log(JSON.stringify({ summary: text }));
     return text;
   };
+  const pastQuestion = '¿Cuántas cosas tuve en total en el calendario entre marzo y abril de 2026?';
+  const checkPast = (answer: Awaited<ReturnType<typeof ask>>) => {
+    assert.ok(answer.read.includes('calendar-past'), 'it asks for older entries when the question is about them');
+    assert.match(answer.result.text, /\b60\b/);
+  };
+  if (process.argv[3] === 'past') {
+    (await Promise.all([1, 2, 3].map(() => ask(pastQuestion, crowded)))).forEach(checkPast);
+    console.log('Older entries check passed.');
+    server.kill(); process.exit(0);
+  }
   const [deletion, nothing, search, moved, reminder, found, past, summary] = await Promise.all([ask(question, full), ask(question, empty), ask('Busca en internet qué versión de Node.js es la LTS actual', empty),
     ask('Mueve el dentista al 14 de enero a las 17:00', full), ask('Pon el recordatorio inventado para el 20 de enero, todo el día, y añádele una lista con pan y leche', full), ask('¿Cuánto vale el laboratorio de óptica?', library),
-    ask('¿Cuántas cosas tuve en total en el calendario entre marzo y abril de 2026?', crowded), summarize()]);
-  assert.ok(past.read.includes('calendar-past'), 'it asks for older entries when the question is about them');
+    ask(pastQuestion, crowded), summarize()]);
+  checkPast(past);
   for (const fact of [/Oporto/, /750/, /Bonfim/, /marisco/, /tren/]) assert.match(summary, fact);
   assert.deepEqual(moved.result.proposals?.map(({ kind }) => kind), ['calendar.update']);
   const event = updatedEvent(full.calendarEvents[0], moved.result.proposals![0].payload)!;

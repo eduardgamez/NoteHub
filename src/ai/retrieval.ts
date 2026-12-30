@@ -74,7 +74,9 @@ function withoutOld<T>(entries: T[], endOf: (entry: T) => number, relevant: (ent
   const omitted = new Set(old);
   return { listed: entries.filter((entry) => !omitted.has(entry)), old };
 }
-const omittedNote = (section: string, count: number): AIContextItem => ({ id: `${section}-omitted`, type: 'tool-status', content: `${count} finished entries from more than ${RECENT_DAYS} days ago are not in this list. If the request concerns that period, all entries, totals or history, request readWorkspace:["${section}"] before answering.` });
+const omittedNote = (section: string, count: number): AIContextItem => ({ id: `${section}-omitted`, type: 'tool-status', content: `${count} finished entries from more than ${RECENT_DAYS} days ago are not in this list. If the request concerns that period, all entries, totals or history, request readWorkspace:["${section}"] once before answering, unless a later status says they were supplied.` });
+// Without this the AI keeps believing the first note and asks for the same entries again.
+const suppliedNote = (section: string, count: number): AIContextItem => ({ id: `${section}-supplied`, type: 'tool-status', content: `The ${count} older entries of ${section} have now been supplied in full. Together with the first list they are everything there is: do not request ${section} again, answer now.` });
 
 export function readWorkspaceSection(data: WorkspaceStateData, section: WorkspaceSection, query: string, options: { projectId?: string; permissions?: AIPermissions } = {}): AIContextItem[] {
   const queryTerms = terms(query);
@@ -91,12 +93,13 @@ export function readWorkspaceSection(data: WorkspaceStateData, section: Workspac
     const past = section === 'calendar-past';
     (past ? events.old : events.listed).forEach((event) => result.push({ id: event.id, type: 'calendar-event', content: `${event.title}: ${localDateText(event.start)}–${localDateText(event.end)}${event.projectId ? ` · project=${event.projectId}` : ''}${event.notes ? ` · ${event.notes}` : ''}${checklistText(event.checklist)}` }));
     (past ? tasks.old : tasks.listed).forEach((task) => result.push(taskItem(task)));
-    if (!past && events.old.length + tasks.old.length) result.push(omittedNote('calendar-past', events.old.length + tasks.old.length));
+    const count = events.old.length + tasks.old.length;
+    if (count) result.push((past ? suppliedNote : omittedNote)('calendar-past', count));
   }
   if (section === 'tasks' || section === 'tasks-past') {
     const { listed, old } = withoutOld([...data.tasks].sort((a, b) => score(b.title, queryTerms) - score(a.title, queryTerms)), taskEnd, (task) => mentions(task.title));
     (section === 'tasks-past' ? old : listed).forEach((task) => result.push(taskItem(task)));
-    if (section === 'tasks' && old.length) result.push(omittedNote('tasks-past', old.length));
+    if (old.length) result.push((section === 'tasks' ? omittedNote : suppliedNote)('tasks-past', old.length));
   }
   if (section === 'gym' && options.permissions?.inspectGym !== false) {
     data.workouts.slice(-20).forEach((workout) => result.push({ id: workout.id, type: 'workout', content: `${workout.title} ${localDateText(workout.startedAt)}: ${workout.exercises.map((entry) => `${data.exercises.find((exercise) => exercise.id === entry.exerciseId)?.name ?? entry.exerciseId}: ${entry.sets.map((set) => `${set.weight}kg×${set.reps} RIR${set.rir ?? '?'}`).join(', ')}`).join('; ')}` }));
