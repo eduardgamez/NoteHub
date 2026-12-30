@@ -91,14 +91,22 @@ try {
  assert.ok(saved.endedAt);
  assert.equal((await store()).routines[0].exercises[0].targetSets, 3);
  assert.equal(await page.evaluate(() => localStorage.getItem('notehub-gym-draft-v1')), null);
- await page.getByText('1 × Press de banca').waitFor({ state: 'hidden' });
- await page.getByText('32×10').waitFor();
+ // The history only says how many sets each exercise had; opening the workout shows them.
+ const line = page.locator('.gym-entry-line');
+ assert.deepEqual(await line.locator('> span:not(.gym-figure), > small').allInnerTexts(), ['Press de banca', '1 serie']);
+ assert.equal(await page.getByRole('button', { name: 'Repetir' }).count(), 0);
  await page.screenshot({ path: join(shots, 'gym-history-mobile.png') });
 
  // Next session shows the previous set and marks a heavier one as a record.
- await page.getByRole('button', { name: 'Repetir' }).click();
+ await page.locator('.gym-entry').click();
  assert.equal(await page.getByLabel('Peso serie 1', { exact: true }).inputValue(), '32');
- assert.equal(await page.locator('.gym-set.untouched').count(), 1);
+ assert.equal(await page.getByLabel('Repeticiones serie 1', { exact: true }).inputValue(), '10');
+ assert.equal(await page.getByRole('checkbox', { name: 'Completar serie 1', exact: true }).getAttribute('aria-checked'), 'true');
+ await page.getByRole('button', { name: 'Cerrar entrenamiento' }).click();
+ await page.getByRole('button', { name: 'Entrenar', exact: true }).click();
+ await page.getByRole('button', { name: 'Empezar rutina Mi sesión' }).click();
+ assert.equal(await page.getByLabel('Peso serie 1', { exact: true }).inputValue(), '32');
+ assert.equal(await page.locator('.gym-set.untouched').count(), 3);
  await page.getByLabel('Peso serie 1', { exact: true }).fill('35');
  assert.equal(await page.locator('.gym-cell small').innerText(), '32');
  await page.getByRole('checkbox', { name: 'Completar serie 1', exact: true }).click();
@@ -139,8 +147,7 @@ try {
  const before = (await store()).workouts;
  const first = before.find((workout) => workout.exercises[0].sets[0].weight === 32);
  const entry = page.locator(`[id="workout-${first.id}"]`);
- await entry.locator('.gym-entry-head').click();
- await entry.getByRole('button', { name: 'Editar', exact: true }).click();
+ await entry.click();
  await page.getByLabel('Nombre del entrenamiento').fill('Corregido');
  await page.getByLabel('Fecha y hora').fill('2026-01-05T18:30');
  await page.getByLabel('Duración (min)').fill('55');
@@ -148,7 +155,8 @@ try {
  await page.getByRole('button', { name: 'Añadir serie' }).click();
  await page.getByLabel('Repeticiones serie 2', { exact: true }).fill('6');
  await add('dominadas', /^Dominadas de espalda/);
- await page.getByRole('button', { name: 'Eliminar serie 3' }).click();
+ await page.getByRole('button', { name: 'Tipo de serie 3' }).click();
+ await page.getByRole('menuitem', { name: 'Eliminar serie' }).click();
  await page.screenshot({ path: join(shots, 'gym-edit-mobile.png') });
  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
@@ -163,9 +171,31 @@ try {
  assert.match(await page.getByRole('region', { name: 'Récords personales' }).innerText(), /40 kg × 10/);
  await page.screenshot({ path: join(shots, 'gym-corrected-mobile.png') });
 
- // Opening one and saving it untouched changes nothing.
- await entry.getByRole('button', { name: 'Editar', exact: true }).click();
+ // Opening one only to look changes nothing, stops the clock and never makes it the workout in progress.
+ await entry.click();
+ const time = page.locator('.gym-session-time strong');
+ assert.equal(await time.innerText(), '55:00');
+ await page.waitForTimeout(1200);
+ assert.equal(await time.innerText(), '55:00');
+ assert.equal(await page.evaluate(() => localStorage.getItem('notehub-gym-draft-v1')), null);
+ assert.ok(await page.getByRole('button', { name: 'Guardar', exact: true }).isDisabled());
+ await page.getByRole('button', { name: 'Cerrar entrenamiento' }).click();
+ assert.deepEqual((await store()).workouts, after);
+
+ // Changing a value and putting it back saves the same workout.
+ await entry.click();
+ await page.getByLabel('Peso serie 1', { exact: true }).first().fill('41');
+ await page.getByLabel('Peso serie 1', { exact: true }).first().fill('40');
  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
  assert.deepEqual((await store()).workouts, after);
+
+ // From the open workout it can become a routine or be deleted.
+ await entry.click();
+ await page.getByRole('button', { name: 'Guardar como rutina' }).click();
+ await editor.getByRole('button', { name: 'Guardar', exact: true }).click();
+ assert.deepEqual((await store()).routines.map((routine) => routine.name), ['Mi sesión', 'Corregido']);
+ await page.getByRole('button', { name: 'Eliminar', exact: true }).click();
+ assert.equal(await entry.count(), 0);
+ assert.deepEqual((await store()).workouts, after.filter((workout) => workout.id !== first.id));
  console.log('Gym passed: body weight, corrected workouts, library routine, logging, set types, rest timer, draft survival, save, history, records, exercise detail and mobile width.');
 } finally { await browser?.close(); server.kill('SIGTERM'); }
