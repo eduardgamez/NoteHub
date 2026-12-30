@@ -71,7 +71,8 @@ export function claudeArguments(input: { system: string; model?: string; effort?
   ] };
 }
 
-export async function completeWithClaude(input: { system: string; prompt: string; images: Array<{ mime: string; data: string }>; model?: string; effort?: string; web?: boolean; onProgress?: (text: string) => void }) {
+export async function completeWithClaude(input: { system: string; prompt: string; images: Array<{ mime: string; data: string }>; model?: string; effort?: string; web?: boolean; onProgress?: (text: string) => void; signal?: AbortSignal }) {
+  input.signal?.throwIfAborted();
   const directory = await mkdtemp(join(tmpdir(), 'notehub-claude-'));
   const { model, args } = claudeArguments(input);
   const configuredTimeout = Number(process.env.NOTEHUB_CLAUDE_IDLE_TIMEOUT_MS);
@@ -93,6 +94,8 @@ export async function completeWithClaude(input: { system: string; prompt: string
         timer = setTimeout(() => finish(new Error('Claude no ha enviado actividad durante demasiado tiempo. Vuelve a intentarlo.')), idleTimeout);
       };
       resetIdleTimer();
+      const stop = () => finish(new Error('Respuesta detenida.'));
+      if (input.signal?.aborted) stop(); else input.signal?.addEventListener('abort', stop);
       createInterface({ input: child.stdout }).on('line', (line) => {
         let event: any;
         try { event = JSON.parse(line); } catch { return; }
