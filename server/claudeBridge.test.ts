@@ -54,6 +54,17 @@ it('queues a job that arrives between two polls', async () => {
   bridge.receive(job!.id, { type: 'error', error: 'Límite de uso' });
   await expect(answer).rejects.toThrow('Límite de uso');
 });
+it('forgets a stopped job so the Mac stops working on it', async () => {
+  const bridge = create();
+  const poll = bridge.poll(true, () => {});
+  const stop = new AbortController();
+  const answer = bridge.run(request, undefined, stop.signal);
+  const job = (await poll)!;
+  bridge.receive(job.id, { type: 'accepted' });
+  stop.abort();
+  await expect(answer).rejects.toThrow('detenida');
+  expect(bridge.receive(job.id, { type: 'accepted' })).toBe(false);
+});
 it('ignores malformed events', () => {
   expect(parseJobEvent({ type: 'result', text: 1 })).toBeNull();
   expect(parseJobEvent(undefined)).toBeNull();
