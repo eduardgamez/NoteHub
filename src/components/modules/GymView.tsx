@@ -18,6 +18,7 @@ import {
 } from '../../gym/workout';
 import { useSheetKeyboard } from '../../gym/sheetKeyboard';
 import { ExerciseList, ExercisePicker } from './ExercisePicker';
+import { exerciseMuscles } from '../../gym/muscles';
 import { ExerciseDemo, ExerciseFigure } from './ExerciseFigure';
 import type { Exercise, Routine, Workout, WorkoutExerciseLog, WorkoutSet, WorkoutSetType } from '../../types';
 
@@ -384,12 +385,17 @@ function ExerciseDetail({ exercise, workouts, onBack }: { exercise: Exercise; wo
   const shownMetrics = bodyShare(exercise.id) == null ? metrics : metrics.filter(([id]) => id !== 'oneRepMax').map(([id, label]): [Metric, string] => [id, id === 'weight' ? t('Peso añadido') : label]);
   const history = useMemo(() => exerciseHistory(exercise.id, workouts), [exercise.id, workouts]);
   const charted = history.slice(0, 12).reverse();
+  const muscles = exerciseMuscles(exercise);
   return <>
     <div className="gym-detail-head">
       <button className="gym-icon" aria-label={t('Volver a ejercicios')} onClick={onBack}><ChevronLeft size={19} /></button>
       <div><h2>{exercise.name}</h2><small>{gymLabel(exercise.category)} · {gymLabel(exercise.equipment)}</small></div>
     </div>
     <ExerciseDemo exercise={exercise} />
+    {muscles && <dl className="gym-muscles">
+      <div><dt>{t('Músculos directos')}</dt><dd>{muscles.direct}</dd></div>
+      <div><dt>{t('Músculos indirectos')}</dt><dd>{muscles.indirect || t('Ninguno destacable')}</dd></div>
+    </dl>}
     {history.length ? <>
       <SlidingSet className="gym-figures">{shownMetrics.map(([id, label]) => <button key={id} className={metric === id ? 'active' : ''} aria-pressed={metric === id} onClick={() => setMetric(id)}><span>{label}</span><strong>{num(Math.max(...history.map((entry) => entry[id])))}<small> kg</small></strong></button>)}</SlidingSet>
       <LineChart values={charted.map((entry) => entry[metric])} />
