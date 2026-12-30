@@ -49,5 +49,15 @@ try {
  await page.getByRole('button', { name: 'Aprobar', exact: true }).click();
  assert.deepEqual((await routines()).map((item) => [item.name, item.exercises.length]), [['Torso A', 2]]);
  assert.equal(await page.locator('.proposal-queue').count(), 0);
+ // The whole history of an exercise goes to another in one approval.
+ requests.length = 0;
+ answers.push({ readWorkspace: ['gym'] }, { text: 'He preparado el cambio.', proposals: [{ kind: 'gym.exercise.move', title: 'Pasar sentadilla a hack', description: '', after: '', payload: { exercise: 'Sentadilla', to: 'Sentadilla hack' } }] });
+ await send('Pasa mis sentadillas a sentadilla hack');
+ await page.getByText('Sentadilla hack: 2 entrenos, 2 series').waitFor();
+ assert.ok(requests[0].features.includes('gym-move'));
+ if (process.env.SHOT_MOVE) { await page.waitForTimeout(400); await page.screenshot({ path: process.env.SHOT_MOVE }); }
+ await page.getByRole('button', { name: 'Aprobar', exact: true }).click();
+ const moved = await page.evaluate(async () => (await import('/src/store/useWorkspace.ts')).useWorkspace.getState().workouts.map((workout) => workout.exercises.map((log) => log.exerciseId)));
+ assert.deepEqual(moved, [['x-press-de-banca', 'x-sentadilla-hack'], ['x-press-de-banca', 'x-sentadilla-hack']]);
  console.log('Gym chat OK');
 } finally { await browser?.close(); server.kill(); }

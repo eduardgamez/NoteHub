@@ -1,7 +1,8 @@
 import { locale, t } from '../i18n';
 import { lastBodyweight, setVolume } from '../gym/bodyweight';
 import { allExercises, exerciseId, exerciseKey as key, gymLabel, libraryId } from '../gym/catalog';
-import { completedSets, newWorkout, oneRepMax, workoutMinutes, workoutVolume } from '../gym/workout';
+import { recognize } from '../gym/transfer/exerciseNames';
+import { completedSets, moveExercise, newWorkout, oneRepMax, workoutMinutes, workoutVolume } from '../gym/workout';
 import type { Exercise, Routine, RoutineExercise, Workout, WorkoutExerciseLog, WorkoutSet, WorkoutSetType, WorkspaceStateData } from '../types';
 import { localISO } from './currentTime';
 import type { AIContextItem, ProviderProposal } from './provider';
@@ -42,6 +43,7 @@ export function gymOverview(data: GymData, active: Workout | null = null): AICon
     `Saved workouts: ${recent.length}${recent.length ? `, from ${localDay(recent.at(-1)!.startedAt)} to ${localDay(recent[0].startedAt)}. Latest:` : ''}`,
     ...recent.slice(0, 5).map((workout) => `workout ${workout.id} · ${localDay(workout.startedAt)} · ${JSON.stringify(workout.title)} · ${completedSets(workout).length} sets · ${num(workoutVolume(workout))} kg`),
     `Exercises with history (sessions, last): ${[...used].map(([id, entry]) => `${nameOf(exercises, id)} (${entry.sessions}, ${entry.last})`).join('; ') || 'none'}`,
+    ...exercises.filter((exercise) => exercise.importNames?.length).map((exercise) => `Imports from other apps take ${exercise.importNames!.map((name) => JSON.stringify(name)).join(', ')} as ${exercise.name} (chosen by the user)`),
     'Exercise library by muscle:',
     ...[...muscles].map(([muscle, names]) => `${muscle}: ${names.join('; ')}`),
   ].join('\n') };
@@ -152,7 +154,7 @@ function when(value: unknown, name: string) {
   return date.toISOString();
 }
 
-export interface GymPayload extends Record<string, unknown> { expected?: string; routine?: Routine; workout?: Workout; exercises?: Exercise[]; targetId?: string }
+export interface GymPayload extends Record<string, unknown> { expected?: string; routine?: Routine; workout?: Workout; exercises?: Exercise[]; targetId?: string; move?: { from: string; to: string; swap: boolean; workoutIds: string[] }; match?: { name: string; exerciseId: string; was?: string } }
 
 /** Turns what the AI wrote into the exact records that approval will save, with a readable before and after. */
 export function prepareGymProposal(data: GymData, proposal: ProviderProposal, options: { active: Workout | null; readWorkoutIds: Set<string> }): ProviderProposal & { payload: GymPayload } {
@@ -208,6 +210,32 @@ export function prepareGymProposal(data: GymData, proposal: ProviderProposal, op
     if (known) throw new GymProposalError(`Exercise ${JSON.stringify(name)} already exists in the library as ${JSON.stringify(known.name)}.`);
     const exercise = create(name, payload);
     return done(undefined, `${exercise.name} · ${exercise.category} · ${exercise.equipment}${exercise.notes ? `\n${exercise.notes}` : ''}`, {});
+  }
+  if (proposal.kind === 'gym.import.match') {
+    const name = text(payload.name, 'name', 120), id = resolve(payload), was = recognize(name, library);
+    if (id === was) throw new GymProposalError(`Imports already take ${JSON.stringify(name)} as ${JSON.stringify(nameOf(library, id))}.`);
+    const shown = (exercise?: string) => t`Al importar «${name}»: ${exercise ? nameOf(library, exercise) : t('Se crea nuevo')}`;
+    return done(shown(was), shown(id), { match: { name, exerciseId: id, ...(was ? { was } : {}) } });
+  }
+  if (proposal.kind === 'gym.exercise.move') {
+    const source = lookup(text(payload.exercise, 'exercise', 80));
+    if (!source) throw new GymProposalError('exercise must be an exact library name.');
+    const to = resolve({ ...payload, exercise: payload.to }), from = source.id, swap = payload.swap === true;
+    if (from === to) throw new GymProposalError('exercise and to must be different exercises.');
+    if (swap) needed.set(from, source);
+    const day = (name: 'since' | 'until') => { const value = payload[name]; if (value != null && (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value))) throw new GymProposalError(`${name} must be YYYY-MM-DD.`); return value as string | undefined; };
+    const since = day('since'), until = day('until');
+    const affected = data.workouts.filter((workout) => {
+      const date = localDay(workout.startedAt);
+      return (!since || date >= since) && (!until || date <= until) && workout.exercises.some((log) => log.exerciseId === from || swap && log.exerciseId === to);
+    });
+    if (!affected.length) throw new GymProposalError(`No saved workout has ${JSON.stringify(source.name)} in that period.`);
+    const count = (workouts: Workout[]) => [from, to].map((id) => {
+      const logs = workouts.flatMap((workout) => workout.exercises.filter((log) => log.exerciseId === id));
+      return t`${nameOf(library, id)}: ${logs.length} entrenos, ${logs.reduce((sum, log) => sum + log.sets.length, 0)} series`;
+    }).join('\n');
+    const dates = affected.map((workout) => workout.startedAt).sort(), shown = (iso: string) => new Date(iso).toLocaleDateString(locale, { dateStyle: 'medium' });
+    return done(count(affected), `${count(affected.map((workout) => moveExercise(workout, from, to, swap)))}\n${shown(dates[0])} – ${shown(dates.at(-1)!)}`, { move: { from, to, swap, workoutIds: affected.map((workout) => workout.id) } });
   }
   if (proposal.kind === 'gym.routine.save' || proposal.kind === 'gym.routine.delete') {
     const current = data.routines.find((routine) => routine.id === payload.routineId);

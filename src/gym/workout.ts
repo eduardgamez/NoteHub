@@ -113,3 +113,20 @@ export function finishedWorkout(workout: Workout, endedAt = new Date().toISOStri
 export function routineFromWorkout(workout: Workout, id: string = crypto.randomUUID(), name = workout.title): Routine {
   return { id, name, exercises: workout.exercises.filter((log) => log.sets.length).map((log) => ({ exerciseId: log.exerciseId, targetSets: log.sets.length, repRange: String(log.sets[0].reps || 8), ...(log.restSeconds != null ? { restSeconds: log.restSeconds } : {}) })) };
 }
+
+/** A workout holds each exercise once, so the sets of a repeated one join the first. */
+export function joinLogs(logs: WorkoutExerciseLog[]): WorkoutExerciseLog[] {
+  const joined = new Map<string, WorkoutExerciseLog>();
+  for (const log of logs) {
+    const first = joined.get(log.exerciseId);
+    if (!first) { joined.set(log.exerciseId, log); continue; }
+    const notes = !log.notes || first.notes?.includes(log.notes) ? first.notes : first.notes ? `${first.notes} · ${log.notes}` : log.notes;
+    joined.set(log.exerciseId, { ...first, ...(notes ? { notes } : {}), sets: [...first.sets, ...log.sets] });
+  }
+  return [...joined.values()];
+}
+
+/** The same workout with the sets of one exercise under another; `swap` also sends those of the other back. */
+export function moveExercise(workout: Workout, from: string, to: string, swap = false): Workout {
+  return { ...workout, exercises: joinLogs(workout.exercises.map((log) => log.exerciseId === from ? { ...log, exerciseId: to } : swap && log.exerciseId === to ? { ...log, exerciseId: from } : log)) };
+}
