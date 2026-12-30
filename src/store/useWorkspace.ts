@@ -19,6 +19,8 @@ import type {
 
 interface WorkspaceStore extends WorkspaceStateData {
   hydrated: boolean;
+  /** The account's notes could not be downloaded to a device that has none; opening is retried. */
+  cloudUnavailable: boolean;
   activeView: AppView;
   activeProjectId: string;
   selectedIds: string[];
@@ -104,6 +106,7 @@ interface WorkspaceStore extends WorkspaceStateData {
   applyRemote: (operation: SyncOperation, rememberOnly?: boolean, force?: boolean) => void;
 }
 
+let hydration = 0;
 let blockClipboard: CanvasBlock[] = [];
 const escapedTitle = (title: string) => title.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -218,6 +221,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
   ...seedWorkspace,
   notes: Object.fromEntries(Object.entries(seedWorkspace.notes).map(([id, note]) => [id, ensureTitleBlock(note)])),
   hydrated: false,
+  cloudUnavailable: false,
   activeView: 'calendar',
   activeProjectId: seedWorkspace.notes[seedWorkspace.activeNoteId].projectId,
   selectedIds: [],
@@ -672,6 +676,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     const resolved = get().pendingProposals.find((item) => item.id === id); if (resolved) syncEngine.publish({ kind: 'proposal.upsert', proposal: resolved });
   },
   async hydrate() {
+    const attempt = ++hydration;
     try {
       const stored = await loadWorkspace();
       if (stored) preserveInBackground(stored);
@@ -681,10 +686,24 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
       const userId = savedUserId && savedUserId === stored?.syncUserId ? savedUserId : await cloudSync.sessionUserId().catch(() => undefined);
       const localData = stored && (!userId || !stored.syncUserId || stored.syncUserId === userId) ? migrate(stored) : null;
       const keepLocal = Boolean(localData && !isStarterWorkspace(localData));
-      const remote = keepLocal ? null : await cloudSync.loadSnapshot().catch(() => null);
+      let remote: WorkspaceStateData | null = null;
+      if (!keepLocal) try {
+        // A saved session that could not be confirmed is a connection problem, not a signed-out device.
+        if (!userId && await cloudSync.savedSessionUserId().catch(() => undefined)) throw new Error('The session could not be confirmed.');
+        remote = await cloudSync.loadSnapshot();
+      } catch {
+        // Opening empty would mark the account's notes as received and upload a copy without them.
+        if (attempt !== hydration) return;
+        set({ cloudUnavailable: true });
+        window.setTimeout(() => { if (attempt === hydration) void get().hydrate(); }, 5000);
+        return;
+      }
+      if (attempt !== hydration) return;
       const remoteData = remote ? migrate(remote) : null;
       const data = keepLocal ? localData! : remoteData ?? localData ?? { ...seedWorkspace, notes: Object.fromEntries(Object.entries(seedWorkspace.notes).map(([id, note]) => [id, ensureTitleBlock(note)])) };
-      set({ ...data, activeChatIds: {}, syncUserId: userId ?? data.syncUserId, activeProjectId: data.notes[data.activeNoteId]?.projectId ?? data.projects[0]?.id ?? '', hydrated: true });
+      // Without a copy here or in the cloud, the whole history is applied from the beginning.
+      const fromScratch = userId && !keepLocal && !remoteData ? { syncReceipts: [], syncHistoryReady: true, syncCursor: undefined } : {};
+      set({ ...data, ...fromScratch, cloudUnavailable: false, activeChatIds: {}, syncUserId: userId ?? data.syncUserId, activeProjectId: data.notes[data.activeNoteId]?.projectId ?? data.projects[0]?.id ?? '', hydrated: true });
       const source = stored ?? remote;
       const hadDemoItems = Boolean(source?.calendarEvents?.some((event) => demoEventIds.has(event.id))
         || source?.tasks?.some((task) => demoTaskIds.has(task.id))

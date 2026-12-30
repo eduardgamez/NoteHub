@@ -63,7 +63,7 @@ button, input, textarea { font: inherit; }
 button { color: inherit; }
 button:focus-visible, input:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible { outline: 2px solid rgba(49, 92, 84, .35); outline-offset: 2px; }
 
-.loading-screen { height: 100%; display: grid; place-content: center; justify-items: center; gap: 16px; color: var(--muted); background: var(--sidebar); font-size: 13px; }
+.loading-screen { height: 100%; padding: 0 24px; text-align: center; display: grid; place-content: center; justify-items: center; gap: 16px; color: var(--muted); background: var(--sidebar); font-size: 13px; }
 .brand-mark { width: 27px; height: 27px; display: grid; place-items: center; border-radius: 7px; background: #21211f; color: #fff; font-family: Georgia, serif; font-size: 16px; font-weight: 700; flex: none; }
 
 .app-shell { height: 100%; display: grid; grid-template-columns: 248px minmax(460px, 1fr) 336px; grid-template-rows: minmax(0, 1fr); background: var(--surface); }

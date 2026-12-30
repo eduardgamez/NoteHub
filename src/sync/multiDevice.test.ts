@@ -26,6 +26,7 @@ class Device {
   online = true;
   live = true;
   failPayloads = false;
+  failSnapshot = false;
   payloads = 0;
   listed = 0;
   snapshotReads = 0;
@@ -58,7 +59,7 @@ class Device {
         order: () => query,
         range: (a: number, b: number) => { from = a; to = b; return query; },
         then: (done: (value: unknown) => void) => Promise.resolve().then(run).then(done),
-        maybeSingle: async () => { this.snapshotReads++; return this.online ? { data: server.snapshots.has(this.user) ? { data: structuredClone(server.snapshots.get(this.user)) } : null } : offline; },
+        maybeSingle: async () => { this.snapshotReads++; return this.online && !this.failSnapshot ? { data: server.snapshots.has(this.user) ? { data: structuredClone(server.snapshots.get(this.user)) } : null } : offline; },
         insert: async (row: Row) => this.online ? server.insert(row) : offline,
         upsert: async (row: { user_id: string; data: WorkspaceStateData }) => { if (!this.online) return offline; server.snapshots.set(row.user_id, structuredClone(row.data)); return { error: null }; },
       };
@@ -96,7 +97,10 @@ class Device {
     cloudSync._setClientForTests(this.client());
     const store = useWorkspace;
     await store.getState().hydrate();
-    syncEngine.subscribe(store.getState().applyRemote, () => workspaceDataFrom(store.getState()), (cursor) => store.getState().finishSyncRecovery(cursor));
+    // As in App: synchronization starts only once the workspace is open.
+    const start = () => syncEngine.subscribe(store.getState().applyRemote, () => workspaceDataFrom(store.getState()), (cursor) => store.getState().finishSyncRecovery(cursor));
+    if (store.getState().hydrated) start();
+    else { const stop = store.subscribe((state) => { if (state.hydrated) { stop(); start(); } }); }
     await settle();
     return {
       store,
@@ -249,4 +253,31 @@ it('uploads the cloud copy again only when something changed', async () => {
   app.state().upsertBlock('n', block('b', 'changed'));
   await app.upload();
   expect(server.snapshots.get('edu')?.notes.n.blocks.find((item) => item.id === 'b')?.content).toBe('changed');
+});
+
+it('waits for the cloud copy on a new device instead of opening and uploading an incomplete one', async () => {
+  const mac = new Device(server), phone = new Device(server);
+  const app = await history(mac, 3);
+  const cloud = structuredClone(server.snapshots.get('edu'));
+  phone.failSnapshot = true;
+  const other = await phone.open();
+  expect(other.state().hydrated).toBe(false);
+  expect(other.state().cloudUnavailable).toBe(true);
+  await other.upload();
+  expect(phone.disk.has('notehub-workspace-v1')).toBe(false);
+  expect(server.snapshots.get('edu')).toEqual(cloud);
+  phone.failSnapshot = false;
+  await vi.advanceTimersByTimeAsync(5100);
+  expect(other.state().hydrated).toBe(true);
+  expect(shape(other.state())).toEqual(shape(app.state()));
+});
+
+it('rebuilds a new device from the history when there is no cloud copy yet', async () => {
+  const mac = new Device(server), phone = new Device(server);
+  const app = await history(mac, 3);
+  server.snapshots.clear();
+  const other = await phone.open();
+  expect(shape(other.state())).toEqual(shape(app.state()));
+  await other.save();
+  expect(shape((await phone.open()).state())).toEqual(shape(app.state()));
 });
