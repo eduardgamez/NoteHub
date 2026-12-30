@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyLayout, blockRows, findBlockDrop, insertInLayout, layoutOf, moveInLayout, type DropBlock } from './blockLayout';
+import { applyLayout, blockRows, findBlockDrop, insertInLayout, layoutOf, moveBlocks, moveInLayout, sameArrangement, type DropRow } from './blockLayout';
 import { makeBlock } from './blockFactory';
 import type { CanvasBlock } from '../types';
 
@@ -34,6 +34,39 @@ describe('document block placement', () => {
     expect(layout(insertInLayout(blocks, block('copy', 'drawing', 'right'), 'a'))).toEqual([[['drawing'], ['a', 'copy']]]);
   });
 
+  it('adds a new block right after the chosen one when blocks are stacked in a single column', () => {
+    const blocks = [block('a'), block('b', 'a', 'a'), block('next')];
+    expect(layout(insertInLayout(blocks, block('new'), 'a'))).toEqual([[['a', 'new', 'b']], [['next']]]);
+    expect(layout(insertInLayout(blocks, block('new'), 'b'))).toEqual([[['a', 'b']], [['new']], [['next']]]);
+  });
+
+  it('puts a block beside one of several stacked blocks, not beside the whole stack', () => {
+    const blocks = [block('a'), block('b', 'a', 'a'), block('c', 'a', 'a'), block('source')];
+    const moved = moveInLayout(blocks, 'source', 'b', false, true);
+    expect(layout(moved)).toEqual([[['a']], [['b'], ['source']], [['c']]]);
+    expect(layout(moveInLayout(moved, 'c', 'a', true, true))).toEqual([[['c'], ['a']], [['b'], ['source']]]);
+  });
+
+  it('opens a column along the level blocks only, leaving the rest of the row as it was', () => {
+    const blocks = [block('a', 'r', '1'), block('b', 'r', '1'), block('c', 'r', '2'), block('d', 'r', '2'), block('source')];
+    expect(layout(moveBlocks(blocks, ['source'], { kind: 'side', targetId: 'b', before: true, band: ['b', 'd'] }))).toEqual([[['a'], ['c']], [['source'], ['b'], ['d']]]);
+    expect(layout(moveBlocks(blocks, ['source'], { kind: 'side', targetId: 'b', before: true }))).toEqual([[['source'], ['a', 'b'], ['c', 'd']]]);
+  });
+
+  it('moves several blocks together, keeping side by side what was side by side', () => {
+    const blocks = [block('a'), block('b'), block('c', 'r', '1'), block('d', 'r', '2')];
+    expect(layout(moveBlocks(blocks, ['d', 'c'], { kind: 'stack', targetId: 'b', before: true }))).toEqual([[['a']], [['c'], ['d']], [['b']]]);
+    expect(layout(moveBlocks(blocks, ['a', 'b'], { kind: 'stack', targetId: 'c', before: false }))).toEqual([[['c', 'a', 'b'], ['d']]]);
+    expect(moveBlocks(blocks, ['a', 'b'], { kind: 'stack', targetId: 'b', before: false })).toBe(blocks);
+  });
+
+  it('recognises arrangements that look the same', () => {
+    const blocks = [block('a'), block('b')];
+    expect(sameArrangement(blocks, [block('a'), block('b', 'a', 'a')])).toBe(true);
+    expect(sameArrangement(blocks, [block('a'), block('b', 'a', 'b')])).toBe(false);
+    expect(sameArrangement(blocks, [block('b'), block('a')])).toBe(false);
+  });
+
   it('moves a column out into a row of its own before or after its row', () => {
     const blocks = [block('a'), block('b', 'a', 'b'), block('c', 'a', 'c'), block('next')];
     expect(layout(moveInLayout(blocks, 'c', 'a', false, false, true))).toEqual([[['a'], ['b']], [['c']], [['next']]]);
@@ -59,38 +92,68 @@ describe('document block placement', () => {
   });
 });
 
-const rect = (id: string, rowId: string, left: number, top: number, right: number, bottom: number, drawing = false): DropBlock => ({ id, rowId, left, top, right, bottom, drawing, title: false });
+// A document drawn as rows of columns: each column is [left, right, ...blocks], each block [id, top, bottom].
+type Column = [number, number, ...[string, number, number][]];
+const page = (...rows: Column[][]): DropRow[] => rows.map((row) => row.map(([left, right, ...blocks]) => ({ left, right, blocks: blocks.map(([id, top, bottom]) => ({ id, left, right, top, bottom, title: id === 'title' })) })));
+const drop = (rows: DropRow[], x: number, y: number, moving = ['moving']) => {
+  const target = findBlockDrop(rows, moving, x, y);
+  return target && [target.slot ? 'slot' : target.kind, target.targetId, target.before ? 'before' : 'after'];
+};
 
 describe('drop target geometry', () => {
-  it('selects the drawing row beside a tall drawing with a short neighbouring column', () => {
-    const candidates = [rect('above', 'above', 0, 0, 700, 60), rect('drawing', 'row', 0, 74, 350, 450, true), rect('short', 'row', 364, 74, 700, 120)];
-    expect(findBlockDrop(candidates, 340, 250)).toEqual({ targetId: 'drawing', side: true, before: false, row: false });
-    expect(findBlockDrop(candidates, 360, 80)).toEqual({ targetId: 'short', side: true, before: true, row: false });
+  const corner = page([[0, 500, ['table', 0, 260], ['drawing', 274, 700]], [514, 1000, ['text', 0, 120], ['code', 134, 400]]], [[0, 1000, ['moving', 714, 800]]]);
+
+  it('fills the free corner under a short column wherever it is pointed at', () => {
+    for (const x of [501, 530, 750, 995, 1040]) expect(drop(corner, x, 600)).toEqual(['slot', 'code', 'after']);
+    expect(findBlockDrop(corner, ['moving'], 750, 600)?.mark).toEqual({ left: 514, right: 1000, top: 414, bottom: 700 });
   });
 
-  it('uses vertical insertion in row gaps, without drawing side zones extending into other rows', () => {
-    const candidates = [rect('above', 'above', 0, 0, 700, 60), rect('drawing', 'row', 0, 74, 700, 450, true)];
-    expect(findBlockDrop(candidates, 690, 72)).toEqual({ targetId: 'drawing', side: false, before: true, row: false });
-    expect(findBlockDrop(candidates, 690, 50)?.targetId).toBe('above');
+  it('stacks above or below in a row with columns, and opens a column only at its edges', () => {
+    for (const x of [530, 750, 985]) {
+      expect(drop(corner, x, 200)).toEqual(['stack', 'code', 'before']);
+      expect(drop(corner, x, 350)).toEqual(['stack', 'code', 'after']);
+    }
+    expect(drop(corner, 507, 200)).toEqual(['side', 'table', 'after']);
+    expect(drop(corner, 1020, 200)).toEqual(['side', 'code', 'after']);
+    expect(drop(corner, -20, 500)).toEqual(['side', 'drawing', 'before']);
   });
 
-  it('handles wrapped columns, titles, empty candidates and invalid coordinates', () => {
-    const candidates = [rect('drawing', 'row', 0, 0, 300, 200, true), rect('wrapped', 'row', 0, 214, 300, 280)];
-    expect(findBlockDrop(candidates, 290, 240)?.targetId).toBe('wrapped');
-    expect(findBlockDrop([{ ...candidates[0], title: true }], 290, 80)).toEqual({ targetId: 'drawing', side: false, before: false, row: false });
-    expect(findBlockDrop([], 0, 0)).toBeNull();
-    const columns = [rect('left', 'row', 0, 0, 300, 200), rect('right', 'row', 314, 0, 600, 120), rect('below', 'below', 0, 300, 600, 400)];
-    expect(findBlockDrop(columns, 400, 206)).toEqual({ targetId: 'right', side: false, before: false, row: true });
-    expect(findBlockDrop(columns, 400, 150)).toEqual({ targetId: 'right', side: false, before: false, row: false });
-    expect(findBlockDrop(columns, 590, 150)).toEqual({ targetId: 'right', side: false, before: false, row: false });
-    expect(findBlockDrop(columns, 590, 100)).toEqual({ targetId: 'right', side: true, before: false, row: false });
-    // Table and drawing on the left, text and short code on the right: the
-    // empty corner under the code stacks there instead of opening a column.
-    const corner = [rect('table', 'r', 0, 0, 500, 260), rect('drawing', 'r', 0, 280, 500, 700, true), rect('text', 'r', 514, 0, 1000, 120), rect('code', 'r', 514, 134, 1000, 400)];
-    expect(findBlockDrop(corner, 530, 500)).toEqual({ targetId: 'code', side: false, before: false, row: false });
-    expect(findBlockDrop(corner, 980, 600)).toEqual({ targetId: 'code', side: false, before: false, row: false });
-    const short = [rect('above', 'above', 0, 0, 700, 100), rect('text', 'text', 0, 114, 700, 150)];
-    expect(findBlockDrop(short, 600, 120)).toEqual({ targetId: 'text', side: true, before: false, row: false });
-    expect(findBlockDrop(candidates, NaN, 0)).toBeNull();
+  it('puts a block beside one that spans the page, and above or below near its edges', () => {
+    const rows = page([[0, 700, ['above', 0, 100], ['target', 114, 314]]], [[0, 700, ['moving', 328, 400]]]);
+    expect(findBlockDrop(rows, ['moving'], 600, 214)).toEqual({ kind: 'side', targetId: 'target', before: false, band: ['target'], slot: false, mark: { left: 707, right: 707, top: 114, bottom: 314 } });
+    expect(drop(rows, 100, 214)).toEqual(['side', 'target', 'before']);
+    expect(drop(rows, 350, 180)).toEqual(['stack', 'target', 'before']);
+    expect(drop(rows, 690, 120)).toEqual(['stack', 'target', 'before']);
+    expect(drop(rows, 690, 308)).toEqual(['stack', 'target', 'after']);
+  });
+
+  it('limits a new column to the blocks that line up', () => {
+    const even = page([[0, 300, ['a', 0, 100], ['b', 114, 214]], [314, 600, ['c', 0, 100], ['d', 114, 214]]], [[0, 600, ['moving', 228, 300]]]);
+    expect(findBlockDrop(even, ['moving'], 307, 160)).toMatchObject({ kind: 'side', band: ['b', 'd'], mark: { left: 307, top: 114, bottom: 214 } });
+    const uneven = page([[0, 300, ['a', 0, 60], ['b', 74, 214]], [314, 600, ['c', 0, 150], ['d', 164, 214]]], [[0, 600, ['moving', 228, 300]]]);
+    expect(findBlockDrop(uneven, ['moving'], 307, 120)).toMatchObject({ kind: 'side', band: ['a', 'b', 'c', 'd'], mark: { left: 307, top: 0, bottom: 214 } });
+    // Heights count as they will be once the dragged block has left its column.
+    const leaving = page([[0, 300, ['a', 0, 100], ['b', 114, 214]], [314, 600, ['moving', 0, 100], ['d', 114, 214]]]);
+    expect(findBlockDrop(leaving, ['moving'], -20, 50)).toMatchObject({ kind: 'side', targetId: 'a', band: ['a', 'b', 'd'] });
+  });
+
+  it('gives the block a row of its own between rows with columns and at the end of the document', () => {
+    const rows = page([[0, 300, ['a', 0, 200]], [314, 600, ['b', 0, 120]]], [[0, 300, ['c', 214, 300]], [314, 600, ['d', 214, 400]]]);
+    expect(drop(rows, 400, 206)).toEqual(['row', 'b', 'after']);
+    expect(drop(rows, 400, 208)).toEqual(['row', 'd', 'before']);
+    expect(drop(rows, 100, 420)).toEqual(['stack', 'c', 'after']);
+    expect(drop(rows, 100, 480)).toEqual(['row', 'c', 'after']);
+  });
+
+  it('changes nothing over the dragged blocks and never goes above the title', () => {
+    const rows = page([[0, 600, ['title', 0, 50]]], [[0, 300, ['a', 64, 264]], [314, 600, ['moving', 64, 164]]]);
+    expect(drop(rows, 400, 100)).toBeNull();
+    // Still level with the block it already sits beside.
+    expect(drop(rows, 400, 200)).toBeNull();
+    expect(drop(rows, 400, -20)).toEqual(['stack', 'title', 'after']);
+    expect(drop(rows, 580, 25)).toEqual(['stack', 'title', 'after']);
+    expect(drop(rows, NaN, 0)).toBeNull();
+    expect(drop([], 0, 0)).toBeNull();
+    expect(drop(rows, 100, 100, ['title', 'a', 'moving'])).toBeNull();
   });
 });
