@@ -13,7 +13,7 @@ let failedAt = 0;
 export const mayRetryReview = () => Date.now() - failedAt > RETRY_AFTER;
 
 /** Reviews the whole memory and tells the user in the chat what changed. Returns false when it could not be done. */
-export async function runMemoryReview(threadId: string, options: { model?: string; effort?: string }): Promise<boolean> {
+export async function runMemoryReview(threadId: string, options: { model?: string; effort?: string; signal?: AbortSignal }): Promise<boolean> {
   try {
     const { personalProfile, chatThreads, calendarEvents } = useWorkspace.getState();
     const now = new Date();

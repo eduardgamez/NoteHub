@@ -28,7 +28,7 @@ export interface CodexLoginState { status: 'idle' | 'pending' | 'complete' | 'fa
 export interface AIProvider {
   id: string;
   name: string;
-  complete(messages: AIMessage[], context: AIContextItem[], options?: { global?: boolean; web?: boolean; purpose?: 'transcribe' | 'memory-review'; model?: string; thinking?: 'standard' | 'extended'; effort?: string; onProgress?: (text: string) => void }): Promise<AIResponse>;
+  complete(messages: AIMessage[], context: AIContextItem[], options?: { global?: boolean; web?: boolean; purpose?: 'transcribe' | 'memory-review'; model?: string; thinking?: 'standard' | 'extended'; effort?: string; onProgress?: (text: string) => void; signal?: AbortSignal }): Promise<AIResponse>;
 }
 
 export class AIConfigurationError extends Error {}
@@ -39,12 +39,12 @@ export class ServerAIProvider implements AIProvider {
   id = 'notehub-server';
   name = 'NoteHub secure server';
 
-  async complete(messages: AIMessage[], context: AIContextItem[], options?: { global?: boolean; web?: boolean; purpose?: 'transcribe' | 'memory-review'; model?: string; thinking?: 'standard' | 'extended'; effort?: string; onProgress?: (text: string) => void }): Promise<AIResponse> {
+  async complete(messages: AIMessage[], context: AIContextItem[], options?: { global?: boolean; web?: boolean; purpose?: 'transcribe' | 'memory-review'; model?: string; thinking?: 'standard' | 'extended'; effort?: string; onProgress?: (text: string) => void; signal?: AbortSignal }): Promise<AIResponse> {
     const accessToken = await cloudSync.accessToken();
     const provider = getActiveProvider();
     const providerKey = isSubscriptionProvider(provider) ? undefined : await getProviderKey(provider);
     const response = await fetch(apiUrl('/api/ai/complete'), {
-      method: 'POST', headers: { 'Content-Type': 'application/json', ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
+      signal: options?.signal, method: 'POST', headers: { 'Content-Type': 'application/json', ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
       body: JSON.stringify({ provider, providerKey, messages, context, global: options?.global, permissions: { web: options?.web }, purpose: options?.purpose, model: options?.model, thinking: options?.thinking, effort: options?.effort, stream: isSubscriptionProvider(provider) && Boolean(options?.onProgress) }),
     });
     if (response.ok && response.headers.get('content-type')?.includes('text/event-stream')) return readProgressStream(response, options?.onProgress);

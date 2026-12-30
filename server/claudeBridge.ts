@@ -51,7 +51,7 @@ export class ClaudeBridge {
     });
   }
 
-  run(request: ClaudeRequest, onProgress?: (text: string) => void): Promise<{ text: string; model: string }> {
+  run(request: ClaudeRequest, onProgress?: (text: string) => void, signal?: AbortSignal): Promise<{ text: string; model: string }> {
     const problem = this.problem;
     if (problem) return Promise.reject(new ClaudeMacError(problem));
     const job: ClaudeJob = { ...request, id: randomUUID() };
@@ -59,6 +59,8 @@ export class ClaudeBridge {
       this.pending.set(job.id, { onProgress, resolve, reject });
       // A sleeping Mac can leave its connection half open, so the job only counts once acknowledged.
       this.expire(job.id, this.timing.accept, macOffline);
+      // The Mac learns that nobody is waiting from the answer to its next event.
+      signal?.addEventListener('abort', () => { if (this.pending.has(job.id)) { this.close(job.id); reject(new Error('Respuesta detenida.')); } });
       if (this.waiting) this.waiting(job); else this.queue.push(job);
     });
   }
