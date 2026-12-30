@@ -2,7 +2,7 @@ import { SlidingSet } from '../SlidingSet';
 import { useSwipeRows } from '../../gym/swipeRow';
 import { TabHeader } from '../PageHeader';
 import { monday } from '../../lib/dates';
-import { keepAboveKeyboard } from '../../native/keyboard';
+import { followWebKeyboard, keepAboveKeyboard } from '../../native/keyboard';
 import { locale, t } from '../../i18n';
 import { useEffect, useLayoutEffect, useMemo, useState, useRef } from 'react';
 import { ArrowUp, Check, ChevronDown, ChevronLeft, MoreHorizontal, Plus, Timer, Trophy, X } from 'lucide-react';
@@ -193,15 +193,22 @@ function ActiveWorkout({ names, exercises, workouts, best, onFinish, onMinimize,
   </>;
 }
 
-/** Reminds what the empty bar or machine weighs while a weight is typed. The set keeps the total the user writes. */
-function BaseWeight({ exercise }: { exercise: Exercise }) {
+/** Reminds, right above the keyboard, what the empty bar or machine weighs while a weight is typed. The set keeps the total the user writes. */
+function BaseWeight({ exercise, onLeave, onDone }: { exercise: Exercise; onLeave: (to: EventTarget | null) => void; onDone: () => void }) {
+  const dock = useRef<HTMLDivElement>(null), input = useRef<HTMLInputElement>(null);
+  useEffect(() => followWebKeyboard(dock.current!), []);
   function save(value: number) {
     const { exercises, upsertExercise } = useWorkspace.getState();
     const saved = [...exercises, ...exerciseCatalog].find((item) => item.id === exercise.id) ?? exercise;
     upsertExercise({ ...saved, baseWeight: Math.min(500, value) || undefined });
   }
-  return <label className="gym-base">{t('Base')}<input aria-label={t('Peso de la barra o la máquina vacía')} type="number" inputMode="decimal" min="0" max="500" step=".5" placeholder="—" value={exercise.baseWeight ?? ''} onFocus={(event) => event.target.select()}
-    onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) save(value); }} /></label>;
+  // Without the default press, the focus goes straight from one field to the other and the keyboard stays up.
+  return <div className="gym-base-dock" data-above-keyboard ref={dock}><div className="gym-base" onMouseDown={(event) => { if (event.target !== input.current) event.preventDefault(); }}>
+    <label onClick={(event) => { if (event.target !== input.current) input.current?.focus(); }}><span>{t('Peso de la base')}</span><input ref={input} aria-label={t('Peso de la barra o la máquina vacía')} type="number" inputMode="decimal" min="0" max="500" step=".5" placeholder="—" value={exercise.baseWeight ?? ''} onFocus={(event) => event.target.select()} onBlur={(event) => onLeave(event.relatedTarget)}
+      onKeyDown={(event) => { if (event.key === 'Enter') onDone(); }}
+      onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) save(value); }} />kg</label>
+    <button type="button" onClick={onDone}>{t('Listo')}</button>
+  </div></div>;
 }
 
 /** The exercises, sets and notes of a workout, in progress or already finished. */
@@ -212,7 +219,10 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
   const [actions, setActions] = useState<string | null>(null);
   const [setMenu, setSetMenu] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
-  const [weighing, setWeighing] = useState<string | null>(null);
+  const [weighing, setWeighing] = useState<{ set: string; exercise: string } | null>(null);
+  const weighed = weighing ? names.get(weighing.exercise) : undefined;
+  // Going to another weight or to the base keeps the bar where it is.
+  const leaveWeight = (to: EventTarget | null) => { if (!(to instanceof Element && to.closest('.gym-weight, .gym-base'))) setWeighing(null); };
   const swipe = useSwipeRows();
   const ids = active.exercises.map((log) => log.exerciseId).join();
   const previous = useMemo(() => new Map(ids.split(',').filter(Boolean).map((id) => [id, previousSets(id, workouts)])), [ids, workouts]);
@@ -241,7 +251,6 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
       const record = best.get(log.exerciseId);
       const share = bodyShare(log.exerciseId);
       const title = <><ExerciseFigure exercise={names.get(log.exerciseId)} />{exerciseName(names, log.exerciseId)}{supersetLetter(active, log) && <small className="gym-superset">{t`Superserie ${supersetLetter(active, log)}`}</small>}</>;
-      const exercise = names.get(log.exerciseId);
       let position = 0;
       return <section className="gym-exercise" key={log.exerciseId}>
         <div className="gym-exercise-head">
@@ -267,7 +276,7 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
           return <div className={`gym-set ${set.completed ? 'completed' : set.edited ? '' : 'untouched'}`} key={set.id} {...swipe}>
             <button className={`gym-set-number ${set.type ?? ''}`} aria-label={t`Tipo de serie ${index + 1}`} aria-expanded={setMenu === set.id} onClick={() => setSetMenu(setMenu === set.id ? null : set.id)}>{set.type ? typeMark[set.type] : position}</button>
             {rests.has(set.id) && <RestMark seconds={rests.get(set.id)!} />}
-            <span className="gym-cell" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setWeighing(null); }}>{weighing === set.id && exercise && canHaveBase(exercise) && <BaseWeight exercise={exercise} />}<input aria-label={t`Peso serie ${index + 1}`} type="number" inputMode="decimal" min="0" step=".5" value={set.weight} onFocus={(event) => { setWeighing(set.id); event.target.select(); }}
+            <span className="gym-cell"><input id={`weight-${set.id}`} className={`gym-weight ${canHaveBase(names.get(log.exerciseId)) ? 'with-base' : ''}`} onBlur={(event) => leaveWeight(event.relatedTarget)} aria-label={t`Peso serie ${index + 1}`} type="number" inputMode="decimal" min="0" step=".5" value={set.weight} onFocus={(event) => { setWeighing({ set: set.id, exercise: log.exerciseId }); event.target.select(); }}
               onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { weight: value, edited: true }); }} />{before && before.weight !== set.weight && <small title={t('La vez anterior')}>{num(before.weight)}</small>}</span>
             <span className="gym-cell"><input id={`reps-${set.id}`} aria-label={t`Repeticiones serie ${index + 1}`} type="number" inputMode="numeric" min="0" step="1" value={set.reps} onFocus={(event) => event.target.select()}
               onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { reps: Math.min(999, Math.floor(value)), edited: true }); }} />{before && before.reps !== set.reps && <small title={t('La vez anterior')}>{before.reps}</small>}</span>
@@ -291,6 +300,7 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
 
     <button className="gym-start" onClick={() => setPicking(true)}><Plus size={16} />{t('Añadir ejercicio')}</button>
     <textarea className="gym-note" aria-label={t('Notas del entrenamiento')} placeholder={t('Notas del entrenamiento')} rows={1} value={active.notes ?? ''} onChange={(event) => onChange({ ...active, notes: event.target.value })} />
+    {weighing && weighed && canHaveBase(weighed) && <BaseWeight exercise={weighed} onLeave={leaveWeight} onDone={() => document.getElementById(`weight-${weighing.set}`)?.focus({ preventScroll: true })} />}
     {picking && <ExercisePicker exercises={exercises} exclude={active.exercises.map((log) => log.exerciseId)} onCreate={onCreate} onClose={() => setPicking(false)}
       onAdd={(added) => { onChange({ ...active, exercises: [...active.exercises, ...added.map((id) => { const log = exerciseLog(id, 3, '8', workouts); return finished ? { ...log, sets: log.sets.map((set) => ({ ...set, completed: true })) } : log; })] }); setPicking(false); }} />}
   </>;

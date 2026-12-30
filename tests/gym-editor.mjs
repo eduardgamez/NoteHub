@@ -35,11 +35,15 @@ try {
  // Logging: values, completion, rest timer, set types, extra sets.
  await page.getByRole('button', { name: 'Empezar rutina Mi sesión' }).click();
  await page.getByLabel('Peso serie 1', { exact: true }).fill('32');
- // The empty bar is only a reminder next to the weight being typed: noted once per exercise, never added.
+ // The empty bar is only a reminder while a weight is typed: noted once per exercise, never added.
  const base = page.getByLabel('Peso de la barra o la máquina vacía');
  assert.equal(await base.inputValue(), '');
  await base.click(); await page.keyboard.type('20');
  assert.equal((await store()).exercises.find((exercise) => exercise.id === 'x-press-de-banca').baseWeight, 20);
+ await page.locator('.gym-base').getByRole('button', { name: 'Listo' }).click();
+ assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Peso serie 1');
+ await page.locator('.gym-base').getByText('Peso de la base').click();
+ assert.ok(await base.evaluate((input) => input === document.activeElement));
  await page.getByLabel('Repeticiones serie 1', { exact: true }).fill('10');
  assert.equal(await base.count(), 0);
  await page.getByLabel('Peso serie 2', { exact: true }).click();
@@ -80,7 +84,16 @@ try {
  await page.getByLabel('Peso serie 2', { exact: true }).click();
  assert.equal(await base.inputValue(), '20');
  await page.locator('.gym-base').evaluate((label) => Promise.all(label.getAnimations().map((animation) => animation.finished)));
+ // With the rest timer running and no keyboard on screen, one bar goes above the other.
+ const edges = (selector) => page.locator(selector).evaluate((element) => { const { top, bottom, left, right } = element.getBoundingClientRect(); return { top, bottom, left, right }; });
+ await page.waitForTimeout(300);
+ assert.ok((await edges('.gym-base')).bottom <= (await edges('.gym-restbar')).top);
  await page.screenshot({ path: join(shots, 'gym-base-mobile.png') });
+ // On the keyboard, from side to side and with no gap, wherever the page is scrolled.
+ await page.evaluate(() => document.querySelector('.gym-base-dock').style.setProperty('--keyboard-room', '320px'));
+ await page.waitForTimeout(300);
+ assert.deepEqual(await edges('.gym-base').then(({ bottom, left, right }) => [bottom, left, right]), [480, 0, 375]);
+ await page.screenshot({ path: join(shots, 'gym-base-keyboard.png') });
  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
 
  // Finishing keeps completed sets only and leaves the routine as planned.
