@@ -270,3 +270,24 @@ describe('hours of the day view', () => {
     expect(container.querySelectorAll('[data-hour]')).toHaveLength(25);
   });
 });
+
+describe('double tap', () => {
+  it('creates on the touched day, and a single tap or an existing event does not', () => {
+    render(<CalendarView />);
+    const today = new Date(), column = document.querySelector<HTMLElement>('.day-column.current')!, count = document.querySelectorAll('.time-column span').length;
+    const first = Number(document.querySelector<HTMLElement>('.time-column span')!.dataset.hour);
+    column.getBoundingClientRect = () => ({ top: 0, height: count * 60 }) as DOMRect;
+    const y = (17 - first) * 60 + 34;
+    fireEvent.click(column, { clientX: 5, clientY: y });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(column, { clientX: 8, clientY: y + 3 });
+    const dialog = screen.getByRole('dialog', { name: 'Crear en el calendario' });
+    expect(within(dialog).getByLabelText('Hora de inicio')).toHaveValue('17:30');
+    expect(within(dialog).getByLabelText('Hora de fin')).toHaveValue('18:30');
+    expect(within(dialog).getByLabelText('Día de inicio')).toHaveValue([today.getFullYear(), String(today.getMonth() + 1).padStart(2, '0'), String(today.getDate()).padStart(2, '0')].join('-'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cerrar creación' }));
+    const event = screen.getByRole('button', { name: 'Evento: Study session' });
+    fireEvent.click(event); fireEvent.click(event);
+    expect(screen.queryByRole('dialog', { name: 'Crear en el calendario' })).toBeNull();
+  });
+});

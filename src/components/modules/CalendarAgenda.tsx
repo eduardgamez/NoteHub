@@ -1,8 +1,9 @@
 import { SlidingSet } from '../SlidingSet';
 import { t } from '../../i18n';
-import { Fragment, useState, type Ref } from 'react';
+import { Fragment, useState, type MouseEvent, type Ref } from 'react';
 import { Bell, Check, ChevronDown } from 'lucide-react';
 import { addDays, capital, eventsOn, format, monday, progressText, sameDay, time, weekdays } from '../../lib/dates';
+import { atHour, hourAt } from '../../lib/doubleTap';
 import { eventDone, isAllDayReminder, reminderDate, reminderDone } from '../../lib/reminderTime';
 import type { CalendarEvent, ChecklistEntry, Task } from '../../types';
 
@@ -12,10 +13,12 @@ interface AgendaProps {
   onUpdateEvent: (event: CalendarEvent) => void; onUpdateTask: (task: Task) => void;
   /** Given for the day view: its 24 hours scroll in here, under whatever lasts all day. */
   scroller?: Ref<HTMLDivElement>;
+  /** A tap on those hours, with the time it falls on. */
+  onTap?: (event: MouseEvent<HTMLElement>, at: Date) => void;
 }
 
 /** One day as a list, for phones. */
-export function DayAgenda({ day, now, events, tasks, onOpenEvent, onOpenTask, onUpdateEvent, onUpdateTask, scroller }: AgendaProps) {
+export function DayAgenda({ day, now, events, tasks, onOpenEvent, onOpenTask, onUpdateEvent, onUpdateTask, scroller, onTap }: AgendaProps) {
   const [open, setOpen] = useState<string | null>(null);
   const items = [
     ...tasks.filter((task) => sameDay(reminderDate(task.due!), day)).map((task) => ({ id: task.id, kind: 'task' as const, task, title: task.title, allDay: isAllDayReminder(task), at: isAllDayReminder(task) ? 0 : reminderDate(task.due!).getTime(), label: isAllDayReminder(task) ? t('Todo el día') : time(reminderDate(task.due!)), done: reminderDone(task, now), checklist: task.checklist })),
@@ -51,7 +54,7 @@ export function DayAgenda({ day, now, events, tasks, onOpenEvent, onOpenTask, on
   const lineToScale = minutes >= 0 && !inHour(nowHour).length;
   return <>
     {allDay.length > 0 && <div className="agenda agenda-all-day">{allDay.map(row)}</div>}
-    <div ref={scroller} className="agenda agenda-hours" role="region" aria-label={timed.length ? t('Día') : nothing}>
+    <div ref={scroller} className="agenda agenda-hours" onClick={(event) => onTap?.(event, atHour(day, hourAt(event.currentTarget, event.clientY)))} role="region" aria-label={timed.length ? t('Día') : nothing}>
       {Array.from({ length: 25 }, (_, hour) => {
         const list = inHour(hour), before = list.filter((item) => item.at <= now.getTime()).length;
         const covered = (lineToScale && Math.abs(minutes - hour * 60) < 22) || (list.length > 0 && new Date(list[0].at).getMinutes() === 0);
