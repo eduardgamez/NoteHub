@@ -37,7 +37,7 @@ export function previousSets(exerciseId: string, workouts: Workout[]): WorkoutSe
 
 export function exerciseLog(exerciseId: string, sets: number, repRange: string, workouts: Workout[], restSeconds?: number): WorkoutExerciseLog {
   const last = previousSets(exerciseId, workouts);
-  return { exerciseId, ...(restSeconds != null ? { restSeconds } : {}), sets: Array.from({ length: Math.min(20, Math.max(1, sets)) }, (_, index) => ({ id: crypto.randomUUID(), weight: last[index]?.weight ?? last.at(-1)?.weight ?? 0, reps: last[index]?.reps ?? (Number.parseInt(repRange) || 8), rir: last[index]?.rir ?? 2, completed: false, ...(last[index]?.type ? { type: last[index].type } : {}) })) };
+  return { exerciseId, ...(restSeconds != null ? { restSeconds } : {}), sets: Array.from({ length: Math.min(20, Math.max(1, sets)) }, (_, index) => ({ id: crypto.randomUUID(), weight: last[index]?.weight ?? last.at(-1)?.weight ?? 0, reps: last[index]?.reps || (Number.parseInt(repRange) || 8), rir: last[index]?.rir ?? 2, completed: false, ...(last[index]?.type ? { type: last[index].type } : {}) })) };
 }
 export function newWorkout(routine: Routine | undefined, workouts: Workout[]): Workout {
   const bodyweight = lastBodyweight(workouts);

@@ -616,6 +616,16 @@ h1, h2, h3 { text-wrap: balance; }
 .gym-records b { flex: none; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .gym-records .gym-text { margin: 0 auto; padding: 0 16px; }
 .gym-heading { margin-bottom: 0 !important; }
+.gym-history-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.gym-transfer { margin-bottom: -10px; display: flex; gap: 18px; }.gym-empty + .gym-transfer { justify-content: center; }
+.gym-superset { max-width: none !important; display: block; text-align: left !important; color: var(--muted); font-size: 13px; font-weight: 500; }
+.gym-import h2 { margin: 0; font-size: 24px; }.gym-import h3 { margin: 24px 0 4px; font-size: 17px; font-weight: 600; }
+.gym-import p { margin: 6px 0 0; color: var(--muted); font-size: 15px; }.gym-import .gym-import-total { margin-top: 14px; color: var(--text); font-size: 17px; font-weight: 550; }
+.gym-import summary { min-height: 44px; margin-top: 16px; display: flex; align-items: center; gap: 6px; font-size: 17px; font-weight: 600; cursor: pointer; list-style: none; }.gym-import summary::-webkit-details-marker { display: none; }
+.gym-import summary svg { color: var(--muted); transition: transform .14s var(--ease); }.gym-import details[open] summary svg { transform: rotate(180deg); }
+.gym-pair { width: 100%; min-height: 62px; padding: 8px 0; display: flex; align-items: center; gap: 12px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.gym-pair > span:not(.gym-figure) { flex: 1; min-width: 0; }.gym-pair strong { display: block; font-size: 16px; font-weight: 550; overflow-wrap: anywhere; }.gym-pair small { display: block; margin-top: 2px; color: var(--muted); font-size: 14px; }
+.gym-pair > svg { flex: none; color: var(--faint); }
 .gym-entry { padding: 16px 0; border-bottom: 1px solid var(--line); }
 .gym-entry-head { width: 100%; padding: 0 0 8px; display: block; border: 0; background: transparent; color: var(--text); text-align: left; }
 .gym-entry-head strong { display: block; font-size: 17px; font-weight: 600; }

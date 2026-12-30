@@ -15,11 +15,11 @@ const num = (value: number) => String(Math.round(value * 10) / 10);
 const localDay = (iso: string) => localISO(new Date(iso)).slice(0, 10);
 const newestFirst = (workouts: Workout[]) => [...workouts].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 const setMarks: Record<WorkoutSetType, string> = { warmup: 'warmup ', failure: 'failure ', drop: 'drop ' };
-const setLine = (set: WorkoutSet) => `${set.type ? setMarks[set.type] : ''}${num(set.weight)}×${set.reps}${set.rir != null ? ` RIR${set.rir}` : ''}${set.completed ? '' : ' (not done)'}`;
+const setLine = (set: WorkoutSet) => `${set.type ? setMarks[set.type] : ''}${num(set.weight)}×${set.reps}${set.rir != null ? ` RIR${set.rir}` : ''}${set.metrics?.duration_seconds ? ` ${set.metrics.duration_seconds}s` : ''}${set.metrics?.distance_km ? ` ${set.metrics.distance_km}km` : ''}${set.completed ? '' : ' (not done)'}`;
 const nameOf = (exercises: Exercise[], id: string) => exercises.find((exercise) => exercise.id === id)?.name ?? id;
 
 function workoutText(workout: Workout, exercises: Exercise[]) {
-  const logs = workout.exercises.map((log) => `- ${nameOf(exercises, log.exerciseId)}: ${log.sets.map(setLine).join(', ')}${log.restSeconds != null ? ` · rest ${log.restSeconds}s` : ''}${log.notes ? ` · notes: ${log.notes}` : ''}`);
+  const logs = workout.exercises.map((log) => `- ${nameOf(exercises, log.exerciseId)}: ${log.sets.map(setLine).join(', ')}${log.restSeconds != null ? ` · rest ${log.restSeconds}s` : ''}${log.superset != null ? ` · superset ${log.superset}` : ''}${log.notes ? ` · notes: ${log.notes}` : ''}`);
   return `workout ${workout.id} · ${JSON.stringify(workout.title)} · ${localISO(new Date(workout.startedAt))}${workout.endedAt ? ` · ${workoutMinutes(workout)} min` : ''} · ${num(workoutVolume(workout))} kg${workout.bodyweight ? ` · bodyweight ${num(workout.bodyweight)} kg` : ''}${workout.routineId ? ` · routine=${workout.routineId}` : ''}${workout.notes ? ` · notes: ${workout.notes}` : ''}\n${logs.join('\n')}`;
 }
 
@@ -188,12 +188,12 @@ export function prepareGymProposal(data: GymData, proposal: ProviderProposal, op
       if (!Array.isArray(source.sets) || !source.sets.length || source.sets.length > 50) throw new GymProposalError('sets must be a list of 1 to 50 sets.');
       const rest = source.restSeconds === undefined ? old?.restSeconds : number(source.restSeconds, 'restSeconds', 0, 1800);
       const notes = typeof source.notes === 'string' ? source.notes.trim() : old?.notes;
-      return { exerciseId: id, ...(rest != null ? { restSeconds: rest } : {}), ...(notes ? { notes } : {}), sets: source.sets.map((item, index): WorkoutSet => {
+      return { exerciseId: id, ...(old?.superset != null ? { superset: old.superset } : {}), ...(rest != null ? { restSeconds: rest } : {}), ...(notes ? { notes } : {}), sets: source.sets.map((item, index): WorkoutSet => {
         const set = fields(item), before = old?.sets[index];
         const type = set.type === undefined || set.type === null || set.type === 'normal' ? undefined : set.type;
         if (type !== undefined && type !== 'warmup' && type !== 'failure' && type !== 'drop') throw new GymProposalError('Set type must be warmup, failure or drop.');
         const completed = set.completed === undefined ? completedByDefault : set.completed === true;
-        return { id: before?.id ?? crypto.randomUUID(), weight: number(set.weight, 'weight', 0, 2000, false), reps: number(set.reps, 'reps', completed ? 1 : 0, 999), completed, ...(completed && before?.completedAt ? { completedAt: before.completedAt } : {}), ...(set.rir == null ? {} : { rir: number(set.rir, 'rir', 0, 10) }), ...(type ? { type } : {}), ...(before?.metrics ? { metrics: before.metrics } : {}) };
+        return { id: before?.id ?? crypto.randomUUID(), weight: number(set.weight, 'weight', 0, 2000, false), reps: number(set.reps, 'reps', completed && !before?.metrics ? 1 : 0, 999), completed, ...(completed && before?.completedAt ? { completedAt: before.completedAt } : {}), ...(set.rir == null ? {} : { rir: number(set.rir, 'rir', 0, 10, false) }), ...(type ? { type } : {}), ...(before?.metrics ? { metrics: before.metrics } : {}) };
       }) };
     });
   }
