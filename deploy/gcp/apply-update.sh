@@ -7,7 +7,7 @@ target=${NOTEHUB_TARGET:-/opt/notehub/server.mjs}
 service=notehub.service
 
 exec 9>"${NOTEHUB_LOCK:-/run/notehub-update.lock}"
-flock -n 9 || { echo "Another server update is running." >&2; exit 1; }
+flock -n 9 || { echo "Another server update is running." >&2; exit 75; }
 
 test "$(sha256sum < "$new" | cut -d' ' -f1)" = "$expected" || { echo "The upload is incomplete." >&2; exit 1; }
 if cmp -s "$new" "$target"; then echo "UNCHANGED: the server already runs this version."; exit 0; fi

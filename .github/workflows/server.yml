@@ -1,0 +1,69 @@
+name: Publish AI server
+
+# The VM installs what this publishes, so only main publishes and only after the checks pass.
+on:
+  push:
+    branches: [main]
+    paths:
+      - server/**
+      - src/ai/**
+      - src/lib/**
+      - src/types.ts
+      - package.json
+      - package-lock.json
+      - tsconfig*.json
+      - scripts/build-server.sh
+      - .github/workflows/server.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-server
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc -b
+      - run: npx vitest run server
+      - run: bash scripts/build-server.sh "$PWD/out/server.mjs"
+      - name: Start the bundle and check its health
+        run: |
+          cd out
+          PORT=8899 node server.mjs & pid=$!
+          curl -fsS --retry 15 --retry-delay 1 --retry-connrefused http://localhost:8899/api/health | grep '"ok":true'
+          kill "$pid"
+          sha256sum server.mjs | cut -d' ' -f1 > server.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server
+          path: out
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: server
+      - run: |
+          gh release view server-latest >/dev/null 2>&1 ||
+            gh release create server-latest --prerelease --target "$GITHUB_SHA" --title "AI server (automatic)" \
+              --notes "Latest build of the AI server. The personal VM installs it automatically; there is nothing to download."
+          # The checksum goes last: the VM ignores the bundle until both match.
+          gh release upload server-latest server.mjs --clobber
+          gh release upload server-latest server.sha256 --clobber
