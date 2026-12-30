@@ -12,7 +12,7 @@ try {
  page.on('dialog', (dialog) => dialog.accept());
  await page.route('**/api/**', (route) => route.fulfill({ json: { providers: {} } }));
  for (let i = 0; ; i++) { try { await page.goto('http://127.0.0.1:5192'); break; } catch (error) { if (i >= 20) throw error; await new Promise((resolve) => setTimeout(resolve, 250)); } }
- await page.locator('.project-tile').first().waitFor();
+ await page.locator('.app-frame').waitFor();
  const store = () => page.evaluate(async () => { const { useWorkspace } = await import('/src/store/useWorkspace.ts'); const { routines, workouts, exercises } = useWorkspace.getState(); return { routines, workouts, exercises }; });
  await page.evaluate(async () => (await import('/src/store/useWorkspace.ts')).useWorkspace.setState({ activeView: 'gym' }));
  await page.getByRole('heading', { name: 'Gimnasio', exact: true }).waitFor();
@@ -52,10 +52,11 @@ try {
 
  // The draft survives leaving the gym.
  await page.evaluate(async () => (await import('/src/store/useWorkspace.ts')).useWorkspace.setState({ activeView: 'calendar' }));
- await page.locator('.home-layout').waitFor();
+ await page.locator('.calendar-view').waitFor();
  await page.evaluate(async () => (await import('/src/store/useWorkspace.ts')).useWorkspace.setState({ activeView: 'gym' }));
  assert.equal(await page.getByLabel('Peso serie 1', { exact: true }).inputValue(), '32');
  assert.equal(await page.getByRole('checkbox', { name: 'Completar serie 1', exact: true }).getAttribute('aria-checked'), 'true');
+ await page.evaluate(async () => (await import('/src/store/useWorkspace.ts')).useWorkspace.setState({ aiOpen: false }));
  await page.setViewportSize({ width: 375, height: 800 });
  await page.screenshot({ path: join(shots, 'gym-session-mobile.png') });
  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
@@ -74,11 +75,15 @@ try {
 
  // Next session shows the previous set and marks a heavier one as a record.
  await page.getByRole('button', { name: 'Repetir' }).click();
- assert.equal(await page.getByRole('button', { name: 'Usar anterior en serie 1' }).innerText(), '32 kg × 10');
+ assert.equal(await page.getByLabel('Peso serie 1', { exact: true }).inputValue(), '32');
+ assert.equal(await page.locator('.gym-set.untouched').count(), 1);
  await page.getByLabel('Peso serie 1', { exact: true }).fill('35');
+ assert.equal(await page.locator('.gym-cell small').innerText(), '32');
  await page.getByRole('checkbox', { name: 'Completar serie 1', exact: true }).click();
  await page.getByRole('button', { name: 'Terminar', exact: true }).click();
  assert.equal(await page.locator('.gym-pr').count(), 1);
+ assert.equal(await page.locator('.gym-calendar-day.trained').count(), 1);
+ assert.match(await page.getByRole('region', { name: 'Récords personales' }).innerText(), /35 kg × 10/);
 
  // Exercise detail and custom exercises.
  await page.getByRole('button', { name: 'Ejercicios', exact: true }).click();

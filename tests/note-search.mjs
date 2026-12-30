@@ -21,7 +21,7 @@ try {
     try { await page.goto('http://127.0.0.1:5193'); break; }
     catch (error) { if (attempt >= 40) throw error; await new Promise((resolve) => setTimeout(resolve, 250)); }
   }
-  await page.locator('.project-tile').first().waitFor();
+  await page.locator('.app-frame').waitFor();
   await page.evaluate(async () => {
     const { useWorkspace } = await import('/src/store/useWorkspace.ts');
     const { makeBlock } = await import('/src/lib/blockFactory.ts');
@@ -30,8 +30,9 @@ try {
     state.addNote({ id: 'long-note', title: 'Apuntes largos', emoji: '◇', projectId, updatedAt: Date.now(), strokes: [], blocks: Array.from({ length: 30 }, (_, index) => ({ ...makeBlock('text', 0, 0), id: `block-${index}`, content: index === 25 ? '<p>El <b>Zéppelin</b> cruzó el lago en silencio aquella tarde de otoño</p>' : `<p>Párrafo ${index}</p>` })) });
     state.setActiveView('calendar'); state.setAiOpen(false);
   });
-  await page.getByRole('searchbox', { name: 'Search in notes' }).fill('zeppelin lago');
-  const result = page.locator('.header-search-results button');
+  await page.getByRole('button', { name: 'Buscar', exact: true }).click();
+  await page.getByRole('searchbox', { name: 'Buscar en las notas' }).fill('zeppelin lago');
+  const result = page.locator('.search-results button');
   await result.getByText(/cruzó el lago/).waitFor();
   assert.equal(await result.count(), 1);
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
@@ -40,9 +41,9 @@ try {
   await block.waitFor(); await page.waitForTimeout(400);
   const box = await block.boundingBox();
   assert.ok(box.y > 0 && box.y < 852, `the matching block is on screen (${box.y})`);
-  await page.getByRole('button', { name: 'NoteHub home', exact: true }).click();
-  await page.locator('.home-ai textarea').fill('¿Dónde apunté lo del dirigible?');
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await page.evaluate(async () => { const { useWorkspace } = await import('/src/store/useWorkspace.ts'); useWorkspace.setState({ activeView: 'calendar', aiOpen: true }); });
+  await page.locator('.ai-panel textarea').fill('¿Dónde apunté lo del dirigible?');
+  await page.getByRole('button', { name: 'Enviar', exact: true }).click();
   await page.getByText('Está en tu nota.', { exact: true }).waitFor();
   const last = requests[2].context;
   // The AI gets the excerpt, then only the block it chose; never the outline or the other blocks.

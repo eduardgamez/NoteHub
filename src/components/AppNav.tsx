@@ -28,11 +28,11 @@ export function AppRail() {
   return <nav className={`app-rail ${isProjectView(view) ? 'slim' : ''}`} aria-label="Principal">
     <div className="app-rail-brand"><span className="brand-mark">N</span><strong>NoteHub</strong></div>
     {tabs.map(([id, label, Icon]) => <div className="app-rail-group" key={id}>
-      <button className={active === id ? 'active' : ''} aria-current={active === id ? 'page' : undefined} onClick={() => navigate(id)}><Icon size={21} /><span>{label}</span>{id === 'gym' && training && <em><WorkoutClock /></em>}</button>
+      <button title={label} aria-label={label} className={active === id ? 'active' : ''} aria-current={active === id ? 'page' : undefined} onClick={() => navigate(id)}><Icon size={21} /><span>{label}</span>{id === 'gym' && training && <em><WorkoutClock /></em>}</button>
       {id === 'projects' && <div className="app-rail-projects">{projects.filter((project) => project.id !== 'gym').map((project) => <button key={project.id} className={isProjectView(view) && activeProjectId === project.id ? 'active' : ''} aria-label={`Abrir ${project.title}`} onClick={() => openProject(project.id)}>{project.title}</button>)}</div>}
     </div>)}
     <span className="app-rail-space" />
-    {tools.map(([id, label, Icon]) => <button key={id} className={active === id ? 'active' : ''} aria-current={active === id ? 'page' : undefined} onClick={() => navigate(id)}><Icon size={21} /><span>{label}</span></button>)}
+    {tools.map(([id, label, Icon]) => <button key={id} title={label} aria-label={label} className={active === id ? 'active' : ''} aria-current={active === id ? 'page' : undefined} onClick={() => navigate(id)}><Icon size={21} /><span>{label}</span></button>)}
   </nav>;
 }
 

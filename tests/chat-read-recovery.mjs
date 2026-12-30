@@ -22,22 +22,22 @@ try {
     try { await page.goto('http://127.0.0.1:5188'); break; }
     catch (error) { if (attempt >= 20) throw error; await new Promise((resolve) => setTimeout(resolve, 250)); }
   }
-  await page.locator('.project-tile').first().waitFor();
-  await page.locator('.home-ai textarea').fill('Revisa toda mi información y calendario');
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await page.locator('.app-frame').waitFor();
+  await page.locator('.ai-panel textarea').fill('Revisa toda mi información y calendario');
+  await page.getByRole('button', { name: 'Enviar', exact: true }).click();
   await page.getByText('Revisión completada con los datos disponibles.', { exact: true }).waitFor();
   assert.equal(count, 3);
   assert.ok(requests[2].context.some((item) => item.type === 'tool-status' && item.content.includes('already supplied')));
   assert.equal(requests[2].context.filter((item) => item.type === 'personal-profile').length, 1);
   assert.equal(await page.locator('.ai-error').count(), 0);
   scenario = 'missing'; count = 0;
-  await page.locator('.home-ai textarea').fill('Lee un archivo que falta');
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await page.locator('.ai-panel textarea').fill('Lee un archivo que falta');
+  await page.getByRole('button', { name: 'Enviar', exact: true }).click();
   await page.getByText('Ese archivo no está disponible.', { exact: true }).waitFor();
   assert.equal(count, 2);
   scenario = 'loop'; count = 0;
-  await page.locator('.home-ai textarea').fill('Revisa el perfil otra vez');
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await page.locator('.ai-panel textarea').fill('Revisa el perfil otra vez');
+  await page.getByRole('button', { name: 'Enviar', exact: true }).click();
   await page.getByText('La IA está repitiendo solicitudes de lectura. No ha completado la revisión; vuelve a intentarlo.', { exact: true }).waitFor();
   assert.equal(count, 3);
   console.log('Chat read recovery passed: repeated sections, missing IDs, and bounded loops.');

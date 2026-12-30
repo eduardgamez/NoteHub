@@ -17,14 +17,14 @@ try {
     catch (error) { if (attempt >= 20) throw error; await new Promise((resolve) => setTimeout(resolve, 250)); }
   }
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
-  await page.locator('.project-tile').first().waitFor();
+  await page.locator('.app-frame').waitFor();
   current = true;
   await page.evaluate(async () => (await navigator.serviceWorker.ready).update());
-  await page.getByText('NoteHub update ready', { exact: true }).waitFor();
-  await page.getByRole('button', { name: 'Update', exact: true }).click();
+  await page.getByText('Hay una versión nueva', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Actualizar', exact: true }).click();
   await page.waitForFunction(async () => !(await caches.keys()).includes('notehub-shell-test-previous'));
-  await page.locator('.project-tile').first().waitFor();
-  assert.equal(await page.getByText('NoteHub update ready', { exact: true }).count(), 0);
+  await page.locator('.app-frame').waitFor();
+  assert.equal(await page.getByText('Hay una versión nueva', { exact: true }).count(), 0);
   console.log('PWA update checks passed: new build detected, Update activates it, old shell cache removed.');
 } finally {
   await browser?.close(); server.kill('SIGTERM');

@@ -675,3 +675,6 @@ h1, h2, h3 { text-wrap: balance; }
 /* Under 16px, iOS zooms the page when a field gets the focus. */
 @media (pointer: coarse) { .reminder-moment input, .gym-note, .gym-app .gym-note, .gym-actions select, .ink-options-row select { font-size: 16px; } }
 @media (min-width: 821px) and (max-width: 1100px) { .project-layout { --project-sidebar-w: 260px; --ai-panel-w: 330px; } .app-rail { width: 196px; } }
+@media (max-width: 370px) { .calendar-controls .segmented button { padding: 0 11px; } .narrow .calendar-view h1 { font-size: 22px; } }
+@container (max-width: 760px) { .project-workspace .document-viewport { padding-right: 8px; padding-left: 8px; } }
+@container (max-width: 520px) { .project-workspace .document-viewport { padding-right: 4px; padding-left: 4px; } }

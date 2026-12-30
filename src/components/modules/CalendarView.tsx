@@ -115,12 +115,12 @@ export function CalendarView() {
     const place = () => {
       const heightLimit = window.innerHeight * .82;
       form.style.maxHeight = `${heightLimit}px`;
-      const height = form.getBoundingClientRect().height;
+      const height = form.offsetHeight;
       const belowFits = position.y + height <= window.innerHeight - 12;
       const aboveFits = position.anchorTop - height - 8 >= 12;
       const preferred = belowFits ? position.y : aboveFits ? position.anchorTop - height - 8 : position.y;
       form.style.top = `${Math.max(12, Math.min(preferred, window.innerHeight - height - 12))}px`;
-      form.style.left = `${Math.max(12, Math.min(position.x, window.innerWidth - form.getBoundingClientRect().width - 12))}px`;
+      form.style.left = `${Math.max(12, Math.min(position.x, window.innerWidth - form.offsetWidth - 12))}px`;
     };
     place();
     const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(place) : undefined;

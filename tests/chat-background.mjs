@@ -55,11 +55,11 @@ try {
  for (let attempt = 0; ; attempt++) {
   try { await page.goto('http://127.0.0.1:5189'); break; } catch (error) { if (attempt >= 25) throw error; await new Promise((resolve) => setTimeout(resolve, 200)); }
  }
- await page.locator('.project-tile').first().waitFor();
- await page.getByText('Using Codex test · Low', { exact: true }).waitFor();
+ await page.locator('.app-frame').waitFor();
+ await page.locator('.ai-chat-title').filter({ hasText: 'Codex test' }).waitFor();
  const completionRequest = page.waitForRequest((request) => request.url().endsWith('/api/ai/complete') && request.method() === 'POST');
- await page.locator('.home-ai textarea').fill('Revisa mis datos');
- await page.getByRole('button', { name: 'Send', exact: true }).click();
+ await page.locator('.ai-panel textarea').fill('Revisa mis datos');
+ await page.getByRole('button', { name: 'Enviar', exact: true }).click();
  const payload = (await completionRequest).postDataJSON();
  assert.equal(payload.model, 'gpt-6-sol');
  assert.equal(payload.effort, 'low');
@@ -69,35 +69,35 @@ try {
  assert.equal(await page.locator('.chat-progress p .typing').count(), 1);
  if (process.env.SHOT) { await page.setViewportSize({ width: 393, height: 852 }); await page.waitForTimeout(300); await page.locator('.message.assistant').screenshot({ path: process.env.SHOT }); await page.setViewportSize({ width: 1280, height: 720 }); }
  assert.equal(await page.getByText(/^Estoy comprobando la información disponible\s*$/, { exact: true }).count(), 0);
- await page.getByRole('button', { name: 'Settings', exact: true }).click();
- await page.getByRole('button', { name: 'NoteHub home', exact: true }).click();
+ await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
+ await page.getByRole('button', { name: 'Hoy', exact: true }).click();
  await page.getByText(/^Ahora estoy contrastando los datos\s*$/, { exact: true }).waitFor();
- assert.equal(await page.getByRole('button', { name: 'Send', exact: true }).count(), 0);
- await page.getByRole('button', { name: 'Settings', exact: true }).click();
+ assert.equal(await page.getByRole('button', { name: 'Enviar', exact: true }).count(), 0);
+ await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
  // Let the response finish while the chat panel is unmounted.
  await page.waitForTimeout(4500);
- await page.getByRole('button', { name: 'NoteHub home', exact: true }).click();
+ await page.getByRole('button', { name: 'Hoy', exact: true }).click();
  await page.getByText('Respuesta terminada en segundo plano.', { exact: true }).waitFor();
- assert.equal(await page.getByRole('button', { name: 'Send', exact: true }).isEnabled(), true);
+ assert.equal(await page.getByRole('button', { name: 'Enviar', exact: true }).isEnabled(), true);
  assert.equal(await page.locator('.chat-progress').count(), 0);
  assert.equal(await page.locator('.message.assistant').count(), 1);
  // Stopping frees the chat at once and ends the model's process.
- await page.locator('.home-ai textarea').fill('Otra pregunta');
- await page.getByRole('button', { name: 'Send', exact: true }).click();
+ await page.locator('.ai-panel textarea').fill('Otra pregunta');
+ await page.getByRole('button', { name: 'Enviar', exact: true }).click();
  await page.getByText(/^Ahora estoy contrastando los datos\s*$/, { exact: true }).waitFor();
  const starts = (await readFile(log, 'utf8')).match(/start/g).length;
  await page.getByRole('button', { name: 'Parar respuesta', exact: true }).click();
- await page.getByRole('button', { name: 'Send', exact: true }).waitFor();
+ await page.getByRole('button', { name: 'Enviar', exact: true }).waitFor();
  assert.equal(await page.locator('.ai-error').count(), 0);
  await page.waitForTimeout(4500);
  assert.equal((await readFile(log, 'utf8')).match(/start/g).length, starts);
  assert.equal((await readFile(log, 'utf8')).trim().endsWith('start'), true, 'the stopped model must not finish');
- await page.locator('.home-ai textarea').fill('quiet-test');
- await page.getByRole('button', { name: 'Send', exact: true }).click();
- await page.getByRole('button', { name: 'Settings', exact: true }).click();
+ await page.locator('.ai-panel textarea').fill('quiet-test');
+ await page.getByRole('button', { name: 'Enviar', exact: true }).click();
+ await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
  await page.waitForTimeout(2200);
- await page.getByRole('button', { name: 'NoteHub home', exact: true }).click();
+ await page.getByRole('button', { name: 'Hoy', exact: true }).click();
  await page.getByText('Codex no ha enviado actividad durante demasiado tiempo. Vuelve a intentarlo.', { exact: true }).waitFor();
- assert.equal(await page.getByRole('button', { name: 'Send', exact: true }).isEnabled(), true);
+ assert.equal(await page.getByRole('button', { name: 'Enviar', exact: true }).isEnabled(), true);
  console.log('Background chat passed with real broker and simulated Codex: live commentary, remount, duplicate prevention and completion while hidden.');
 } finally { await browser?.close(); broker.kill('SIGTERM'); web.kill('SIGTERM'); await rm(directory, { recursive: true, force: true }); }
