@@ -21,3 +21,19 @@ describe('chat attachments', () => {
     expect(context[1]).toEqual({ id: 'a:page:1', type: 'image', content: attachment.images[0] });
   });
 });
+
+describe('older attachments', () => {
+  const file = (id: string, text: string) => ({ id, name: `${id}.pdf`, mime: 'application/pdf', size: 1, text, images: ['data:image/jpeg;base64,AA'] });
+  const user = (id: string, attachments?: ReturnType<typeof file>[]) => ({ id, role: 'user' as const, content: `mensaje ${id}`, createdAt: 1, attachments });
+  const messages = [user('1', [file('old', 'tema '.repeat(1000)), file('small', 'corto')]), user('2'), user('3', [file('recent', 'tema '.repeat(1000))]), user('4'), user('5')];
+
+  it('stay closed until the AI asks for them, while recent and small ones travel complete', () => {
+    const context = attachmentContext(messages);
+    expect(context.filter((item) => item.type === 'attachment').map((item) => item.id)).toEqual(['recent', 'small']);
+    const closed = context.find((item) => item.id === 'old')!;
+    expect(closed.type).toBe('attachment-closed');
+    expect(closed.content).toContain('"readAttachments":["old"]');
+    expect(closed.content.length).toBeLessThan(1000);
+    expect(attachmentContext(messages, new Set(['old'])).filter((item) => item.id.startsWith('old')).map((item) => item.type)).toEqual(['attachment', 'image']);
+  });
+});

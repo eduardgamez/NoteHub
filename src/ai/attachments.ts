@@ -76,16 +76,28 @@ export function attachmentSize(attachments: ChatAttachment[]): number {
   return attachments.reduce((total, item) => total + item.text.length + item.images.reduce((sum, image) => sum + image.length, 0), 0);
 }
 
-export function attachmentContext(messages: ChatMessageRecord[]): AIContextItem[] {
+/** Files stay complete while the conversation is about them; later the AI gets their start and opens them only if needed. */
+const RECENT_USER_MESSAGES = 4;
+const SMALL_TEXT = 2_000;
+
+export function attachmentContext(messages: ChatMessageRecord[], opened: ReadonlySet<string> = new Set()): AIContextItem[] {
   const context: AIContextItem[] = [];
   let used = 0;
-  for (const message of [...messages].reverse()) for (const attachment of message.attachments ?? []) {
+  let userMessages = 0;
+  for (const message of [...messages].reverse()) {
+   if (message.role === 'user') userMessages++;
+   for (const attachment of message.attachments ?? []) {
     const size = attachmentSize([attachment]);
+    if (userMessages > RECENT_USER_MESSAGES && size > SMALL_TEXT && !opened.has(attachment.id)) {
+      context.push({ id: attachment.id, type: 'attachment-closed', content: `Archivo adjunto anterior: ${attachment.name}. Mensaje: ${message.content.slice(0, 200)}. Imágenes/páginas: ${attachment.images.length}. Empieza así: ${JSON.stringify(attachment.text.replace(/\s+/g, ' ').slice(0, 300))}. Its content is not supplied now. If the request needs anything from it, return "readAttachments":["${attachment.id}"] with an empty text and you will receive it complete; never answer about it from this excerpt.` });
+      continue;
+    }
     const label = `Archivo adjunto por el usuario: ${attachment.name}. Mensaje: ${message.content}. Imágenes/páginas: ${attachment.images.length}.`;
     if (used + size > MAX_ATTACHMENT_BYTES) { context.push({ id: attachment.id, type: 'attachment', content: `${label}\nContenido fuera del límite de contexto. No afirmes haberlo leído; pide volver a adjuntarlo si lo necesitas.` }); continue; }
     used += size;
     context.push({ id: attachment.id, type: 'attachment', content: `${label}\n${attachment.text}` });
     attachment.images.forEach((content, index) => context.push({ id: `${attachment.id}:page:${index + 1}`, type: 'image', content }));
+   }
   }
   return context;
 }
