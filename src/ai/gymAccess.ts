@@ -1,3 +1,4 @@
+import { locale, t } from '../i18n';
 import { allExercises, exerciseId, gymLabel } from '../gym/catalog';
 import { completedSets, newWorkout, oneRepMax, workoutMinutes, workoutVolume } from '../gym/workout';
 import type { Exercise, Routine, RoutineExercise, Workout, WorkoutExerciseLog, WorkoutSet, WorkoutSetType, WorkspaceStateData } from '../types';
@@ -124,13 +125,13 @@ export const isGymKind = (kind: string) => kind.startsWith('gym.');
 /** Raised for the AI, which gets the chance to correct its proposal. */
 export class GymProposalError extends Error {}
 
-const kg = (value: number) => value.toLocaleString('es-ES', { maximumFractionDigits: 2 });
-const typeNames: Record<WorkoutSetType, string> = { warmup: 'calentamiento', failure: 'al fallo', drop: 'drop set' };
-const shownSet = (set: WorkoutSet, session: boolean) => `${kg(set.weight)} kg × ${set.reps}${set.rir != null ? ` RIR ${set.rir}` : ''}${set.type ? ` (${typeNames[set.type]})` : ''}${session && set.completed ? ' ✓' : !session && !set.completed ? ' (sin hacer)' : ''}`;
-const shownRoutine = (routine: Routine, exercises: Exercise[]) => [routine.name, ...routine.exercises.map((item) => `• ${nameOf(exercises, item.exerciseId)}: ${item.targetSets} × ${item.repRange}${item.restSeconds != null ? ` · descanso ${item.restSeconds} s` : ''}`)].join('\n');
+const kg = (value: number) => value.toLocaleString(locale, { maximumFractionDigits: 2 });
+const typeNames: Record<WorkoutSetType, string> = { warmup: t('calentamiento'), failure: t('al fallo'), drop: t('drop set') };
+const shownSet = (set: WorkoutSet, session: boolean) => `${kg(set.weight)} kg × ${set.reps}${set.rir != null ? ` RIR ${set.rir}` : ''}${set.type ? ` (${typeNames[set.type]})` : ''}${session && set.completed ? ' ✓' : !session && !set.completed ? t(' (sin hacer)') : ''}`;
+const shownRoutine = (routine: Routine, exercises: Exercise[]) => [routine.name, ...routine.exercises.map((item) => `• ${nameOf(exercises, item.exerciseId)}: ${item.targetSets} × ${item.repRange}${item.restSeconds != null ? ` · ${t('descanso')} ${item.restSeconds} s` : ''}`)].join('\n');
 const shownWorkout = (workout: Workout, exercises: Exercise[], session = false) => [
-  `${workout.title}${session ? '' : ` · ${new Date(workout.startedAt).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' })} · ${workoutMinutes(workout)} min`}`,
-  ...workout.exercises.map((log) => `• ${nameOf(exercises, log.exerciseId)}: ${log.sets.map((set) => shownSet(set, session)).join(', ')}${log.restSeconds != null ? ` · descanso ${log.restSeconds} s` : ''}${log.notes ? ` · ${log.notes}` : ''}`),
+  `${workout.title}${session ? '' : ` · ${new Date(workout.startedAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })} · ${workoutMinutes(workout)} min`}`,
+  ...workout.exercises.map((log) => `• ${nameOf(exercises, log.exerciseId)}: ${log.sets.map((set) => shownSet(set, session)).join(', ')}${log.restSeconds != null ? ` · ${t('descanso')} ${log.restSeconds} s` : ''}${log.notes ? ` · ${log.notes}` : ''}`),
   ...(workout.notes ? [workout.notes] : []),
 ].join('\n');
 
@@ -194,7 +195,7 @@ export function prepareGymProposal(data: GymData, proposal: ProviderProposal, op
     });
   }
   const done = (before: string | undefined, after: string, result: GymPayload) => ({
-    ...proposal, before, after: [after, ...(created.length && proposal.kind !== 'gym.exercise.create' ? [`Ejercicios nuevos: ${created.map((item) => `${item.name} (${item.category})`).join(', ')}`] : [])].join('\n'),
+    ...proposal, before, after: [after, ...(created.length && proposal.kind !== 'gym.exercise.create' ? [t`Ejercicios nuevos: ${created.map((item) => `${item.name} (${item.category})`).join(', ')}`] : [])].join('\n'),
     payload: { ...result, ...(needed.size ? { exercises: [...needed.values()] } : {}) },
   });
 
@@ -209,7 +210,7 @@ export function prepareGymProposal(data: GymData, proposal: ProviderProposal, op
     if (payload.routineId !== undefined && !current || proposal.kind === 'gym.routine.delete' && !current) throw new GymProposalError('routineId must be an existing routine from gym-overview.');
     const before = current && shownRoutine(current, library);
     const expected = current && { expected: JSON.stringify(current), targetId: current.id };
-    if (proposal.kind === 'gym.routine.delete') return done(before, 'Eliminar rutina', { ...expected });
+    if (proposal.kind === 'gym.routine.delete') return done(before, t('Eliminar rutina'), { ...expected });
     const routine: Routine = {
       id: current?.id ?? crypto.randomUUID(),
       name: payload.name === undefined && current ? current.name : text(payload.name, 'name', 120),
@@ -226,7 +227,7 @@ export function prepareGymProposal(data: GymData, proposal: ProviderProposal, op
     if (current && !options.readWorkoutIds.has(current.id)) throw new GymProposalError(`Read workout ${current.id} first with gymQueries {"view":"workouts","workoutId":[...]}.`);
     const before = current && shownWorkout(current, library);
     const expected = current && { expected: JSON.stringify(current), targetId: current.id };
-    if (proposal.kind === 'gym.workout.delete') return done(before, 'Eliminar entrenamiento', { ...expected });
+    if (proposal.kind === 'gym.workout.delete') return done(before, t('Eliminar entrenamiento'), { ...expected });
     const startedAt = payload.startedAt === undefined && current ? current.startedAt : when(payload.startedAt, 'startedAt');
     // Moving a workout to another time keeps how long it lasted.
     const length = current?.endedAt ? new Date(current.endedAt).getTime() - new Date(current.startedAt).getTime() : 0;
@@ -246,7 +247,7 @@ export function prepareGymProposal(data: GymData, proposal: ProviderProposal, op
   if (proposal.kind === 'gym.session.finish' || proposal.kind === 'gym.session.delete') {
     if (!active) throw new GymProposalError('There is no session in progress.');
     if (proposal.kind === 'gym.session.finish' && !completedSets(active).length) throw new GymProposalError('The session has no completed sets to save.');
-    return done(before, proposal.kind === 'gym.session.finish' ? 'Terminar y guardar las series completadas' : 'Descartar el entrenamiento en curso', { targetId: active.id });
+    return done(before, proposal.kind === 'gym.session.finish' ? t('Terminar y guardar las series completadas') : t('Descartar el entrenamiento en curso'), { targetId: active.id });
   }
   if (proposal.kind === 'gym.session.save') {
     const routine = data.routines.find((item) => item.id === payload.routineId);

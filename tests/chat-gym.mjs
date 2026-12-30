@@ -13,7 +13,8 @@ try {
  for (let attempt = 0; ; attempt++) {
   try { await page.goto('http://127.0.0.1:5194'); break; } catch (error) { if (attempt >= 20) throw error; await new Promise((resolve) => setTimeout(resolve, 250)); }
  }
- await page.locator('.home-ai').waitFor();
+ await page.getByRole('button', { name: 'Abrir la IA' }).click();
+ await page.locator('.ai-panel').waitFor();
  await page.evaluate(async () => {
   const { useWorkspace } = await import('/src/store/useWorkspace.ts');
   while (!useWorkspace.getState().hydrated) await new Promise((resolve) => setTimeout(resolve, 50));
@@ -21,7 +22,7 @@ try {
   // Reviewed today, so the daily memory review sends nothing of its own.
   useWorkspace.setState((state) => ({ routines: [], workouts: [workout('w1', '2026-11-02T10:00:00Z', 60), workout('w2', '2026-11-09T10:00:00Z', 65)], personalProfile: { ...state.personalProfile, lastReviewAt: Date.now() } }));
  });
- const send = async (text) => { await page.locator('.home-ai textarea').fill(text); await page.getByRole('button', { name: 'Send', exact: true }).click(); };
+ const send = async (text) => { await page.locator('.ai-panel textarea').fill(text); await page.getByRole('button', { name: 'Enviar', exact: true }).click(); };
  const last = (type) => requests.at(-1).context.filter((item) => item.type === type).map((item) => item.content);
 
  // One exercise is answered from its own rows; the other exercise of those workouts never reaches the AI.
@@ -41,11 +42,11 @@ try {
  await page.getByText('Press de banca: 4 × 6-8 · descanso 120 s').waitFor();
  assert.equal(requests.length, 3);
  assert.match(last('tool-status').join(), /Press marciano/);
- assert.equal(await page.getByRole('button', { name: 'Modify', exact: true }).count(), 0);
+ assert.equal(await page.getByRole('button', { name: 'Modificar', exact: true }).count(), 0);
  if (process.env.SHOT) { await page.locator('.proposal-actions').scrollIntoViewIfNeeded(); await page.screenshot({ path: process.env.SHOT }); }
  const routines = () => page.evaluate(async () => (await import('/src/store/useWorkspace.ts')).useWorkspace.getState().routines);
  assert.equal((await routines()).length, 0);
- await page.getByRole('button', { name: 'Approve', exact: true }).click();
+ await page.getByRole('button', { name: 'Aprobar', exact: true }).click();
  assert.deepEqual((await routines()).map((item) => [item.name, item.exercises.length]), [['Torso A', 2]]);
  assert.equal(await page.locator('.proposal-queue').count(), 0);
  console.log('Gym chat OK');

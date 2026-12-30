@@ -1,21 +1,27 @@
+import { t } from './i18n';
+import { useEffect } from 'react';
+import { Files, Sparkles } from 'lucide-react';
+import { AIPanel } from './components/AIPanel';
+import { AppDock, AppRail } from './components/AppNav';
+import { CanvasWorkspace } from './components/CanvasWorkspace';
+import { PanelResizer, savedPanelWidths } from './components/PanelResizer';
+import { ProjectsView } from './components/ProjectsView';
+import { PWAStatus } from './components/PWAStatus';
+import { SearchView } from './components/SearchView';
+import { Sidebar } from './components/Sidebar';
+import { CalendarView } from './components/modules/CalendarView';
+import { ContextView } from './components/modules/ContextView';
+import { GymView } from './components/modules/GymView';
+import { ProfileView } from './components/modules/ProfileView';
+import { SettingsView } from './components/modules/SettingsView';
+import { useGymDraft } from './gym/draft';
+import { useGymOn, useGymSwitch } from './gym/section';
 import { watchChatLifecycle } from './lib/chatLifecycle';
+import { isProjectView } from './lib/navigate';
 import { watchOutsideTapBlur } from './lib/outsideTapBlur';
 import { watchPanelDismiss } from './lib/panelDismiss';
+import { useNarrow, usePresence } from './lib/responsive';
 import { NativeRuntime } from './native/NativeRuntime';
-import { useEffect } from 'react';
-import { Sparkles } from 'lucide-react';
-import { AIPanel } from './components/AIPanel';
-import { PanelResizer, savedPanelWidths } from './components/PanelResizer';
-import { AppHeader } from './components/AppHeader';
-import { CanvasWorkspace } from './components/CanvasWorkspace';
-import { HomeView } from './components/HomeView';
-import { Sidebar } from './components/Sidebar';
-import { Topbar } from './components/Topbar';
-import { GymView } from './components/modules/GymView';
-import { ContextView } from './components/modules/ContextView';
-import { SettingsView } from './components/modules/SettingsView';
-import { ProfileView } from './components/modules/ProfileView';
-import { PWAStatus } from './components/PWAStatus';
 import { useWorkspace, workspaceDataFrom } from './store/useWorkspace';
 import { syncEngine } from './sync/syncEngine';
 
@@ -27,12 +33,18 @@ export function App() {
   const aiOpen = useWorkspace((state) => state.aiOpen);
   const setAiOpen = useWorkspace((state) => state.setAiOpen);
   const sidebarOpen = useWorkspace((state) => state.sidebarOpen);
+  const setSidebarOpen = useWorkspace((state) => state.setSidebarOpen);
   const activeView = useWorkspace((state) => state.activeView);
   const activeProjectId = useWorkspace((state) => state.activeProjectId);
   const notes = useWorkspace((state) => state.notes);
   const activeNoteId = useWorkspace((state) => state.activeNoteId);
+  const gymOn = useGymOn();
+  const training = useGymDraft((state) => Boolean(state.workout && state.expanded)) && gymOn;
+  useGymSwitch();
+  const narrow = useNarrow();
 
   useEffect(() => { void hydrate(); }, [hydrate]);
+  useEffect(() => { if (hydrated && useWorkspace.getState().activeView === 'calendar' && window.innerWidth >= 1000) useWorkspace.getState().setAiOpen(true); }, [hydrated]);
   useEffect(() => watchOutsideTapBlur(), []);
   useEffect(() => watchPanelDismiss((panel) => { const state = useWorkspace.getState(); if (panel === 'sidebar') state.setSidebarOpen(false); else state.setAiOpen(false); }), []);
   useEffect(() => watchChatLifecycle(() => useWorkspace.setState({ activeChatIds: {}, aiTextSelection: null })), []);
@@ -48,20 +60,40 @@ export function App() {
     return () => window.removeEventListener('resize', fitPanels);
   }, [aiOpen, sidebarOpen]);
 
-  if (!hydrated) return <div className="loading-screen"><div className="brand-mark">N</div><span role="status">{cloudUnavailable ? 'Your notes could not be downloaded. Check your connection; NoteHub will keep trying.' : 'Opening...'}</span></div>;
+  const projectView = isProjectView(activeView);
+  // On phones the project itself is a page with its folders; the panel only exists inside a document.
+  const projectPage = narrow && activeView === 'project';
+  const sidebar = usePresence(projectView && !projectPage && sidebarOpen);
+  const ai = usePresence(aiOpen);
 
-  const projectView = activeView === 'note' || activeView === 'project' || activeView === 'context';
+  if (!hydrated) return <div className="loading-screen"><div className="brand-mark">N</div><span role="status">{cloudUnavailable ? t('No se han podido descargar tus notas. Comprueba la conexión; NoteHub seguirá intentándolo.') : t('Abriendo…')}</span></div>;
+
   const hasActiveDocument = notes[activeNoteId]?.projectId === activeProjectId;
-  return <div className={`app-frame ${projectView ? 'in-project' : ''}`}>
-    <AppHeader />
-    {activeView === 'calendar' ? <HomeView /> : projectView ? <div className={`project-layout ${sidebarOpen ? '' : 'sidebar-collapsed'} ${aiOpen ? '' : 'ai-collapsed'}`} style={savedPanelWidths()}>
-      {sidebarOpen && <Sidebar />}
-      {sidebarOpen && <PanelResizer panel="sidebar" />}
-      <section className="project-workspace"><Topbar />{activeView === 'context' ? <ContextView /> : hasActiveDocument ? <CanvasWorkspace /> : <div className="project-empty"><h1>Your project is ready</h1><p>Use the folder and document buttons next to the project name to add one.</p></div>}</section>
-      {aiOpen && <AIPanel />}
+  const toggles = projectView && !projectPage && !(narrow && activeView === 'context');
+  const showSidebar = sidebar.mounted && projectView && !projectPage;
+  return <div className={`app-frame ${narrow ? 'narrow' : 'wide'} view-${activeView} ${training ? 'training' : ''}`}>
+    {!narrow && <AppRail />}
+    <div className={`project-layout ${sidebarOpen ? '' : 'sidebar-collapsed'} ${aiOpen ? '' : 'ai-collapsed'}`} style={savedPanelWidths()}>
+      {showSidebar && <Sidebar closing={sidebar.closing} />}
+      {showSidebar && !sidebar.closing && <PanelResizer panel="sidebar" />}
+      <section className="project-workspace" key={projectView ? 'project' : activeView}>
+        {activeView === 'calendar' ? <CalendarView />
+          : activeView === 'projects' ? <ProjectsView />
+          : activeView === 'gym' ? gymOn && <GymView />
+          : activeView === 'profile' ? <ProfileView />
+          : activeView === 'settings' ? <SettingsView />
+          : activeView === 'search' ? <SearchView />
+          : projectPage ? <Sidebar page />
+          : activeView === 'context' ? <ContextView key={activeProjectId} />
+          : hasActiveDocument ? <CanvasWorkspace /> : <div className="project-empty"><h1>{t('Proyecto vacío')}</h1><p>{t('Crea la primera nota con el botón de documento.')}</p></div>}
+        {toggles && !sidebarOpen && <button type="button" className="project-sidebar-toggle" onClick={() => setSidebarOpen(true)} aria-label={t('Abrir documentos')} title={t('Abrir documentos')}><Files size={20} /></button>}
+        {!aiOpen && (!narrow || toggles) && <button type="button" className={`ai-panel-toggle ai-panel-opener ${projectView ? '' : 'low'}`} onClick={() => setAiOpen(true)} aria-label={t('Abrir la IA')} title={t('Abrir la IA')}><Sparkles size={20} /></button>}
+      </section>
+      {narrow && (ai.mounted || showSidebar) && <div className="panel-shade" data-closing={!aiOpen && !(sidebarOpen && showSidebar) || undefined} />}
+      {ai.mounted && <AIPanel closing={ai.closing} />}
       {aiOpen && <PanelResizer panel="ai" />}
-      {!aiOpen && <button className="ai-panel-toggle" onClick={() => setAiOpen(true)} aria-label="Open AI panel"><Sparkles size={20} /></button>}
-    </div> : <div className="standalone-view">{activeView === 'gym' ? <GymView /> : activeView === 'profile' ? <ProfileView /> : <SettingsView />}</div>}
+    </div>
+    {narrow && <AppDock />}
     <NativeRuntime /><PWAStatus />
   </div>;
 }

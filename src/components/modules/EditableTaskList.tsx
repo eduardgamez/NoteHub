@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Check, GripVertical, Plus, X } from 'lucide-react';
 import type { ChecklistEntry } from '../../types';
@@ -34,7 +35,7 @@ export function EditableTaskList({ items, onChange, onToggle }: { items: Checkli
     }}
     onPointerUp={() => setDragging(null)} onPointerCancel={() => setDragging(null)} onLostPointerCapture={() => setDragging(null)}>
     {items.map((item) => <div className={`reminder-editor-task ${dragging === item.id ? 'dragging' : ''}`} data-task-id={item.id} key={item.id}>
-      <button type="button" className="reminder-task-drag" aria-label={`Mover tarea ${item.text || 'sin título'}`} title="Arrastrar para cambiar el orden"
+      <button type="button" className="reminder-task-drag" aria-label={t`Mover tarea ${item.text || t('sin título')}`} title={t('Arrastrar para cambiar el orden')}
         onPointerDown={(event) => {
           if (event.button !== 0) return;
           event.preventDefault();
@@ -47,10 +48,10 @@ export function EditableTaskList({ items, onChange, onToggle }: { items: Checkli
           const target = event.key === 'ArrowUp' ? items[index - 1] : event.key === 'ArrowDown' ? items[index + 1] : undefined;
           if (target) { event.preventDefault(); move(item.id, target.id); }
         }}><GripVertical size={13} /></button>
-      <button type="button" className={`reminder-task-check ${item.done ? 'done' : ''}`} role="checkbox" aria-checked={item.done} aria-label={item.text || 'Tarea sin título'} onClick={() => onToggle ? onToggle(item.id, !item.done) : onChange(items.map((entry) => entry.id === item.id ? { ...entry, done: !entry.done } : entry))}>{item.done && <Check size={13} />}</button>
-      <input aria-label={`Título de tarea ${item.id}`} value={item.text} placeholder="Tarea" className={item.done ? 'done' : ''} autoFocus={!item.text} onChange={(event) => onChange(items.map((entry) => entry.id === item.id ? { ...entry, text: event.target.value } : entry))} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); add(); } }} />
-      <button type="button" className="reminder-task-remove" aria-label={`Eliminar tarea ${item.text || 'sin título'}`} onClick={() => onChange(items.filter((entry) => entry.id !== item.id))}><X size={14} /></button>
+      <button type="button" className={`reminder-task-check ${item.done ? 'done' : ''}`} role="checkbox" aria-checked={item.done} aria-label={item.text || t('Tarea sin título')} onClick={() => onToggle ? onToggle(item.id, !item.done) : onChange(items.map((entry) => entry.id === item.id ? { ...entry, done: !entry.done } : entry))}>{item.done && <Check size={13} />}</button>
+      <input aria-label={t`Título de tarea ${item.id}`} value={item.text} placeholder={t('Tarea')} className={item.done ? 'done' : ''} autoFocus={!item.text} onChange={(event) => onChange(items.map((entry) => entry.id === item.id ? { ...entry, text: event.target.value } : entry))} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); add(); } }} />
+      <button type="button" className="reminder-task-remove" aria-label={t`Eliminar tarea ${item.text || t('sin título')}`} onClick={() => onChange(items.filter((entry) => entry.id !== item.id))}><X size={14} /></button>
     </div>)}
-    <button type="button" className="reminder-add-task" onClick={add}><Plus size={14} />Añadir tarea</button>
+    <button type="button" className="reminder-add-task" onClick={add}><Plus size={14} />{t('Añadir tarea')}</button>
   </div>;
 }

@@ -5,7 +5,7 @@ describe('makeBlock', () => {
   it('creates useful defaults at the requested canvas position', () => {
     const block = makeBlock('text', 120, 240);
     expect(block).toMatchObject({ type: 'text', x: 120, y: 240, width: 380, height: 220 });
-    expect(block.content).toContain('Untitled idea');
+    expect(block.content).toContain('Idea nueva');
     expect(block.id).toBeTruthy();
   });
 

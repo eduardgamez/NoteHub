@@ -22,8 +22,8 @@ try {
     try { await page.goto('http://127.0.0.1:5191'); break; }
     catch (error) { if (attempt >= 40) throw error; await new Promise((resolve) => setTimeout(resolve, 250)); }
   }
-  await page.locator('.project-tile').first().waitFor();
-  const send = async (text) => { await page.locator('.home-ai textarea').fill(text); await page.getByRole('button', { name: 'Send', exact: true }).click(); };
+  await page.locator('.app-frame').waitFor();
+  const send = async (text) => { await page.locator('.ai-panel textarea').fill(text); await page.getByRole('button', { name: 'Enviar', exact: true }).click(); };
   await send('Elimina todos los recordatorios y eventos');
   await page.getByText(/^Propongo \d+ eliminaciones\.$/).waitFor();
   // Reading the workspace must not offer web search, which Claude would call as a placeholder.

@@ -1,7 +1,9 @@
 import { useWorkspace } from '../store/useWorkspace';
 import type { NativeAction } from './bridge';
+import { applyWorkoutAction } from './workout';
 
 export function applyNativeAction(action: NativeAction) {
+  if (action.targetId.startsWith('workout:')) { applyWorkoutAction(action); return; }
   const state = useWorkspace.getState();
   const [kind, ...parts] = action.targetId.split(':');
   const id = parts.join(':');

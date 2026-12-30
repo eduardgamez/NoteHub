@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { Exercise, Routine, Workout, WorkoutExerciseLog, WorkoutSet } from '../types';
 
 export const DEFAULT_REST = 90;
@@ -21,7 +22,7 @@ export function exerciseLog(exerciseId: string, sets: number, repRange: string, 
   return { exerciseId, ...(restSeconds != null ? { restSeconds } : {}), sets: Array.from({ length: Math.min(20, Math.max(1, sets)) }, (_, index) => ({ id: crypto.randomUUID(), weight: last[index]?.weight ?? last.at(-1)?.weight ?? 0, reps: last[index]?.reps ?? (Number.parseInt(repRange) || 8), rir: last[index]?.rir ?? 2, completed: false, ...(last[index]?.type ? { type: last[index].type } : {}) })) };
 }
 export function newWorkout(routine: Routine | undefined, workouts: Workout[]): Workout {
-  return { id: crypto.randomUUID(), title: routine?.name ?? 'Entrenamiento libre', routineId: routine?.id, startedAt: new Date().toISOString(), exercises: routine?.exercises.map((item) => exerciseLog(item.exerciseId, item.targetSets, item.repRange, workouts, item.restSeconds)) ?? [] };
+  return { id: crypto.randomUUID(), title: routine?.name ?? t('Entrenamiento libre'), routineId: routine?.id, startedAt: new Date().toISOString(), exercises: routine?.exercises.map((item) => exerciseLog(item.exerciseId, item.targetSets, item.repRange, workouts, item.restSeconds)) ?? [] };
 }
 export function personalRecords(exercises: Exercise[], workouts: Workout[]) {
   const best = bestWeights(workouts);
@@ -35,6 +36,16 @@ export function bestWeights(workouts: Workout[]) {
     if (set.completed && set.type !== 'warmup' && set.weight > (best.get(log.exerciseId) ?? 0)) best.set(log.exerciseId, set.weight);
   }
   return best;
+}
+
+/** Best set of every exercise with the day it happened, most recent first. */
+export function recordList(workouts: Workout[]) {
+  const records = new Map<string, { exerciseId: string; set: WorkoutSet; date: string }>();
+  for (const workout of newestFirst(workouts).reverse()) for (const log of workout.exercises) for (const set of log.sets) {
+    const best = records.get(log.exerciseId);
+    if (set.completed && set.type !== 'warmup' && set.weight > 0 && (!best || set.weight > best.set.weight || set.weight === best.set.weight && set.reps > best.set.reps)) records.set(log.exerciseId, { exerciseId: log.exerciseId, set, date: workout.startedAt });
+  }
+  return [...records.values()].sort((a, b) => b.date.localeCompare(a.date));
 }
 
 /** Number of weight records each session set over everything logged before it. */
@@ -74,7 +85,7 @@ export function weeklyTotals(workouts: Workout[], weeks = 8, now = Date.now()) {
 
 /** What is saved: only completed sets, and only exercises that keep at least one. */
 export function finishedWorkout(workout: Workout, endedAt = new Date().toISOString()): Workout {
-  return { ...workout, endedAt, exercises: workout.exercises.map((log) => ({ ...log, sets: log.sets.filter((set) => set.completed) })).filter((log) => log.sets.length) };
+  return { ...workout, endedAt, exercises: workout.exercises.map((log) => ({ ...log, sets: log.sets.filter((set) => set.completed).map(({ edited: _edited, ...set }) => set) })).filter((log) => log.sets.length) };
 }
 
 export function routineFromWorkout(workout: Workout, id: string = crypto.randomUUID(), name = workout.title): Routine {

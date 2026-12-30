@@ -25,7 +25,8 @@ try {
     try { await page.goto('http://127.0.0.1:5187'); break; }
     catch (error) { if (attempt >= 20) throw error; await new Promise((resolve) => setTimeout(resolve, 250)); }
   }
-  await page.locator('.project-tile').first().waitFor();
+  await page.locator('.app-frame').waitFor();
+  await page.getByRole('button', { name: 'Abrir la IA' }).click();
   const zip = new JSZip();
   zip.file('[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
   zip.file('_rels/.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
@@ -38,7 +39,7 @@ try {
     { name: 'notes.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: await zip.generateAsync({ type: 'nodebuffer' }) },
   ]);
   await page.waitForFunction(() => document.querySelectorAll('.chat-attachment-chip').length === 4);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await page.getByRole('button', { name: 'Enviar', exact: true }).click();
   await page.getByText('Attachments received and read.', { exact: true }).waitFor();
   const context = requests[0].context;
   assert.ok(context.some((item) => item.content.includes('budget 123')));
@@ -46,14 +47,14 @@ try {
   assert.ok(context.some((item) => item.content.includes('DOCX test: planning notes')));
   assert.equal(context.filter((item) => item.type === 'image').length, 2);
   assert.equal(await page.locator('.chat-message-attachments > div').count(), 4);
-  await page.locator('.home-ai textarea').fill('What was in the files?');
+  await page.locator('.ai-panel textarea').fill('What was in the files?');
   const followupRequest = page.waitForRequest('**/api/ai/complete');
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await page.getByRole('button', { name: 'Enviar', exact: true }).click();
   await followupRequest;
   await page.waitForTimeout(50);
   assert.equal(requests[1].context.filter((item) => item.type === 'image').length, 2);
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.locator('.home-ai').evaluate((element, image) => {
+  await page.locator('.ai-panel').evaluate((element, image) => {
     const dataTransfer = new DataTransfer();
     dataTransfer.items.add(new File([Uint8Array.from(atob(image.split(',')[1]), (character) => character.charCodeAt(0))], 'screenshot.png', { type: 'image/png' }));
     element.querySelector('.ai-chat').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }));

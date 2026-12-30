@@ -1,37 +1,37 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowUp, Check, ChevronLeft, MoreHorizontal, Plus, Search, Trophy, X } from 'lucide-react';
+import { keepAboveKeyboard } from '../../native/keyboard';
+import { locale, t } from '../../i18n';
+import { useEffect, useMemo, useState, useRef } from 'react';
+import { ArrowUp, Check, ChevronDown, ChevronLeft, MoreHorizontal, Plus, Search, Trophy, X } from 'lucide-react';
 import { useWorkspace } from '../../store/useWorkspace';
 import { useGymDraft } from '../../gym/draft';
+import { clock, num } from '../../gym/format';
+import { WorkoutCalendar } from './WorkoutCalendar';
 import { allExercises, exerciseCatalog, gymLabel } from '../../gym/catalog';
 import {
   DEFAULT_REST, bestWeights, completedSets, exerciseHistory, exerciseLog, finishedWorkout, newWorkout, previousSets,
-  recordCounts, routineFromWorkout, weeklyTotals, workoutMinutes, workoutVolume,
+  recordCounts, recordList, routineFromWorkout, weeklyTotals, workoutMinutes, workoutVolume,
 } from '../../gym/workout';
 import { ExerciseDemo, ExerciseFigure } from './ExerciseFigure';
 import type { Exercise, Routine, Workout, WorkoutExerciseLog, WorkoutSet, WorkoutSetType } from '../../types';
 
 type Tab = 'entrenar' | 'historial' | 'ejercicios';
 type ExerciseMap = Map<string, Exercise>;
-const tabs: Array<[Tab, string]> = [['entrenar', 'Entrenar'], ['historial', 'Historial'], ['ejercicios', 'Ejercicios']];
-const num = (value: number) => value.toLocaleString('es-ES', { maximumFractionDigits: 1 });
-const clock = (seconds: number) => {
-  const hours = Math.floor(seconds / 3600), minutes = Math.floor(seconds % 3600 / 60);
-  return `${hours ? `${hours}:${String(minutes).padStart(2, '0')}` : minutes}:${String(seconds % 60).padStart(2, '0')}`;
-};
-const day = (iso: string) => new Date(iso).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' });
+const tabs: Array<[Tab, string]> = [['entrenar', t('Entrenar')], ['historial', t('Historial')], ['ejercicios', t('Ejercicios')]];
+const day = (iso: string) => new Date(iso).toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' });
 const setText = (set: WorkoutSet) => `${num(set.weight)} kg × ${set.reps}`;
 const typeMark: Record<WorkoutSetType, string> = { warmup: 'C', failure: 'F', drop: 'D' };
-const typeNames: Array<[WorkoutSetType | undefined, string]> = [[undefined, 'Normal'], ['warmup', 'Calentamiento'], ['failure', 'Al fallo'], ['drop', 'Drop set']];
+const typeNames: Array<[WorkoutSetType | undefined, string]> = [[undefined, t('Normal')], ['warmup', t('Calentamiento')], ['failure', t('Al fallo')], ['drop', t('Drop set')]];
 const restOptions = [0, 30, 45, 60, 90, 120, 150, 180, 240, 300];
-const setCount = (count: number) => `${count} ${count === 1 ? 'serie' : 'series'}`;
+const setCount = (count: number) => `${count} ${count === 1 ? t('serie') : t('series')}`;
 // A cleared number falls back to 0; without this, typing after it reads "097.5".
 const numberFrom = (input: HTMLInputElement) => { if (/^0+\d/.test(input.value)) input.value = input.value.replace(/^0+(?=\d)/, ''); return Number(input.value); };
-const exerciseName = (names: ExerciseMap, id: string) => names.get(id)?.name ?? 'Ejercicio';
+const exerciseName = (names: ExerciseMap, id: string) => names.get(id)?.name ?? t('Ejercicio');
 
 export function GymView() {
   const state = useWorkspace();
   const { routines, workouts } = state;
-  const { workout: active, setWorkout, rest } = useGymDraft();
+  const { workout: active, setWorkout, rest, expanded, setExpanded } = useGymDraft();
+  const session = Boolean(active && expanded);
   const [tab, setTab] = useState<Tab>('entrenar');
   const [editing, setEditing] = useState<Routine | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
@@ -48,14 +48,14 @@ export function GymView() {
     }
   }
   function createExercise(name: string, category: string) {
-    const exercise = { id: crypto.randomUUID(), name, category: category || 'Otro', equipment: 'Otro' };
+    const exercise = { id: crypto.randomUUID(), name, category: category || t('Otro'), equipment: t('Otro') };
     state.addExercise(exercise);
     return exercise;
   }
-  function start(workout: Workout) { if (!active) setWorkout(workout); setTab('entrenar'); setDetail(null); }
+  function start(workout: Workout) { if (!active) setWorkout(workout); setExpanded(true); setTab('entrenar'); setDetail(null); }
   function finish() {
     if (!active) return;
-    if (active.exercises.some((log) => log.sets.some((set) => !set.completed)) && !window.confirm('Hay series sin completar. ¿Terminar igualmente?')) return;
+    if (active.exercises.some((log) => log.sets.some((set) => !set.completed)) && !window.confirm(t('Hay series sin completar. ¿Terminar igualmente?'))) return;
     const saved = finishedWorkout(active);
     keep(saved.exercises.map((log) => log.exerciseId));
     state.addWorkout(saved);
@@ -65,54 +65,56 @@ export function GymView() {
       const shape = (items: Array<{ exerciseId: string; targetSets: number }>) => items.map((item) => `${item.exerciseId}:${item.targetSets}`).join();
       const next = routineFromWorkout(active, routine.id, routine.name);
       next.exercises = next.exercises.map((item) => ({ ...item, repRange: routine.exercises.find((old) => old.exerciseId === item.exerciseId)?.repRange ?? item.repRange }));
-      if (shape(next.exercises) !== shape(routine.exercises) && window.confirm(`¿Actualizar la rutina «${routine.name}» con los cambios?`)) state.upsertRoutine(next);
+      if (shape(next.exercises) !== shape(routine.exercises) && window.confirm(t`¿Actualizar la rutina «${routine.name}» con los cambios?`)) state.upsertRoutine(next);
     }
     setWorkout(null); rest(0); setTab('historial'); setOpened(saved.id);
   }
   function saveRoutine(routine: Routine) { keep(routine.exercises.map((item) => item.exerciseId)); state.upsertRoutine(routine); setEditing(null); }
 
-  return <div className="module-view gym-app">
+  return <main className={`page gym-app ${session ? 'gym-session' : ''}`}>
     <div className="gym-column">
-      <header className="gym-top">
-        <h1>Gimnasio</h1>
-        <nav className="gym-nav" aria-label="Secciones del gimnasio">
+      {!session && <header className="gym-top">
+        <h1>{t('Gimnasio')}</h1>
+        <nav className="gym-nav" aria-label={t('Secciones del gimnasio')}>
           {tabs.map(([id, label]) => <button key={id} className={tab === id ? 'active' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => { setTab(id); setDetail(null); }}>{label}{id === 'entrenar' && active && <i />}</button>)}
         </nav>
-      </header>
+      </header>}
 
-      {tab === 'entrenar' && active && <ActiveWorkout names={names} exercises={exercises} workouts={workouts} best={best} onFinish={finish} onExercise={(id) => { setTab('ejercicios'); setDetail(id); }} onCreate={createExercise} />}
+      {session && <ActiveWorkout names={names} exercises={exercises} workouts={workouts} best={best} onFinish={finish} onMinimize={() => setExpanded(false)} onExercise={(id) => { setExpanded(false); setTab('ejercicios'); setDetail(id); }} onCreate={createExercise} />}
 
-      {tab === 'entrenar' && !active && <>
-        <button className="gym-start" onClick={() => start(newWorkout(undefined, workouts))}><Plus size={16} />Entrenamiento vacío</button>
-        <div className="gym-label"><span>Rutinas</span><button className="gym-icon" aria-label="Nueva rutina" onClick={() => setEditing({ id: crypto.randomUUID(), name: '', exercises: [] })}><Plus size={17} /></button></div>
+      {!session && active && <button type="button" className="gym-resume" onClick={() => setExpanded(true)}><span><strong>{active.title}</strong><small>{t('En curso')}</small></span><b>{t('Seguir')}</b></button>}
+
+      {!session && tab === 'entrenar' && <>
+        <div className="gym-label"><h2>{t('Rutinas')}</h2><button className="gym-icon" aria-label={t('Nueva rutina')} onClick={() => setEditing({ id: crypto.randomUUID(), name: '', exercises: [] })}><Plus size={17} /></button></div>
         {routines.map((routine) => <div className="gym-row" key={routine.id}>
-          <button className="gym-row-main" aria-label={`Editar ${routine.name}`} onClick={() => setEditing(structuredClone(routine))}>
+          <button className="gym-row-main" aria-label={t`Editar ${routine.name}`} onClick={() => setEditing(structuredClone(routine))}>
             <strong>{routine.name}</strong>
             <small>{routine.exercises.map((item) => exerciseName(names, item.exerciseId)).join(', ')}</small>
           </button>
-          <button className="gym-pill" aria-label={`Empezar rutina ${routine.name}`} onClick={() => start(newWorkout(routine, workouts))}>Empezar</button>
+          <button className="gym-pill" aria-label={t`Empezar rutina ${routine.name}`} disabled={Boolean(active)} onClick={() => start(newWorkout(routine, workouts))}>{t('Empezar')}</button>
         </div>)}
+        {!active && <button className="gym-start" onClick={() => start(newWorkout(undefined, workouts))}><Plus size={18} />{t('Entrenamiento vacío')}</button>}
       </>}
 
-      {tab === 'historial' && <History workouts={workouts} names={names} opened={opened} onToggle={(id) => setOpened(opened === id ? null : id)}
+      {!session && tab === 'historial' && <History workouts={workouts} names={names} opened={opened} onOpen={setOpened} onExercise={(id) => { setTab('ejercicios'); setDetail(id); }} onToggle={(id) => setOpened(opened === id ? null : id)}
         onRepeat={(workout) => start({ ...newWorkout(routineFromWorkout(workout), workouts), title: workout.title, routineId: workout.routineId })}
         onRoutine={(workout) => setEditing(routineFromWorkout(workout))}
-        onDelete={(workout) => { if (window.confirm('¿Eliminar este entrenamiento?')) state.removeWorkout(workout.id); }} />}
+        onDelete={(workout) => { if (window.confirm(t('¿Eliminar este entrenamiento?'))) state.removeWorkout(workout.id); }} />}
 
-      {tab === 'ejercicios' && (detail && names.get(detail)
+      {!session && tab === 'ejercicios' && (detail && names.get(detail)
         ? <ExerciseDetail exercise={names.get(detail)!} workouts={workouts} onBack={() => setDetail(null)} />
         : <ExerciseList exercises={exercises} best={best} onPick={(exercise) => setDetail(exercise.id)} onCreate={createExercise} />)}
     </div>
 
     {editing && <RoutineEditor routine={editing} existing={routines.some((item) => item.id === editing.id)} exercises={exercises} names={names} onCreate={createExercise} onClose={() => setEditing(null)} onSave={saveRoutine}
-      onDuplicate={(routine) => saveRoutine({ ...routine, id: crypto.randomUUID(), name: `${routine.name} (copia)` })}
-      onDelete={() => { if (window.confirm('¿Eliminar esta rutina?')) { state.removeRoutine(editing.id); setEditing(null); } }} />}
-  </div>;
+      onDuplicate={(routine) => saveRoutine({ ...routine, id: crypto.randomUUID(), name: t`${routine.name} (copia)` })}
+      onDelete={() => { if (window.confirm(t('¿Eliminar esta rutina?'))) { state.removeRoutine(editing.id); setEditing(null); } }} />}
+  </main>;
 }
 
-function ActiveWorkout({ names, exercises, workouts, best, onFinish, onExercise, onCreate }: {
+function ActiveWorkout({ names, exercises, workouts, best, onFinish, onMinimize, onExercise, onCreate }: {
   names: ExerciseMap; exercises: Exercise[]; workouts: Workout[]; best: Map<string, number>;
-  onFinish: () => void; onExercise: (id: string) => void; onCreate: (name: string, category: string) => Exercise;
+  onFinish: () => void; onMinimize: () => void; onExercise: (id: string) => void; onCreate: (name: string, category: string) => Exercise;
 }) {
   const { workout, setWorkout, restUntil, restTotal, rest } = useGymDraft();
   const active = workout!;
@@ -121,6 +123,8 @@ function ActiveWorkout({ names, exercises, workouts, best, onFinish, onExercise,
   const [setMenu, setSetMenu] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => keepAboveKeyboard(bar.current!.closest<HTMLElement>('.page')!), []);
   const ids = active.exercises.map((log) => log.exerciseId).join();
   const previous = useMemo(() => new Map(ids.split(',').filter(Boolean).map((id) => [id, previousSets(id, workouts)])), [ids, workouts]);
   const remaining = Math.max(0, Math.round((restUntil - now) / 1000));
@@ -143,12 +147,13 @@ function ActiveWorkout({ names, exercises, workouts, best, onFinish, onExercise,
   function adjustRest(delta: number) { const next = remaining + delta; setNow(Date.now()); rest(next, Math.max(next, (restTotal || remaining) + delta)); }
 
   return <>
-    <div className="gym-session-bar">
-      <strong aria-label="Duración">{clock(Math.max(0, Math.floor((now - new Date(active.startedAt).getTime()) / 1000)))}</strong>
+    <div className="gym-session-bar" ref={bar}>
+      <button type="button" className="round-button" aria-label={t('Minimizar entrenamiento')} onClick={onMinimize}><ChevronDown size={23} /></button>
+      <strong aria-label={t('Duración')}>{clock(Math.max(0, Math.floor((now - new Date(active.startedAt).getTime()) / 1000)))}</strong>
       <span>{num(workoutVolume(active))} kg · {setCount(done)}</span>
-      <button className="gym-pill" disabled={!done} onClick={onFinish}>Terminar</button>
+      <button className="gym-pill" disabled={!done} onClick={onFinish}>{t('Terminar')}</button>
     </div>
-    <div className="gym-session-head"><input aria-label="Nombre del entrenamiento" value={active.title} onChange={(event) => setWorkout({ ...active, title: event.target.value })} /></div>
+    <div className="gym-session-head"><input aria-label={t('Nombre del entrenamiento')} value={active.title} onChange={(event) => setWorkout({ ...active, title: event.target.value })} /></div>
 
     {active.exercises.map((log, exerciseIndex) => {
       const last = previous.get(log.exerciseId) ?? [];
@@ -157,56 +162,54 @@ function ActiveWorkout({ names, exercises, workouts, best, onFinish, onExercise,
       return <section className="gym-exercise" key={log.exerciseId}>
         <div className="gym-exercise-head">
           <button className="gym-exercise-name" onClick={() => onExercise(log.exerciseId)}><ExerciseFigure exercise={names.get(log.exerciseId)} />{exerciseName(names, log.exerciseId)}</button>
-          <button className="gym-icon" aria-label="Opciones del ejercicio" aria-expanded={actions === log.exerciseId} onClick={() => setActions(actions === log.exerciseId ? null : log.exerciseId)}><MoreHorizontal size={17} /></button>
+          <button className="gym-icon" aria-label={t('Opciones del ejercicio')} aria-expanded={actions === log.exerciseId} onClick={() => setActions(actions === log.exerciseId ? null : log.exerciseId)}><MoreHorizontal size={17} /></button>
         </div>
         {actions === log.exerciseId && <div className="gym-actions">
-          <label>Descanso <select aria-label="Descanso del ejercicio" value={log.restSeconds ?? DEFAULT_REST} onChange={(event) => changeLog(exerciseIndex, (entry) => ({ ...entry, restSeconds: Number(event.target.value) }))}>{restOptions.map((seconds) => <option key={seconds} value={seconds}>{seconds ? clock(seconds) : 'No'}</option>)}</select></label>
-          <button disabled={!exerciseIndex} onClick={() => move(exerciseIndex, -1)}>Subir</button>
-          <button disabled={exerciseIndex === active.exercises.length - 1} onClick={() => move(exerciseIndex, 1)}>Bajar</button>
-          <button className="danger" onClick={() => { setWorkout({ ...active, exercises: active.exercises.filter((_, index) => index !== exerciseIndex) }); setActions(null); }}>Quitar</button>
+          <label>{t('Descanso')} <select aria-label={t('Descanso del ejercicio')} value={log.restSeconds ?? DEFAULT_REST} onChange={(event) => changeLog(exerciseIndex, (entry) => ({ ...entry, restSeconds: Number(event.target.value) }))}>{restOptions.map((seconds) => <option key={seconds} value={seconds}>{seconds ? clock(seconds) : t('No')}</option>)}</select></label>
+          <button disabled={!exerciseIndex} onClick={() => move(exerciseIndex, -1)}>{t('Subir')}</button>
+          <button disabled={exerciseIndex === active.exercises.length - 1} onClick={() => move(exerciseIndex, 1)}>{t('Bajar')}</button>
+          <button className="danger" onClick={() => { setWorkout({ ...active, exercises: active.exercises.filter((_, index) => index !== exerciseIndex) }); setActions(null); }}>{t('Quitar')}</button>
         </div>}
-        <input className="gym-note" aria-label="Notas del ejercicio" placeholder="Notas" value={log.notes ?? ''} onChange={(event) => changeLog(exerciseIndex, (entry) => ({ ...entry, notes: event.target.value }))} />
+        <input className="gym-note" aria-label={t('Notas del ejercicio')} placeholder={t('Notas')} value={log.notes ?? ''} onChange={(event) => changeLog(exerciseIndex, (entry) => ({ ...entry, notes: event.target.value }))} />
 
-        <div className="gym-set gym-set-head"><span>Nº</span><span>Anterior</span><span>kg</span><span>Reps</span><span title="Repeticiones en reserva">RIR</span><span /></div>
+        <div className="gym-set gym-set-head"><span>{t('Serie')}</span><span>kg</span><span>{t('Reps')}</span><span title={t('Repeticiones en reserva')}>RIR</span><span /></div>
         {log.sets.map((set, index) => {
           if (!set.type) position++;
           const before = last[index];
           const isRecord = set.completed && set.type !== 'warmup' && record != null && set.weight > record;
-          return <div className={`gym-set ${set.completed ? 'completed' : ''}`} key={set.id}>
-            <button className={`gym-set-number ${set.type ?? ''}`} aria-label={`Tipo de serie ${index + 1}`} aria-expanded={setMenu === set.id} onClick={() => setSetMenu(setMenu === set.id ? null : set.id)}>{set.type ? typeMark[set.type] : position}</button>
-            {before
-              ? <button className="gym-previous" aria-label={`Usar anterior en serie ${index + 1}`} onClick={() => changeSet(exerciseIndex, index, { weight: before.weight, reps: before.reps })}>{setText(before)}</button>
-              : <span className="gym-previous">—</span>}
-            <input aria-label={`Peso serie ${index + 1}`} type="number" inputMode="decimal" min="0" step=".5" value={set.weight} onFocus={(event) => event.target.select()}
-              onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { weight: value }); }} />
-            <input id={`reps-${set.id}`} aria-label={`Repeticiones serie ${index + 1}`} type="number" inputMode="numeric" min="0" step="1" value={set.reps} onFocus={(event) => event.target.select()}
-              onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { reps: Math.min(999, Math.floor(value)) }); }} />
-            <input aria-label={`RIR serie ${index + 1}`} type="number" inputMode="numeric" min="0" max="10" step="1" value={set.rir ?? ''} onFocus={(event) => event.target.select()}
-              onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { rir: event.target.value === '' ? undefined : Math.min(10, Math.floor(value)) }); }} />
-            <button className="gym-check" role="checkbox" aria-checked={set.completed} aria-label={`Completar serie ${index + 1}`} onClick={() => toggle(exerciseIndex, index)}>{isRecord ? <Trophy size={13} /> : <Check size={14} />}</button>
+          return <div className={`gym-set ${set.completed ? 'completed' : set.edited ? '' : 'untouched'}`} key={set.id}>
+            <button className={`gym-set-number ${set.type ?? ''}`} aria-label={t`Tipo de serie ${index + 1}`} aria-expanded={setMenu === set.id} onClick={() => setSetMenu(setMenu === set.id ? null : set.id)}>{set.type ? typeMark[set.type] : position}</button>
+            <span className="gym-cell"><input aria-label={t`Peso serie ${index + 1}`} type="number" inputMode="decimal" min="0" step=".5" value={set.weight} onFocus={(event) => event.target.select()}
+              onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { weight: value, edited: true }); }} />{before && before.weight !== set.weight && <small title={t('La vez anterior')}>{num(before.weight)}</small>}</span>
+            <span className="gym-cell"><input id={`reps-${set.id}`} aria-label={t`Repeticiones serie ${index + 1}`} type="number" inputMode="numeric" min="0" step="1" value={set.reps} onFocus={(event) => event.target.select()}
+              onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { reps: Math.min(999, Math.floor(value)), edited: true }); }} />{before && before.reps !== set.reps && <small title={t('La vez anterior')}>{before.reps}</small>}</span>
+            <span className="gym-cell"><input aria-label={t`RIR serie ${index + 1}`} type="number" inputMode="numeric" min="0" max="10" step="1" value={set.rir ?? ''} onFocus={(event) => event.target.select()}
+              onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { rir: event.target.value === '' ? undefined : Math.min(10, Math.floor(value)), edited: true }); }} />{before?.rir != null && before.rir !== set.rir && <small title={t('La vez anterior')}>{before.rir}</small>}</span>
+            <button className="gym-check" role="checkbox" aria-checked={set.completed} aria-label={t`Completar serie ${index + 1}`} onClick={() => toggle(exerciseIndex, index)}>{isRecord ? <Trophy size={17} /> : <Check size={18} />}</button>
+            {isRecord && <p className="gym-record-note">{t('Récord:')} {num(set.weight - record!)} {t('kg más que tu mejor marca')}</p>}
             {setMenu === set.id && <>
               <div className="gym-menu-shade" onClick={() => setSetMenu(null)} />
               <div className="gym-menu" role="menu">
                 {typeNames.map(([type, label]) => <button role="menuitem" key={label} className={set.type === type ? 'active' : ''} onClick={() => { changeSet(exerciseIndex, index, { type }); setSetMenu(null); }}>{label}</button>)}
-                <button role="menuitem" className="danger" onClick={() => { changeLog(exerciseIndex, (entry) => ({ ...entry, sets: entry.sets.filter((_, i) => i !== index) })); setSetMenu(null); }}>Eliminar serie</button>
+                <button role="menuitem" className="danger" onClick={() => { changeLog(exerciseIndex, (entry) => ({ ...entry, sets: entry.sets.filter((_, i) => i !== index) })); setSetMenu(null); }}>{t('Eliminar serie')}</button>
               </div>
             </>}
           </div>;
         })}
-        <button className="gym-add-set" onClick={() => changeLog(exerciseIndex, (entry) => ({ ...entry, sets: [...entry.sets, { ...(entry.sets.at(-1) ?? { weight: 0, reps: 8, rir: 2 }), id: crypto.randomUUID(), completed: false }] }))}><Plus size={14} />Añadir serie</button>
+        <button className="gym-add-set" onClick={() => changeLog(exerciseIndex, (entry) => ({ ...entry, sets: [...entry.sets, { ...(entry.sets.at(-1) ?? { weight: 0, reps: 8, rir: 2 }), id: crypto.randomUUID(), completed: false, edited: false }] }))}><Plus size={14} />{t('Añadir serie')}</button>
       </section>;
     })}
 
-    <button className="gym-start" onClick={() => setPicking(true)}><Plus size={16} />Añadir ejercicio</button>
-    <textarea className="gym-note" aria-label="Notas del entrenamiento" placeholder="Notas del entrenamiento" rows={1} value={active.notes ?? ''} onChange={(event) => setWorkout({ ...active, notes: event.target.value })} />
-    <button className="gym-text danger" onClick={() => { if (window.confirm('¿Descartar este entrenamiento?')) { setWorkout(null); rest(0); } }}>Descartar entrenamiento</button>
+    <button className="gym-start" onClick={() => setPicking(true)}><Plus size={16} />{t('Añadir ejercicio')}</button>
+    <textarea className="gym-note" aria-label={t('Notas del entrenamiento')} placeholder={t('Notas del entrenamiento')} rows={1} value={active.notes ?? ''} onChange={(event) => setWorkout({ ...active, notes: event.target.value })} />
+    <button className="gym-text danger" onClick={() => { if (window.confirm(t('¿Descartar este entrenamiento?'))) { setWorkout(null); rest(0); } }}>{t('Descartar entrenamiento')}</button>
 
-    {remaining > 0 && <div className="gym-restbar" role="timer" aria-label="Descanso">
+    {remaining > 0 && <div className="gym-restbar" role="timer" aria-label={t('Descanso')}>
       <i style={{ width: `${Math.min(100, 100 * remaining / (restTotal || remaining))}%` }} />
-      <button aria-label="Quitar 15 segundos" onClick={() => adjustRest(-15)}>−15</button>
+      <button aria-label={t('Quitar 15 segundos')} onClick={() => adjustRest(-15)}>−15</button>
       <strong>{clock(remaining)}</strong>
-      <button aria-label="Añadir 15 segundos" onClick={() => adjustRest(15)}>+15</button>
-      <button onClick={() => rest(0)}>Saltar</button>
+      <button aria-label={t('Añadir 15 segundos')} onClick={() => adjustRest(15)}>+15</button>
+      <button onClick={() => rest(0)}>{t('Saltar')}</button>
     </div>}
 
     {picking && <ExercisePicker exercises={exercises} exclude={active.exercises.map((log) => log.exerciseId)} onCreate={onCreate} onClose={() => setPicking(false)}
@@ -214,25 +217,33 @@ function ActiveWorkout({ names, exercises, workouts, best, onFinish, onExercise,
   </>;
 }
 
-function History({ workouts, names, opened, onToggle, onRepeat, onRoutine, onDelete }: {
-  workouts: Workout[]; names: ExerciseMap; opened: string | null; onToggle: (id: string) => void;
+function History({ workouts, names, opened, onToggle, onOpen, onExercise, onRepeat, onRoutine, onDelete }: {
+  workouts: Workout[]; names: ExerciseMap; opened: string | null; onToggle: (id: string) => void; onOpen: (id: string) => void; onExercise: (id: string) => void;
   onRepeat: (workout: Workout) => void; onRoutine: (workout: Workout) => void; onDelete: (workout: Workout) => void;
 }) {
   const sorted = useMemo(() => [...workouts].sort((a, b) => b.startedAt.localeCompare(a.startedAt)), [workouts]);
   const records = useMemo(() => recordCounts(workouts), [workouts]);
   const weeks = useMemo(() => weeklyTotals(workouts), [workouts]);
-  if (!sorted.length) return <p className="gym-empty">Sin entrenamientos</p>;
+  const bests = useMemo(() => recordList(workouts), [workouts]);
+  const [allRecords, setAllRecords] = useState(false);
+  if (!sorted.length) return <p className="gym-empty">{t('Sin entrenamientos')}</p>;
   const top = Math.max(1, ...weeks.map((week) => week.volume || week.sessions));
   const week = weeks.at(-1)!;
   return <>
     <div className="gym-week">
-      <div><strong>{week.sessions}</strong><span>esta semana · {num(week.volume)} kg</span></div>
-      <div className="gym-bars" role="img" aria-label="Volumen de las últimas 8 semanas">{weeks.map((item) => <i key={item.start.getTime()} title={`${item.start.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })} · ${item.sessions} · ${num(item.volume)} kg`} style={{ height: `${Math.max(4, 100 * (item.volume || item.sessions) / top)}%` }} />)}</div>
+      <div><strong>{week.sessions}</strong><span>{t('esta semana ·')} {num(week.volume)} kg</span></div>
+      <div className="gym-bars" role="img" aria-label={t('Volumen de las últimas 8 semanas')}>{weeks.map((item) => <i key={item.start.getTime()} title={`${item.start.toLocaleDateString(locale, { day: 'numeric', month: 'short' })} · ${item.sessions} · ${num(item.volume)} kg`} style={{ height: `${Math.max(4, 100 * (item.volume || item.sessions) / top)}%` }} />)}</div>
     </div>
+    <WorkoutCalendar workouts={workouts} opened={opened} onOpen={(id) => { onOpen(id); requestAnimationFrame(() => document.getElementById(`workout-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })); }} />
+    {bests.length > 0 && <section className="gym-records" aria-label={t('Récords personales')}><h2><Trophy size={18} />{t('Récords personales')}</h2>
+      {bests.slice(0, allRecords ? undefined : 3).map((record) => <button type="button" key={record.exerciseId} onClick={() => onExercise(record.exerciseId)}><ExerciseFigure exercise={names.get(record.exerciseId)} /><span><strong>{exerciseName(names, record.exerciseId)}</strong><small>{day(record.date)}</small></span><b>{setText(record.set)}</b></button>)}
+      {bests.length > 3 && <button type="button" className="gym-text" onClick={() => setAllRecords(!allRecords)}>{allRecords ? t('Ver menos') : t`Ver los ${bests.length}`}</button>}
+    </section>}
+    <h2 className="gym-heading">{t('Entrenamientos')}</h2>
     {sorted.map((workout) => {
       const open = opened === workout.id;
       const prs = records.get(workout.id) ?? 0;
-      return <article className="gym-entry" key={workout.id}>
+      return <article className="gym-entry" id={`workout-${workout.id}`} key={workout.id}>
         <button className="gym-entry-head" aria-expanded={open} onClick={() => onToggle(workout.id)}>
           <strong>{workout.title}</strong>
           <small>{day(workout.startedAt)} · {workoutMinutes(workout)} min · {num(workoutVolume(workout))} kg · {setCount(completedSets(workout).length)}{prs > 0 && <span className="gym-pr"><Trophy size={11} />{prs}</span>}</small>
@@ -249,7 +260,7 @@ function History({ workouts, names, opened, onToggle, onRepeat, onRoutine, onDel
         })}
         {open && <>
           {workout.notes && <p className="gym-entry-notes">{workout.notes}</p>}
-          <div className="gym-actions"><button onClick={() => onRepeat(workout)}>Repetir</button><button onClick={() => onRoutine(workout)}>Guardar como rutina</button><button className="danger" onClick={() => onDelete(workout)}>Eliminar</button></div>
+          <div className="gym-actions"><button onClick={() => onRepeat(workout)}>{t('Repetir')}</button><button onClick={() => onRoutine(workout)}>{t('Guardar como rutina')}</button><button className="danger" onClick={() => onDelete(workout)}>{t('Eliminar')}</button></div>
         </>}
       </article>;
     })}
@@ -266,7 +277,7 @@ function ExerciseList({ exercises, best, selected, exclude, onPick, onCreate }: 
   const text = query.trim().toLowerCase();
   const visible = exercises.filter((exercise) => !exclude?.includes(exercise.id) && (!group || gymLabel(exercise.category) === group) && `${exercise.name} ${gymLabel(exercise.category)} ${gymLabel(exercise.equipment)}`.toLowerCase().includes(text));
   return <>
-    <label className="gym-search"><Search size={16} /><input aria-label="Buscar ejercicios" placeholder="Buscar" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+    <label className="gym-search"><Search size={16} /><input aria-label={t('Buscar ejercicios')} placeholder={t('Buscar')} value={query} onChange={(event) => setQuery(event.target.value)} /></label>
     <div className="gym-chips">{groups.map((name) => <button type="button" key={name} className={group === name ? 'active' : ''} aria-pressed={group === name} onClick={() => setGroup(group === name ? '' : name)}>{name}</button>)}</div>
     <div className="gym-list">
       {visible.map((exercise) => {
@@ -277,27 +288,35 @@ function ExerciseList({ exercises, best, selected, exclude, onPick, onCreate }: 
           {chosen ? <Check size={16} /> : best?.get(exercise.id) ? <em>{num(best.get(exercise.id)!)} kg</em> : null}
         </button>;
       })}
-      {text && !exercises.some((exercise) => exercise.name.toLowerCase() === text) && <button type="button" className="gym-text" onClick={() => { onPick(onCreate(query.trim(), group)); setQuery(''); }}><Plus size={14} />Crear «{query.trim()}»</button>}
+      {text && !exercises.some((exercise) => exercise.name.toLowerCase() === text) && <button type="button" className="gym-text" onClick={() => { onPick(onCreate(query.trim(), group)); setQuery(''); }}><Plus size={14} />{t`Crear «${query.trim()}»`}</button>}
     </div>
   </>;
 }
 
+/** Keeps a sheet and its fields above the on-screen keyboard. */
+function useSheetKeyboard() {
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => keepAboveKeyboard(body.current!, body.current!.closest<HTMLElement>('.modal-backdrop')!), []);
+  return body;
+}
+
 function ExercisePicker({ exercises, exclude, onAdd, onClose, onCreate }: { exercises: Exercise[]; exclude: string[]; onAdd: (ids: string[]) => void; onClose: () => void; onCreate: (name: string, category: string) => Exercise }) {
   const [selected, setSelected] = useState<string[]>([]);
+  const body = useSheetKeyboard();
   // Captured first so Escape closes only this sheet when it sits above the routine editor.
   useEffect(() => { const close = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopImmediatePropagation(); onClose(); } }; window.addEventListener('keydown', close, true); return () => window.removeEventListener('keydown', close, true); }, [onClose]);
   return <div className="modal-backdrop gym-backdrop" onMouseDown={(event) => { event.stopPropagation(); onClose(); }}>
-    <div className="gym-sheet" role="dialog" aria-label="Añadir ejercicios" onMouseDown={(event) => event.stopPropagation()}>
-      <div className="gym-sheet-body">
+    <div className="gym-sheet" role="dialog" aria-label={t('Añadir ejercicios')} onMouseDown={(event) => event.stopPropagation()}>
+      <div className="gym-sheet-body" ref={body}>
         <ExerciseList exercises={exercises} exclude={exclude} selected={selected} onCreate={onCreate} onPick={(exercise) => setSelected(selected.includes(exercise.id) ? selected.filter((id) => id !== exercise.id) : [...selected, exercise.id])} />
       </div>
-      <div className="gym-sheet-foot"><button type="button" className="gym-text" onClick={onClose}>Cancelar</button><button type="button" className="gym-pill" disabled={!selected.length} onClick={() => onAdd(selected)}>Añadir{selected.length ? ` ${selected.length}` : ''}</button></div>
+      <div className="gym-sheet-foot"><button type="button" className="gym-text" onClick={onClose}>{t('Cancelar')}</button><button type="button" className="gym-pill" disabled={!selected.length} onClick={() => onAdd(selected)}>{t('Añadir')}{selected.length ? ` ${selected.length}` : ''}</button></div>
     </div>
   </div>;
 }
 
 type Metric = 'weight' | 'oneRepMax' | 'volume';
-const metrics: Array<[Metric, string]> = [['weight', 'Peso máx.'], ['oneRepMax', '1RM est.'], ['volume', 'Volumen']];
+const metrics: Array<[Metric, string]> = [['weight', t('Peso máx.')], ['oneRepMax', t('1RM est.')], ['volume', t('Volumen')]];
 
 function ExerciseDetail({ exercise, workouts, onBack }: { exercise: Exercise; workouts: Workout[]; onBack: () => void }) {
   const [metric, setMetric] = useState<Metric>('weight');
@@ -305,7 +324,7 @@ function ExerciseDetail({ exercise, workouts, onBack }: { exercise: Exercise; wo
   const charted = history.slice(0, 12).reverse();
   return <>
     <div className="gym-detail-head">
-      <button className="gym-icon" aria-label="Volver a ejercicios" onClick={onBack}><ChevronLeft size={19} /></button>
+      <button className="gym-icon" aria-label={t('Volver a ejercicios')} onClick={onBack}><ChevronLeft size={19} /></button>
       <div><h2>{exercise.name}</h2><small>{gymLabel(exercise.category)} · {gymLabel(exercise.equipment)}</small></div>
     </div>
     <ExerciseDemo exercise={exercise} />
@@ -314,7 +333,7 @@ function ExerciseDetail({ exercise, workouts, onBack }: { exercise: Exercise; wo
       <LineChart values={charted.map((entry) => entry[metric])} />
       <div className="gym-chart-range"><span>{day(charted[0].workout.startedAt)}</span><span>{day(charted.at(-1)!.workout.startedAt)}</span></div>
       {history.map((entry) => <div className="gym-entry-line" key={entry.workout.id}><span>{day(entry.workout.startedAt)}</span><small>{entry.sets.map((set) => `${num(set.weight)}×${set.reps}`).join(' · ')}</small></div>)}
-    </> : <p className="gym-empty">Sin registros</p>}
+    </> : <p className="gym-empty">{t('Sin registros')}</p>}
   </>;
 }
 
@@ -322,7 +341,7 @@ function LineChart({ values }: { values: number[] }) {
   const max = Math.max(...values), min = Math.min(...values);
   const span = max - min || 1;
   const at = values.map((value, index) => ({ x: values.length === 1 ? 250 : 8 + index * 484 / (values.length - 1), y: 112 - (value - min) / span * 96 }));
-  return <svg className="gym-chart" viewBox="0 0 500 124" role="img" aria-label="Evolución del ejercicio">
+  return <svg className="gym-chart" viewBox="0 0 500 124" role="img" aria-label={t('Evolución del ejercicio')}>
     <polyline fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" points={at.map((point) => `${point.x},${point.y}`).join(' ')} />
     {at.map((point, index) => <circle key={index} cx={point.x} cy={point.y} r={index === at.length - 1 ? 4.5 : 3} fill="var(--accent)"><title>{num(values[index])} kg</title></circle>)}
   </svg>;
@@ -333,27 +352,28 @@ function RoutineEditor({ routine, existing, exercises, names, onClose, onSave, o
   onDuplicate: (routine: Routine) => void; onDelete: () => void; onCreate: (name: string, category: string) => Exercise;
 }) {
   const [draft, setDraft] = useState(routine);
+  const body = useSheetKeyboard();
   const [picking, setPicking] = useState(false);
   useEffect(() => { const close = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); }; window.addEventListener('keydown', close); return () => window.removeEventListener('keydown', close); }, [onClose]);
   const change = (index: number, value: Partial<Routine['exercises'][number]>) => setDraft({ ...draft, exercises: draft.exercises.map((item, i) => i === index ? { ...item, ...value } : item) });
   const named = { ...draft, name: draft.name.trim() };
   return <div className="modal-backdrop gym-backdrop" onMouseDown={onClose}>
-    <form className="gym-sheet" role="dialog" aria-label="Editar rutina" onMouseDown={(event) => event.stopPropagation()} onSubmit={(event) => { event.preventDefault(); if (named.name) onSave(named); }}>
-      <div className="gym-sheet-body">
-        <div className="gym-session-head"><input aria-label="Nombre de rutina" placeholder="Nombre de rutina" autoFocus required value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /><button type="button" className="gym-icon" aria-label="Cerrar rutina" onClick={onClose}><X size={17} /></button></div>
-        {draft.exercises.length > 0 && <div className="gym-routine-line gym-set-head"><span>Ejercicio</span><span>Series</span><span>Reps</span><span /><span /></div>}
+    <form className="gym-sheet" role="dialog" aria-label={t('Editar rutina')} onMouseDown={(event) => event.stopPropagation()} onSubmit={(event) => { event.preventDefault(); if (named.name) onSave(named); }}>
+      <div className="gym-sheet-body" ref={body}>
+        <div className="gym-session-head"><input aria-label={t('Nombre de rutina')} placeholder={t('Nombre de rutina')} autoFocus required value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /><button type="button" className="gym-icon" aria-label={t('Cerrar rutina')} onClick={onClose}><X size={17} /></button></div>
+        {draft.exercises.length > 0 && <div className="gym-routine-line gym-set-head"><span>{t('Ejercicio')}</span><span>{t('Series')}</span><span>{t('Reps')}</span><span /><span /></div>}
         {draft.exercises.map((entry, index) => <div className="gym-routine-line" key={entry.exerciseId}>
           <span><ExerciseFigure exercise={names.get(entry.exerciseId)} />{exerciseName(names, entry.exerciseId)}</span>
-          <input aria-label="Series objetivo" type="number" inputMode="numeric" min="1" max="20" required value={entry.targetSets} onFocus={(event) => event.target.select()} onChange={(event) => change(index, { targetSets: Math.min(20, Math.max(1, numberFrom(event.target))) })} />
-          <input aria-label="Rango de repeticiones" required value={entry.repRange} onFocus={(event) => event.target.select()} onChange={(event) => change(index, { repRange: event.target.value })} />
-          <button type="button" className="gym-icon" disabled={!index} aria-label="Subir ejercicio de rutina" onClick={() => { const next = [...draft.exercises]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; setDraft({ ...draft, exercises: next }); }}><ArrowUp size={14} /></button>
-          <button type="button" className="gym-icon" aria-label="Quitar ejercicio de rutina" onClick={() => setDraft({ ...draft, exercises: draft.exercises.filter((_, i) => i !== index) })}><X size={14} /></button>
+          <input aria-label={t('Series objetivo')} type="number" inputMode="numeric" min="1" max="20" required value={entry.targetSets} onFocus={(event) => event.target.select()} onChange={(event) => change(index, { targetSets: Math.min(20, Math.max(1, numberFrom(event.target))) })} />
+          <input aria-label={t('Rango de repeticiones')} required value={entry.repRange} onFocus={(event) => event.target.select()} onChange={(event) => change(index, { repRange: event.target.value })} />
+          <button type="button" className="gym-icon" disabled={!index} aria-label={t('Subir ejercicio de rutina')} onClick={() => { const next = [...draft.exercises]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; setDraft({ ...draft, exercises: next }); }}><ArrowUp size={14} /></button>
+          <button type="button" className="gym-icon" aria-label={t('Quitar ejercicio de rutina')} onClick={() => setDraft({ ...draft, exercises: draft.exercises.filter((_, i) => i !== index) })}><X size={14} /></button>
         </div>)}
-        <button type="button" className="gym-start" onClick={() => setPicking(true)}><Plus size={16} />Añadir ejercicio</button>
+        <button type="button" className="gym-start" onClick={() => setPicking(true)}><Plus size={16} />{t('Añadir ejercicio')}</button>
       </div>
       <div className="gym-sheet-foot">
-        {existing && <><button type="button" className="gym-text danger" onClick={onDelete}>Eliminar</button><button type="button" className="gym-text" disabled={!named.name} onClick={() => onDuplicate(named)}>Duplicar</button></>}
-        <button className="gym-pill" type="submit">Guardar</button>
+        {existing && <><button type="button" className="gym-text danger" onClick={onDelete}>{t('Eliminar')}</button><button type="button" className="gym-text" disabled={!named.name} onClick={() => onDuplicate(named)}>{t('Duplicar')}</button></>}
+        <button className="gym-pill" type="submit">{t('Guardar')}</button>
       </div>
     </form>
     {picking && <ExercisePicker exercises={exercises} exclude={draft.exercises.map((item) => item.exerciseId)} onCreate={onCreate} onClose={() => setPicking(false)}

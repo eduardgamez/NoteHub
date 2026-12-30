@@ -10,7 +10,8 @@ try {
  for (let attempt = 0; ; attempt++) {
   try { await page.goto('http://127.0.0.1:5187'); break; } catch (error) { if (attempt >= 20) throw error; await new Promise((resolve) => setTimeout(resolve, 250)); }
  }
- await page.locator('.home-ai').waitFor();
+ await page.getByRole('button', { name: 'Abrir la IA' }).click();
+ await page.locator('.ai-panel').waitFor();
  const setup = (count, deletion) => page.evaluate(async ({ count, deletion }) => {
   const { useWorkspace } = await import('/src/store/useWorkspace.ts');
   const threadId = useWorkspace.getState().createChatSession('global');
@@ -26,17 +27,16 @@ try {
   const { tasks, calendarEvents, pendingProposals } = useWorkspace.getState();
   return { tasks: tasks.map((item) => item.title).sort(), events: calendarEvents.length, status: Object.fromEntries(pendingProposals.map((item) => [item.id, item.status])) };
  });
- const approveAll = page.getByRole('button', { name: /^Approve all/ });
- const rejectAll = page.getByRole('button', { name: 'Reject all', exact: true });
+ const approveAll = page.getByRole('button', { name: /^Aprobar las/ });
+ const rejectAll = page.getByRole('button', { name: 'Rechazar todas', exact: true });
 
  await setup(1);
- await page.getByRole('button', { name: 'Approve', exact: true }).waitFor();
+ await page.getByRole('button', { name: 'Aprobar', exact: true }).waitFor();
  assert.equal(await approveAll.count() + await rejectAll.count(), 0);
 
  await setup(3);
  await approveAll.waitFor();
- for (const name of ['Approve', 'Reject', 'Modify']) assert.equal(await page.getByRole('button', { name, exact: true }).count(), 1);
- assert.equal(await page.locator('.proposal-rest li').count(), 2);
+ for (const name of ['Aprobar', 'Rechazar', 'Modificar']) assert.equal(await page.getByRole('button', { name, exact: true }).count(), 3);
  if (process.env.SHOT) { await approveAll.scrollIntoViewIfNeeded(); await page.screenshot({ path: process.env.SHOT }); }
  await approveAll.click();
  assert.deepEqual(await read(), { tasks: ['Tarea 1', 'Tarea 2', 'Tarea 3'], events: 1, status: { p0: 'approved', p1: 'approved', p2: 'approved', other: 'pending' } });

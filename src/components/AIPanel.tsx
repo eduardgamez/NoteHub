@@ -1,8 +1,8 @@
+import { isProjectView } from '../lib/navigate';
 import { useWorkspace } from '../store/useWorkspace';
 import { AIChat } from './AIChat';
 
-export function AIPanel() {
-  const activeView = useWorkspace((state) => state.activeView);
-  const globalScope = !['note', 'project', 'context'].includes(activeView);
-  return <aside className="ai-panel"><AIChat global={globalScope} compact /></aside>;
+export function AIPanel({ closing = false }: { closing?: boolean }) {
+  const inProject = useWorkspace((state) => isProjectView(state.activeView));
+  return <aside className="ai-panel" aria-label="IA" data-closing={closing || undefined} inert={closing}><AIChat global={!inProject} compact /></aside>;
 }

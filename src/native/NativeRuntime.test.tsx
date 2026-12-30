@@ -28,7 +28,7 @@ afterEach(() => { cleanup(); document.documentElement.classList.remove('native-i
 
 it('syncs the ongoing event even when iOS returns no pending notification navigation', async () => {
   render(<NativeRuntime />);
-  await waitFor(() => expect(nativeBridge.sync).toHaveBeenCalledWith({ items: [expect.objectContaining({ id: 'event:ongoing', title: 'Clase actual', end: expect.any(Number) })] }));
+  await waitFor(() => expect(nativeBridge.sync).toHaveBeenCalledWith({ items: [expect.objectContaining({ id: 'event:ongoing', title: 'Clase actual', end: expect.any(Number) })], language: 'es' }));
   expect(nativeBridge.acknowledgeNavigation).not.toHaveBeenCalled();
 });
 
