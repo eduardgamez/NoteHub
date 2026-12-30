@@ -9,10 +9,23 @@ interface AgendaProps {
   day: Date; now: Date; events: CalendarEvent[]; tasks: Task[];
   onOpenEvent: (event: CalendarEvent, element: HTMLElement) => void; onOpenTask: (task: Task, element: HTMLElement) => void;
   onUpdateEvent: (event: CalendarEvent) => void; onUpdateTask: (task: Task) => void;
+  /** Whether a day with nothing in it shows its hours instead of only a line of text. */
+  hours?: boolean;
+}
+
+const EMPTY_HOURS = 11;
+/** The hours of a day with nothing in it, around the current time, so that it does not look unfinished. */
+function EmptyHours({ day, now }: { day: Date; now: Date }) {
+  const today = sameDay(day, now), minutes = now.getHours() * 60 + now.getMinutes();
+  const first = today ? Math.min(Math.max(now.getHours() - 3, 0), 24 - EMPTY_HOURS) : 9;
+  return <div className="agenda-hours" role="img" aria-label={`${t('Nada para')} ${today ? t('hoy') : t('este día')}`}>
+    {Array.from({ length: EMPTY_HOURS + 1 }, (_, index) => first + index).map((hour) => <div key={hour} aria-hidden="true"><span className={today && Math.abs(minutes - hour * 60) < 22 ? 'covered' : ''}>{String(hour % 24).padStart(2, '0')}:00</span></div>)}
+    {today && <div className="agenda-now" aria-hidden="true" style={{ top: `${(minutes / 60 - first) / (EMPTY_HOURS + 1) * 100}%` }}><span>{time(now)}</span></div>}
+  </div>;
 }
 
 /** One day as a list, for phones. */
-export function DayAgenda({ day, now, events, tasks, onOpenEvent, onOpenTask, onUpdateEvent, onUpdateTask }: AgendaProps) {
+export function DayAgenda({ day, now, events, tasks, onOpenEvent, onOpenTask, onUpdateEvent, onUpdateTask, hours = false }: AgendaProps) {
   const [open, setOpen] = useState<string | null>(null);
   const items = [
     ...tasks.filter((task) => sameDay(reminderDate(task.due!), day)).map((task) => ({ id: task.id, kind: 'task' as const, task, title: task.title, at: isAllDayReminder(task) ? 0 : reminderDate(task.due!).getTime(), label: isAllDayReminder(task) ? t('Todo el día') : time(reminderDate(task.due!)), done: reminderDone(task, now), checklist: task.checklist })),
@@ -39,7 +52,8 @@ export function DayAgenda({ day, now, events, tasks, onOpenEvent, onOpenTask, on
       </div>
     </Fragment>)}
     {nowIndex === items.length && items.length > 0 && nowLine}
-    {!items.length && <p className="empty-note">{t('Nada para')} {sameDay(day, now) ? t('hoy') : t('este día')}.</p>}
+    {!items.length && hours && <EmptyHours day={day} now={now} />}
+    {!items.length && !hours && <p className="empty-note">{t('Nada para')} {sameDay(day, now) ? t('hoy') : t('este día')}.</p>}
   </div>;
 }
 
