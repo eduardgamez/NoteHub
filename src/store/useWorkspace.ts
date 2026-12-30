@@ -19,6 +19,7 @@ import { makeBlock } from '../lib/blockFactory';
 import { applyLayout, insertInLayout, layoutOf, moveBlocks, sameArrangement, type BlockDrop } from '../lib/blockLayout';
 import { ensureTitleBlock, titleFromBlock } from '../lib/noteTitle';
 import { isStarterWorkspace } from '../lib/starterWorkspace';
+import { isTouchDevice } from '../lib/responsive';
 import { oldItems } from '../ai/assistantSettings';
 import { replaceUserLine } from '../ai/memoryReview';
 import { adoptSettings, copySettings, saveSettings } from '../ai/memorySettings';
@@ -175,7 +176,6 @@ export const workspaceDataFrom = (state: WorkspaceStore): WorkspaceStateData => 
 });
 
 // iPad and phones start with the AI chat closed; only wide pointer screens open it by default.
-const isTouchDevice = () => typeof window.matchMedia === 'function' && window.matchMedia('(hover: none) and (pointer: coarse)').matches;
 export const aiOpensByDefault = () => window.innerWidth > 820 && !isTouchDevice();
 
 function persist(state: WorkspaceStore) { scheduleSave(workspaceDataFrom(state)); }

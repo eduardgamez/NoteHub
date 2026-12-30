@@ -5,6 +5,7 @@ import { AlignLeft, Bold, Check, ChevronDown, CircleCheck, Code2, Copy, GripVert
 import { AIMark } from './AIMark';
 import { useWorkspace } from '../store/useWorkspace';
 import { captureTextSelection } from '../ai/textSelection';
+import { useTouch } from '../lib/responsive';
 import type { AITextSelection, CanvasBlock } from '../types';
 import { pythonRuntime } from '../python/runtime';
 
@@ -350,6 +351,7 @@ function TableBlock({ block, zoom }: { block: CanvasBlock; zoom: number }) {
   const checkpoint = useWorkspace((state) => state.checkpoint);
   const rootRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLTableElement>(null);
+  const touch = useTouch();
   const [activeCell, setActiveCell] = useState<{ row: number; column: number } | null>(null);
   const resizeRef = useRef<{ axis: 'column' | 'row'; index: number; pointerId: number; start: number; sizes: number[]; changed: boolean } | null>(null);
   useEffect(() => {
@@ -439,8 +441,8 @@ function TableBlock({ block, zoom }: { block: CanvasBlock; zoom: number }) {
         {columnWidths?.length && <colgroup>{columnWidths.map((width, index) => <col key={index} style={{ width: `${width}px` }} />)}</colgroup>}
         <tbody>{rows.map((cells, rowIndex) => <tr key={rowIndex} style={{ height: rowHeights?.[rowIndex] }}>{cells.map((cell, columnIndex) => <td key={columnIndex}>
           <div className="table-cell-editor" data-row={rowIndex} data-column={columnIndex} contentEditable suppressContentEditableWarning onFocus={() => setActiveCell({ row: rowIndex, column: columnIndex })} onBlur={(event) => update(rowIndex, columnIndex, event.currentTarget.innerHTML)} dangerouslySetInnerHTML={{ __html: block.tableRichText ? cell : escapeHtml(cell) }} />
-          <span className="table-column-resizer" role="separator" tabIndex={0} aria-label={t`Ancho de la columna ${columnIndex + 1}`} title={t('Arrastra para cambiar el ancho · Mayús: todas')} aria-orientation="vertical" aria-valuenow={columnWidths?.[columnIndex]} onPointerDown={(event) => startResize(event, 'column', columnIndex)} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} onKeyDown={(event) => resizeWithKeyboard(event, 'column', columnIndex)} />
-          <span className="table-row-resizer" role="separator" tabIndex={0} aria-label={t`Alto de la fila ${rowIndex + 1}`} title={t('Arrastra para cambiar el alto · Mayús: todas')} aria-orientation="horizontal" aria-valuenow={rowHeights?.[rowIndex]} onPointerDown={(event) => startResize(event, 'row', rowIndex)} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} onKeyDown={(event) => resizeWithKeyboard(event, 'row', rowIndex)} />
+          <span className="table-column-resizer" role="separator" tabIndex={0} aria-label={t`Ancho de la columna ${columnIndex + 1}`} title={touch ? t('Arrastra para cambiar el ancho') : t('Arrastra para cambiar el ancho · Mayús: todas')} aria-orientation="vertical" aria-valuenow={columnWidths?.[columnIndex]} onPointerDown={(event) => startResize(event, 'column', columnIndex)} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} onKeyDown={(event) => resizeWithKeyboard(event, 'column', columnIndex)} />
+          <span className="table-row-resizer" role="separator" tabIndex={0} aria-label={t`Alto de la fila ${rowIndex + 1}`} title={touch ? t('Arrastra para cambiar el alto') : t('Arrastra para cambiar el alto · Mayús: todas')} aria-orientation="horizontal" aria-valuenow={rowHeights?.[rowIndex]} onPointerDown={(event) => startResize(event, 'row', rowIndex)} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} onKeyDown={(event) => resizeWithKeyboard(event, 'row', rowIndex)} />
         </td>)}</tr>)}</tbody>
       </table></div>
       <div className="table-control table-column-control">
