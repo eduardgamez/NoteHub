@@ -19,10 +19,18 @@ export const exerciseId = (name: string) => `x-${name.toLowerCase().normalize('N
 export const exerciseCatalog: Exercise[] = Object.entries(groups).flatMap(([category, items]) => items.map(([name, equipment]) => ({ id: exerciseId(name), name, category, equipment })));
 
 export const gymLabel = gymText;
-const builtIn = new Set(exerciseCatalog.map((exercise) => exercise.id));
+/** The first workspaces were created with these exercises, before the library existed. */
+export const starterExercises: Record<string, string> = {
+  'incline-db': 'x-press-inclinado-con-mancuernas', 'chest-row': 'x-remo-en-maquina',
+  'lateral-raise': 'x-elevaciones-laterales', 'calf-raise': 'x-elevacion-de-gemelos-de-pie',
+};
+const builtIn = new Set([...exerciseCatalog.map((exercise) => exercise.id), ...Object.keys(starterExercises)]);
 
 /** Everything the user can choose, with the library's own names in the interface language. */
 export function allExercises(saved: Exercise[]): Exercise[] {
   const ids = new Set(saved.map((exercise) => exercise.id));
-  return [...saved, ...exerciseCatalog.filter((exercise) => !ids.has(exercise.id))].map((exercise) => builtIn.has(exercise.id) ? { ...exercise, name: gymText(exercise.name) } : exercise).sort((a, b) => a.name.localeCompare(b.name, locale));
+  const known = [...saved, ...exerciseCatalog.filter((exercise) => !ids.has(exercise.id))].map((exercise) => builtIn.has(exercise.id) ? { ...exercise, name: gymText(exercise.name) } : exercise);
+  // An old starter exercise takes the place of its twin in the library, unless both already hold data.
+  const taken = new Set(known.filter((exercise) => exercise.id in starterExercises).map((exercise) => exercise.name));
+  return known.filter((exercise) => ids.has(exercise.id) || !taken.has(exercise.name)).sort((a, b) => a.name.localeCompare(b.name, locale));
 }

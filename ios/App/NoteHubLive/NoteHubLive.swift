@@ -377,7 +377,7 @@ struct WorkoutLiveActivity: Widget {
                         if let end = restEnd(context) { Text(timerInterval: Date()...end, countsDown: true).monospacedDigit().multilineTextAlignment(.trailing).frame(width: 60) }
                         else { elapsed(context.attributes.startedAt).multilineTextAlignment(.trailing).frame(width: 76) }
                     }
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 10)
                 }
             } compactLeading: { figure(context.state.step?.figure, size: 24) } compactTrailing: {
                 if let end = restEnd(context) { Text(timerInterval: Date()...end, countsDown: true).monospacedDigit().font(.caption2).frame(width: 38) }

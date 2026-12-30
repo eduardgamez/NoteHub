@@ -1,15 +1,9 @@
 import { t } from '../i18n';
-import { exerciseCatalog, exerciseId } from './catalog';
+import { exerciseCatalog, exerciseId, starterExercises } from './catalog';
 import type { Exercise } from '../types';
 
 // Files in public/exercises, named after the library id without its "x-". Credits are in that folder.
 const available = new Set(exerciseCatalog.map((exercise) => exercise.id));
-
-// The first workspaces were created with these exercises, before the library existed.
-const starter: Record<string, string> = {
-  'incline-db': 'x-press-inclinado-con-mancuernas', 'chest-row': 'x-remo-en-maquina',
-  'lateral-raise': 'x-elevaciones-laterales', 'calf-raise': 'x-elevacion-de-gemelos-de-pie',
-};
 
 // Where the collection has no exact match, the detail says what differs.
 const notes: Record<string, string> = {
@@ -23,7 +17,7 @@ const notes: Record<string, string> = {
 
 /** Animation of a library exercise, or of one of your own that has the same name. */
 export function exerciseFigure(exercise: Pick<Exercise, 'id' | 'name'>) {
-  const id = [exercise.id, starter[exercise.id], exerciseId(exercise.name)].find((item) => item && available.has(item));
+  const id = [exercise.id, starterExercises[exercise.id], exerciseId(exercise.name)].find((item) => item && available.has(item));
   if (!id) return null;
   const base = `${import.meta.env.BASE_URL}exercises/${id.slice(2)}`;
   return { animation: `${base}.webp`, small: `${base}-small.webp`, still: `${base}-still.webp`, note: notes[id] };

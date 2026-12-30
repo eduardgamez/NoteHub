@@ -600,6 +600,7 @@ export const en: Record<string, string> = {
 
 /** Names in the built-in exercise library. */
 export const gymEn: Record<string, string> = {
+  "Remo con apoyo en el pecho": "Chest-supported row",
   "Press de banca": "Bench press",
   "Press de banca inclinado": "Incline bench press",
   "Press de banca declinado": "Decline bench press",
@@ -627,9 +628,9 @@ export const gymEn: Record<string, string> = {
   "Press de hombros con mancuernas": "Dumbbell shoulder press",
   "Press de hombros en máquina": "Machine shoulder press",
   "Press Arnold": "Arnold press",
-  "Elevaciones laterales": "Lateral raises",
-  "Elevaciones laterales en polea": "Cable lateral raises",
-  "Elevaciones frontales": "Front raises",
+  "Elevaciones laterales": "Lateral raise",
+  "Elevaciones laterales en polea": "Cable lateral raise",
+  "Elevaciones frontales": "Front raise",
   "Pájaros": "Rear delt fly",
   "Face pull": "Face pull",
   "Deltoide posterior en máquina": "Machine rear delt fly",
