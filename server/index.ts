@@ -17,7 +17,7 @@ import { ClaudeBridge, ClaudeMacError, parseJobEvent } from './claudeBridge';
 type ProviderId = 'openai' | 'anthropic' | 'gemini' | 'codex' | 'claude';
 interface Message { role: 'user' | 'assistant'; content: string }
 interface ContextItem { id: string; type: string; content: string }
-interface CompleteBody { stream?: boolean; provider: ProviderId; providerKey?: string; messages: Message[]; context: ContextItem[]; global?: boolean; permissions?: { web?: boolean }; purpose?: 'transcribe' | 'memory-review'; model?: string; thinking?: 'standard' | 'extended'; effort?: string }
+interface CompleteBody { stream?: boolean; provider: ProviderId; providerKey?: string; messages: Message[]; context: ContextItem[]; global?: boolean; permissions?: { web?: boolean }; purpose?: 'transcribe' | 'memory-review'; features?: string[]; model?: string; thinking?: 'standard' | 'extended'; effort?: string }
 
 const app = express();
 let activeCodexRequests = 0;
@@ -249,8 +249,15 @@ Sections: classes = schedules and routine; routines = hobbies only; background =
 Return ONLY JSON: {"text":"","memoryChanges":[{"from":["m1","m4"],"field":"classes","value":"new full text of the resulting line"}],"proposals":[]}. proposals is only for events missing from standing requests. from lists all ids that the new line replaces; every id you list is removed, so value must contain what is still valid in them. Use value "" to delete. Use from [] only for a new fact. For a USER line use exactly one id in from. Lines you do not list stay as they are. Write values in the language of the memory, third person, one line each, without slashes or ids. Return memoryChanges:[] if nothing needs changing.
 text is shown to the user in the chat, in the language of the memory, addressing them directly in at most three short sentences: say what you updated and what you deleted, say if a suggested correction of their own text awaits approval, and ask about anything that has probably ended. Do not repeat a question that is already in earlier-review-messages, and do not mention ids or sections keys. If there is nothing to say, use "".`;
 
+// Installed apps can be older than this server, so newer abilities are offered only to an app that announces them.
+const featurePrompts: Record<string, string> = {
+  'calendar-update': `You can also change existing events and reminders/tasks with two more proposal kinds: calendar.update={eventId,title?,start?,end?,notes?,checklist?:string[]} and task.update={taskId,title?,due?,done?:boolean,checklist?:string[]}. To move, reschedule, rename or edit an item, always use them; never delete it and create it again. Read the calendar or tasks section first and use the exact existing ID, one proposal per item. Send only the fields that change. A new start without end keeps the duration. checklist is the complete resulting list of item texts; repeat unchanged items with their exact text so they keep their tick. due="" removes the date. done applies to tasks only, because reminders complete themselves.`,
+};
+
 function systemPromptFor(body: CompleteBody) {
-  return body.purpose === 'transcribe' ? transcriptionPrompt : body.purpose === 'memory-review' ? memoryReviewPrompt : systemPrompt;
+  if (body.purpose) return body.purpose === 'transcribe' ? transcriptionPrompt : memoryReviewPrompt;
+  const features = Array.isArray(body.features) ? body.features : [];
+  return [systemPrompt, ...Object.entries(featurePrompts).filter(([feature]) => features.includes(feature)).map(([, text]) => text)].join('\n');
 }
 
 const transcriptionPrompt = `You transcribe handwritten annotations in a NoteHub document image. The printed or digital text is provided separately to help distinguish it from handwriting. Return ONLY JSON: {"text":"handwritten words in reading order"}. If there is no legible handwriting, return {"text":""}. Do not guess uncertain words or interpret the annotation. Ignore printed or digital text and do not propose actions.`;
