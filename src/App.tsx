@@ -1,3 +1,4 @@
+import { BrandMark } from './components/BrandMark';
 import { t } from './i18n';
 import { useEffect } from 'react';
 import { Files, Sparkles } from 'lucide-react';
@@ -66,7 +67,7 @@ export function App() {
   const sidebar = usePresence(projectView && !projectPage && sidebarOpen);
   const ai = usePresence(aiOpen);
 
-  if (!hydrated) return <div className="loading-screen"><div className="brand-mark">N</div><span role="status">{cloudUnavailable ? t('No se han podido descargar tus notas. Comprueba la conexión; NoteHub seguirá intentándolo.') : t('Abriendo…')}</span></div>;
+  if (!hydrated) return <div className="loading-screen"><BrandMark /><span role="status">{cloudUnavailable ? t('No se han podido descargar tus notas. Comprueba la conexión; NoteHub seguirá intentándolo.') : t('Abriendo…')}</span></div>;
 
   const hasActiveDocument = notes[activeNoteId]?.projectId === activeProjectId;
   const toggles = projectView && !projectPage && !(narrow && activeView === 'context');

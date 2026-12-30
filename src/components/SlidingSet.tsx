@@ -7,6 +7,8 @@ interface Props extends HTMLAttributes<HTMLElement> {
 }
 
 const DRAG_START = 6;
+/** A little longer than the transition in app.css. */
+const GLIDE = 400;
 const buttonsIn = (root: HTMLElement) => [...root.querySelectorAll<HTMLButtonElement>('button')];
 const light = (root: HTMLElement, on: HTMLButtonElement | undefined) => buttonsIn(root).forEach((button) => button.toggleAttribute('data-on', button === on));
 
@@ -21,6 +23,8 @@ export function SlidingSet({ as: Tag = 'div', mark, className = '', children, ..
   const press = useRef<{ id: number; x: number; y: number; dragging: boolean } | null>(null);
   const swallowClick = useRef(false);
   const settling = useRef(0);
+  const frame = useRef(0);
+  const glidingUntil = useRef(0);
 
   const area = useCallback((button: HTMLButtonElement) => {
     const part = mark ? button.querySelector<HTMLElement>(mark) : null;
@@ -40,21 +44,33 @@ export function SlidingSet({ as: Tag = 'div', mark, className = '', children, ..
     placed.current = width > 0;
   }, [area]);
   const settle = useCallback((glide: boolean) => { if (!press.current?.dragging && root.current) place(buttonsIn(root.current).find((button) => button.classList.contains('active')), glide); }, [place]);
+  /** Glides once the page has painted. Opening a heavy view would otherwise use up the time of the movement, and the highlight would seem to jump. */
+  const glideAfterPaint = useCallback((target?: HTMLButtonElement) => {
+    window.cancelAnimationFrame(frame.current);
+    glidingUntil.current = performance.now() + GLIDE;
+    frame.current = window.requestAnimationFrame(() => { frame.current = window.requestAnimationFrame(() => {
+      glidingUntil.current = performance.now() + GLIDE;
+      if (target?.isConnected && !press.current?.dragging) place(target, true); else settle(true);
+    }); });
+  }, [place, settle]);
 
-  useLayoutEffect(() => settle(true));
+  useLayoutEffect(() => {
+    if (!placed.current) settle(false);
+    else if (!root.current!.querySelector('.active[data-on]') && !press.current?.dragging) glideAfterPaint();
+  });
   useEffect(() => {
     if (typeof ResizeObserver === 'undefined') return;
     let width = root.current!.offsetWidth;
-    const observer = new ResizeObserver(() => { const next = root.current?.offsetWidth ?? 0; if (next !== width) { width = next; settle(false); } });
+    const observer = new ResizeObserver(() => { const next = root.current?.offsetWidth ?? 0; if (next !== width) { width = next; if (performance.now() < glidingUntil.current) glideAfterPaint(); else settle(false); } });
     observer.observe(root.current!);
-    return () => { observer.disconnect(); window.clearTimeout(settling.current); };
-  }, [settle]);
+    return () => { observer.disconnect(); window.clearTimeout(settling.current); window.cancelAnimationFrame(frame.current); };
+  }, [settle, glideAfterPaint]);
 
   /** Shows the choice at once. If nothing comes of it, the highlight goes back. */
   const glideTo = (button: HTMLButtonElement) => {
-    place(button, true);
+    glideAfterPaint(button);
     window.clearTimeout(settling.current);
-    settling.current = window.setTimeout(() => settle(true), 600);
+    settling.current = window.setTimeout(() => settle(true), 700);
   };
   const nearest = (clientX: number) => {
     const x = clientX - root.current!.getBoundingClientRect().left;
@@ -70,6 +86,7 @@ export function SlidingSet({ as: Tag = 'div', mark, className = '', children, ..
       if (dy > DRAG_START && dy > dx) { press.current = null; return; }
       if (dx < DRAG_START) return;
       start.dragging = true;
+      window.cancelAnimationFrame(frame.current);
       window.clearTimeout(settling.current);
       root.current!.setPointerCapture?.(event.pointerId);
       root.current!.toggleAttribute('data-dragging', true);
