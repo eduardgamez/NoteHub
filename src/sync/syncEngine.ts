@@ -1,5 +1,5 @@
 import type { BlockPlacement } from '../lib/blockLayout';
-import type { CalendarEvent, CanvasBlock, ChatMessageRecord, ChatSession, Exercise, Folder, FolderContext, InkStroke, Note, PendingProposal, PersonalProfile, Project, Routine, Task, Workout, WorkspaceStateData } from '../types';
+import type { CalendarEvent, CanvasBlock, ChatMessageRecord, ChatSession, Exercise, Folder, FolderContext, InkStroke, Note, PendingProposal, PersonalProfile, Project, Routine, SyncCursor, Task, Workout, WorkspaceStateData } from '../types';
 import { cloudSync } from './cloudSync';
 
 export type SyncPayload =
@@ -64,12 +64,12 @@ export const syncEngine = {
     channel?.postMessage(operation);
     void cloudSync.publish(operation);
   },
-  subscribe(listener: (operation: SyncOperation, rememberOnly?: boolean, force?: boolean) => void, getSnapshot?: () => WorkspaceStateData, onHistoryApplied?: () => void) {
+  subscribe(listener: (operation: SyncOperation, rememberOnly?: boolean, force?: boolean) => void, getSnapshot?: () => WorkspaceStateData, onHistoryApplied?: (cursor?: SyncCursor) => void) {
     listeners.add(listener);
     snapshotSource = getSnapshot;
     if (!remoteStarted) { remoteStarted = true; void cloudSync.start(deliver, getSnapshot,
       (operation) => listeners.forEach((listener) => listener(operation, false, !['stroke.move', 'block.reorder'].includes(operation.kind))),
-      (operations) => {
+      (operations, cursor) => {
         const snapshot = getSnapshot?.();
         const receipts = snapshot?.syncReceipts;
         const known = new Set(receipts ?? []);
@@ -81,7 +81,7 @@ export const syncEngine = {
           listeners.forEach((item) => item(operation, !snapshot?.syncHistoryReady && !safeToRecover.test(operation.kind)));
           seen.add(operation.opId);
         }
-        onHistoryApplied?.();
+        onHistoryApplied?.(cursor);
       }).catch((error) => console.warn('Workspace sync will retry when reconnected.', error)); }
     return () => { listeners.delete(listener); };
   },
