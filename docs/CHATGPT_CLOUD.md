@@ -12,13 +12,13 @@ This integration uses Sign in with ChatGPT for an open-source, personal self-hos
 
 ## Google Cloud personal deployment
 
-The owner authorized an e2-micro VM in us-east1 (South Carolina), with a 30 GB standard persistent disk and Standard network tier. The Free Tier allowance is shared across the billing account. The external IPv4 is billed hourly (approximately $3.36–$3.72/month before tax). Usage beyond free allowances can be billed. The NoteHub-only 4 EUR budget sends alerts; it is not a hard spending cap.
+The owner authorized an e2-micro VM in us-east1 (South Carolina), with a 30 GB standard persistent disk and Standard network tier. The Free Tier allowance is shared across the billing account. The external IPv4 is billed hourly, and usage beyond free allowances can be billed. A budget only sends alerts; it is not a hard spending cap.
 
-Project: `gen-lang-client-0437462707` (NoteHub Project). Always specify this project in gcloud commands; do not rely on the local default project. `deploy/gcp/startup.sh` installs official Node.js, Codex and Debian Caddy packages. `notehub.service` runs an unprivileged broker with memory limits and one active Codex completion at a time. Node listens only on loopback behind Caddy; the only inbound ports are HTTPS/HTTP and SSH through Google IAP.
+Project: `YOUR_PROJECT_ID`. Always specify this project in gcloud commands; do not rely on the local default project. `deploy/gcp/startup.sh` installs official Node.js, Codex and Debian Caddy packages. `notehub.service` runs an unprivileged broker with memory limits and one active Codex completion at a time. Node listens only on loopback behind Caddy; the only inbound ports are HTTPS/HTTP and SSH through Google IAP.
 
 After the VM has generated `/var/lib/notehub/credentials/host-id`, complete NoteHub OAuth locally. With the owner's approval, transfer only this app's protected OAuth file via SSH to `/var/lib/notehub/credentials/chatgpt.json`, preserving the VM host ID, owned by notehub with mode 0600. The VM owns all subsequent refreshes. Never transfer the Mac's Codex login, put credentials in GitHub, frontend code, URLs, build logs, or screenshots.
 
-The VM returned an actual ChatGPT response with gpt-6-sol on 2026-10-01. Its protected OAuth connection is owned by notehub with mode 0600. The public API endpoint is `https://notehub.35.207.0.156.sslip.io`. The address is ephemeral: stopping and restarting the VM may change it; do not stop it without updating DNS/API settings. The user's ChatGPT plan limits still apply. A small shared server can accommodate light use, but cannot share the owner's personal ChatGPT allowance with other users.
+The VM returned an actual ChatGPT response with gpt-6-sol on 2026-10-01. Its protected OAuth connection is owned by notehub with mode 0600. The public API endpoint is `https://your-server.example.com`. The address is ephemeral: stopping and restarting the VM may change it; do not stop it without updating DNS/API settings. The user's ChatGPT plan limits still apply. A small shared server can accommodate light use, but cannot share the owner's personal ChatGPT allowance with other users.
 
 ## Updating the broker
 
