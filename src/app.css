@@ -293,8 +293,10 @@ h1, h2, h3 { text-wrap: balance; }
 .agenda-all-day .agenda-item { padding: 8px 0; border: 0; }
 /* The day view keeps its header still: only the hours scroll, with the usual bounce. */
 .narrow .calendar-view.mode-day { padding-bottom: 0; overflow: hidden; }
-.agenda-hours { flex: 1; min-height: 0; margin: 0 -16px; padding: 12px 16px calc(120px + var(--safe-b)); overflow: hidden auto; scrollbar-width: none; overscroll-behavior: contain; }
+.agenda-hours { flex: 1; min-height: 0; margin: 0 -16px; padding: 12px 16px calc(140px + var(--safe-b)); overflow: hidden auto; scrollbar-width: none; overscroll-behavior: contain; }
 .agenda-hours::-webkit-scrollbar { display: none; }
+/* A workout in progress makes the dock taller. */
+.app-frame:has(.app-dock-workout) :is(.agenda-hours, .week-calendar) { padding-bottom: calc(198px + var(--safe-b)); }
 /* A double tap creates something there, so it must neither zoom nor select text. */
 :is(.agenda-hours, .week-calendar, .month-calendar) { touch-action: manipulation; user-select: none; -webkit-user-select: none; }
 .agenda-hour { position: relative; min-height: 46px; }
