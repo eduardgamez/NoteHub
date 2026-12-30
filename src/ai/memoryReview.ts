@@ -29,18 +29,20 @@ export function memoryLines(profile: PersonalProfile): MemoryLine[] {
     });
 }
 
-export function needsDailyReview(profile: PersonalProfile, now: Date): boolean {
-  return memoryLines(profile).length > 0 && (!profile.lastReviewAt || localDay(new Date(profile.lastReviewAt)) !== localDay(now));
+/** An empty memory is only reviewed when there is something else to look at, such as a routine in the calendar. */
+export function needsDailyReview(profile: PersonalProfile, now: Date, hasMore = false): boolean {
+  return (memoryLines(profile).length > 0 || hasMore) && (!profile.lastReviewAt || localDay(new Date(profile.lastReviewAt)) !== localDay(now));
 }
 
-export function memoryReviewContext(profile: PersonalProfile, chatThreads: Record<string, ChatMessageRecord[]>, now: Date): Array<{ id: string; type: string; content: string }> {
+export function memoryReviewContext(profile: PersonalProfile, chatThreads: Record<string, ChatMessageRecord[]>, now: Date, hidden: (text: string) => boolean = () => false): Array<{ id: string; type: string; content: string }> {
   const firstReview = new Date(now.getFullYear(), now.getMonth(), now.getDate() - FIRST_REVIEW_DAYS).getTime();
   const messages = Object.values(chatThreads).flat().sort((a, b) => a.createdAt - b.createdAt);
   const write = (items: ChatMessageRecord[]) => items.slice(-MAX_MESSAGES)
     .map((message) => `${localDay(new Date(message.createdAt))}: ${message.content.replace(/\s+/g, ' ').trim().slice(0, MAX_MESSAGE_LENGTH)}`).join('\n');
   const recent = write(messages.filter((message) => message.role === 'user' && message.createdAt >= (profile.lastReviewAt ?? firstReview)));
   const earlier = write(messages.filter((message) => message.id.startsWith(REVIEW_MESSAGE_PREFIX)).slice(-5));
-  const lines = memoryLines(profile);
+  // Lines the review must not touch are left out; their ids are simply never offered.
+  const lines = memoryLines(profile).filter((line) => !hidden(line.text));
   return [
     { id: 'memory', type: 'memory-lines', content: sections.map(({ field, label }) => `## ${field} = ${label}\n${lines.filter((line) => line.field === field).map((line) => `[${line.id}] ${line.ai ? 'AI' : 'USER'}: ${line.text}`).join('\n') || '(empty)'}`).join('\n') },
     ...(recent ? [{ id: 'recent', type: 'recent-user-messages', content: recent }] : []),
