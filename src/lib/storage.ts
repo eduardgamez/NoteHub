@@ -1,4 +1,4 @@
-import { get, set } from 'idb-keyval';
+import { createStore, get, set } from 'idb-keyval';
 import type { WorkspaceStateData } from '../types';
 import { cloudSync } from '../sync/cloudSync';
 
@@ -33,8 +33,26 @@ export function saveWorkspace(data: WorkspaceStateData): Promise<void> {
   return write;
 }
 let saveTimer: number | undefined;
+let waiting: WorkspaceStateData | undefined;
+/** The same place `set` writes to, opened beforehand: a page being closed has no time to open it. */
+let direct: ReturnType<typeof createStore> | undefined;
+function savePending() {
+  window.clearTimeout(saveTimer);
+  const data = waiting;
+  waiting = undefined;
+  if (data) void saveWorkspace(data);
+}
+/** Saves at once what was about to be saved. A page being closed has no time for the usual turn and backup, so it is also written directly. */
+export function flushSave(): void {
+  const data = waiting;
+  // Committed without waiting for the page to answer, because it may be gone by then.
+  if (data) void direct?.('readwrite', (store) => { store.put(data, STORAGE_KEY); store.transaction.commit?.(); }).catch(() => {});
+  savePending();
+}
 export function scheduleSave(data: WorkspaceStateData): void {
   window.clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(() => void saveWorkspace(data), 350);
+  waiting = data;
+  if (!direct && typeof indexedDB !== 'undefined') { direct = createStore('keyval-store', 'keyval'); void direct('readonly', () => {}).catch(() => {}); }
+  saveTimer = window.setTimeout(savePending, 350);
   cloudSync.scheduleSnapshot(data);
 }

@@ -2,8 +2,9 @@ import { SlidingSet } from '../SlidingSet';
 import { t } from '../../i18n';
 import { Fragment, useState, type CSSProperties, type MouseEvent, type Ref } from 'react';
 import { Bell, Check, ChevronDown } from 'lucide-react';
-import { addDays, capital, eventsOn, format, monday, progressText, sameDay, time, weekdays } from '../../lib/dates';
+import { addDays, capital, eventsOn, format, monday, partOn, progressText, sameDay, time, weekdays } from '../../lib/dates';
 import { atHour, hourAt } from '../../lib/doubleTap';
+import { sideBySide } from '../../lib/lanes';
 import { eventDone, isAllDayReminder, reminderDate, reminderDone } from '../../lib/reminderTime';
 import type { CalendarEvent, ChecklistEntry, Task } from '../../types';
 
@@ -26,7 +27,7 @@ export function DayAgenda({ hourHeight = 46, lifted, day, now, events, tasks, on
   const [open, setOpen] = useState<string | null>(null);
   const items = [
     ...tasks.filter((task) => sameDay(reminderDate(task.due!), day)).map((task) => ({ id: task.id, kind: 'task' as const, task, title: task.title, allDay: isAllDayReminder(task), at: isAllDayReminder(task) ? 0 : reminderDate(task.due!).getTime(), label: isAllDayReminder(task) ? t('Todo el día') : time(reminderDate(task.due!)), done: reminderDone(task, now), checklist: task.checklist })),
-    ...eventsOn(events, day).map((event) => ({ id: event.id, kind: 'event' as const, event, title: event.title, allDay: false, at: new Date(event.start).getTime(), label: time(new Date(event.start)), done: eventDone(event, now), checklist: event.checklist ?? [] })),
+    ...eventsOn(events, day).map((event) => ({ id: event.id, kind: 'event' as const, event, title: event.title, allDay: false, at: new Date(event.start).getTime(), label: sameDay(new Date(event.start), day) ? time(new Date(event.start)) : t('Sigue'), done: eventDone(event, now), checklist: event.checklist ?? [] })),
   ].sort((a, b) => a.at - b.at);
   const nowIndex = sameDay(day, now) ? items.filter((item) => item.at <= now.getTime()).length : -1;
   const nowLine = <div className="agenda-now" aria-hidden="true"><span>{time(now)}</span></div>;
@@ -35,11 +36,11 @@ export function DayAgenda({ hourHeight = 46, lifted, day, now, events, tasks, on
     if (item.kind === 'event') onUpdateEvent({ ...item.event, checklist: checklist(item.checklist) });
     else { const next = { ...item.task, checklist: checklist(item.checklist) }; onUpdateTask({ ...next, done: reminderDone(next, now) }); }
   };
-  const row = (item: typeof items[number]) => <div key={item.id} data-cal={`${item.kind}:${item.id}`} className={`agenda-item ${item.kind === 'event' ? `agenda-event ${item.event.color}` : ''} ${item.done ? 'done' : ''} ${lifted === `${item.kind}:${item.id}` ? 'held' : ''}`}>
+  const row = (item: typeof items[number]) => <div key={item.id} data-cal={`${item.kind}:${item.id}`} data-shown={item.kind === 'event' ? partOn(item.event, day).shown : undefined} className={`agenda-item ${item.kind === 'event' ? `agenda-event ${item.event.color}` : ''} ${item.done ? 'done' : ''} ${lifted === `${item.kind}:${item.id}` ? 'held' : ''}`}>
       <span className="agenda-time">{item.label}</span>
       {item.kind === 'task' && <Bell className="agenda-bell" size={16} />}
       <div>
-        <button type="button" className="agenda-open" aria-label={`${item.kind === 'event' ? t('Evento') : t('Recordatorio')}: ${item.title}`} onClick={(click) => item.kind === 'event' ? onOpenEvent(item.event, click.currentTarget) : onOpenTask(item.task, click.currentTarget)}><strong>{item.title}</strong>{item.kind === 'event' && <small>{t('hasta las')} {time(new Date(item.event.end))}</small>}</button>
+        <button type="button" className="agenda-open" aria-label={`${item.kind === 'event' ? t('Evento') : t('Recordatorio')}: ${item.title}`} onClick={(click) => item.kind === 'event' ? onOpenEvent(item.event, click.currentTarget) : onOpenTask(item.task, click.currentTarget)}><strong>{item.title}</strong>{item.kind === 'event' && <small>{sameDay(new Date(item.event.end), day) ? t('hasta las') : `${t('hasta el')} ${format(new Date(item.event.end), { weekday: 'short', day: 'numeric' })},`} {time(new Date(item.event.end))}</small>}</button>
         {item.checklist.length > 0 && <button type="button" className="agenda-progress" aria-expanded={open === item.id} onClick={() => setOpen(open === item.id ? null : item.id)}>{progressText(item.checklist)}<ChevronDown size={16} /></button>}
         {open === item.id && <TaskList items={item.checklist} onTick={(id) => tick(item, id)} />}
       </div>
@@ -57,9 +58,8 @@ export function DayAgenda({ hourHeight = 46, lifted, day, now, events, tasks, on
   const span = (pixels: number) => pixels / hourHeight * 60;
   const boxes = timed.flatMap((item) => {
     if (item.kind !== 'event') return [];
-    const from = minuteOf(new Date(item.at)), end = new Date(item.event.end);
-    const to = sameDay(end, day) ? minuteOf(end) : 24 * 60;
-    return [{ item, from, to, until: Math.max(to, from + span(20)) }];
+    const { from, to, shown } = partOn(item.event, day);
+    return [{ item, from, to, shown, until: Math.max(to, from + span(20)) }];
   });
   const bells = timed.flatMap((item) => {
     if (item.kind !== 'task') return [];
@@ -80,10 +80,10 @@ export function DayAgenda({ hourHeight = 46, lifted, day, now, events, tasks, on
         </div>)}
         {minutes >= 0 && <div className="agenda-now to-scale" aria-hidden="true" style={{ top: top(minutes) }}><span>{time(now)}</span></div>}
         <div className="agenda-track">
-          {boxes.map(({ item, from, to }, index) => <div key={item.id} data-cal={`event:${item.id}`} className={slot(item)}
+          {boxes.map(({ item, from, to, shown }, index) => <div key={item.id} data-cal={`event:${item.id}`} data-shown={shown} className={slot(item)}
             style={{ top: top(from), height: `max(20px, ${top(to - from)})`, left: `${lanes[index].lane / lanes[index].of * 100}%`, width: `calc(${100 / lanes[index].of}% - 3px)`, '--row': `${Math.max(20, (to - from) / 60 * hourHeight)}px` } as CSSProperties}>
             <button type="button" className={`calendar-event ${item.event.color} ${to - from < span(44) ? 'short' : ''} ${item.checklist.length ? 'with-tasks' : ''} ${item.done ? 'done' : ''}`} aria-label={t`Evento: ${item.title}`} onClick={(click) => onOpenEvent(item.event, click.currentTarget)}>
-              <strong>{item.title}</strong><span>{item.label} – {time(new Date(item.event.end))}</span><EventTasks items={item.checklist} room={(to - from) / 60 * hourHeight - 48} />
+              <strong>{item.title}</strong><span>{time(new Date(item.at))} – {time(new Date(item.event.end))}</span><EventTasks items={item.checklist} room={(to - from) / 60 * hourHeight - 48} />
             </button>
             {drop(item)}
           </div>)}
@@ -104,20 +104,6 @@ export function DayAgenda({ hourHeight = 46, lifted, day, now, events, tasks, on
 }
 
 const minuteOf = (date: Date) => date.getHours() * 60 + date.getMinutes();
-/** Things that coincide share the width: which column each one takes, and out of how many. Expects them by start. */
-function sideBySide(spans: Array<{ from: number; until: number }>) {
-  const result: Array<{ lane: number; of: number }> = [];
-  let ends: number[] = [], first = 0;
-  spans.forEach(({ from, until }, index) => {
-    if (ends.length && ends.every((end) => end <= from)) { ends = []; first = index; }
-    const free = ends.findIndex((end) => end <= from), lane = free < 0 ? ends.length : free;
-    ends[lane] = until;
-    result.push({ lane, of: 0 });
-    for (let each = first; each <= index; each++) result[each].of = ends.length;
-  });
-  return result;
-}
-
 function TaskList({ items, onTick }: { items: ChecklistEntry[]; onTick: (id: string) => void }) {
   return <div className="agenda-tasks">{items.map((entry) => <button type="button" role="checkbox" aria-checked={entry.done} key={entry.id} onClick={() => onTick(entry.id)}><i>{entry.done && <Check size={15} strokeWidth={2.6} />}</i><span>{entry.text}</span></button>)}</div>;
 }
