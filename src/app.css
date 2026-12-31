@@ -99,6 +99,8 @@ h1, h2, h3 { text-wrap: balance; }
 .narrow .project-layer:is([data-enters], [data-closing], [data-dragging]) { box-shadow: 0 0 24px rgb(0 0 0 / .14); }
 .project-page[data-behind] { visibility: hidden; transition: visibility 0s .24s; }
 .project-page[data-behind]:has(+ .project-layer[data-dragging]) { visibility: visible; transition: none; }
+.project-workspace[data-picture] { position: absolute; inset: 0; isolation: isolate; animation: none; pointer-events: none; }
+.project-workspace[data-picture] *, [data-picture]:is(.modal-backdrop, .reminder-popover), .modal-backdrop[data-picture] * { animation: none !important; pointer-events: none; }
 .app-dock { transition: opacity .14s; }
 .app-frame:has(.project-layer[data-closing]) .app-dock { opacity: 0; }
 .panel-shade { position: fixed; z-index: 50; inset: 0; background: var(--overlay); animation: fade .2s ease-out; }
@@ -620,7 +622,8 @@ h1, h2, h3 { text-wrap: balance; }
 .gym-row-main small, .gym-detail-head small { display: block; margin-top: 4px; overflow: hidden; color: var(--muted); font-size: 14.5px; text-overflow: ellipsis; white-space: nowrap; }
 .gym-empty { margin: 60px 0; color: var(--muted); text-align: center; }
 
-.gym-session { padding-top: 0; animation: rise .22s var(--ease); }
+.gym-session { padding-top: 0; }
+.wide .gym-session { animation: rise .22s var(--ease); }
 .gym-session-bar { position: sticky; z-index: 5; top: 0; margin: 0 -12px 6px; padding: 12px 0; display: flex; align-items: center; gap: 8px; background: var(--panel); }
 .gym-session-bar > strong { font-size: 23px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .gym-session-bar > span { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-size: 14.5px; text-overflow: ellipsis; white-space: nowrap; }

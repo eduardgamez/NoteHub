@@ -4,6 +4,7 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import { FileText, Search, X } from 'lucide-react';
 import { searchNotes, type NoteMatch } from '../lib/noteSearch';
 import { navigate, tabBehind } from '../lib/navigate';
+import { movePage } from '../lib/pageMotion';
 import { useNarrow } from '../lib/responsive';
 import { useWorkspace } from '../store/useWorkspace';
 import { PageHeader } from './PageHeader';
@@ -19,7 +20,7 @@ export function SearchView() {
   const results = useMemo(() => searchNotes(Object.values(notes).filter((note) => gymOn || note.projectId !== 'gym'), deferredQuery).slice(0, 20), [notes, deferredQuery, gymOn]);
 
   function openResult({ note, titleMatch, blocks }: NoteMatch) {
-    setActiveNote(note.id);
+    movePage('push', () => setActiveNote(note.id));
     if (titleMatch || !blocks.length) return;
     // The document needs a moment to appear before its matching block can be shown.
     const show = (attempt: number) => {

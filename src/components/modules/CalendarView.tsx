@@ -1,4 +1,5 @@
 import { TabHeader } from '../PageHeader';
+import { movePage, SheetExit, stepAside } from '../../lib/pageMotion';
 import { SlidingSet } from '../SlidingSet';
 import { language, t } from '../../i18n';
 import { useNotificationNavigation } from '../../native/navigation';
@@ -262,7 +263,12 @@ export function CalendarView() {
     setSelectedTask(null);
   }
 
+  // Another day, week or month comes from its own side.
+  const step = (direction: number) => { for (const part of rootRef.current?.querySelectorAll('.agenda, .month-calendar, .week-calendar') ?? []) stepAside(part, direction); };
+  function pickDay(day: Date) { step(sameDay(day, cursor) ? 0 : day.getTime() - cursor.getTime()); setCursor(day); }
+
   function move(direction: number) {
+    step(direction);
     setCursor((current) => { const next = new Date(current);
       if (mode === 'month') { const day = next.getDate(); next.setDate(1); next.setMonth(next.getMonth() + direction); next.setDate(Math.min(day, new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate())); }
       else next.setDate(next.getDate() + direction * (mode === 'day' ? 1 : 7));
@@ -322,7 +328,7 @@ export function CalendarView() {
   return <main ref={rootRef} {...handlers} className={`page calendar-view mode-${mode}`} aria-label={t('Calendario')}>
     {layer}
     <TabHeader title={t('Calendario')} subtitle={title} addLabel={t('Crear')} onAdd={startCreating}>
-      {narrow && <button type="button" className="round-button" aria-label={t('Buscar')} onClick={() => navigate('search')}><Search size={21} /></button>}
+      {narrow && <button type="button" className="round-button" aria-label={t('Buscar')} onClick={() => movePage('push', () => navigate('search'))}><Search size={21} /></button>}
     </TabHeader>
     <div className="calendar-controls">
       <SlidingSet className="segmented">{modes.map(([id, label]) => <button type="button" key={id} className={mode === id ? 'active' : ''} aria-pressed={mode === id} onClick={() => setMode(id)}>{label}</button>)}</SlidingSet>
@@ -330,7 +336,7 @@ export function CalendarView() {
     </div>
 
     {mode === 'month' ? <><MonthGrid lifted={lifted} onTap={tapDay} narrow={narrow} cursor={cursor} onPick={setCursor} events={events} reminders={datedTasks} onOpenEvent={openEvent} onRemoveEvent={removeEvent} onOpenReminder={openTask} now={now} />{narrow && <section className="month-agenda"><h2>{capital(format(cursor, { weekday: 'long', day: 'numeric' }))}</h2>{agenda}</section>}</>
-      : mode === 'day' && narrow ? <><WeekStrip day={cursor} now={now} busy={busy} onPick={setCursor} />{agenda}</>
+      : mode === 'day' && narrow ? <><WeekStrip day={cursor} now={now} busy={busy} onPick={pickDay} />{agenda}</>
       : <div ref={weekRef} className={`week-calendar ${mode}`} style={{ '--days': days.length, '--hours': hours.length, '--hour-h': `${hourHeight}px` } as React.CSSProperties}>
       <div className="calendar-corner" />
       {days.map((day) => <div key={day.toDateString()} className={`day-heading ${day.toDateString() === today ? 'today' : ''}`}><span>{format(day, { weekday: 'short' })}</span><strong>{day.getDate()}</strong></div>)}
@@ -362,21 +368,21 @@ export function CalendarView() {
       </div>)}
     </div>}
 
-    {selectedEvent && activeEvent && <form ref={taskPopoverRef} className="reminder-popover reminder-editor event-editor" role="dialog" aria-label={t('Editar evento')} style={{ left: selectedEvent.x, top: selectedEvent.y, maxHeight: selectedEvent.maxHeight }} onSubmit={saveEvent}>
+    {selectedEvent && activeEvent && <form ref={taskPopoverRef} className="reminder-popover reminder-editor event-editor" role="dialog" aria-label={t('Editar evento')} style={{ left: selectedEvent.x, top: selectedEvent.y, maxHeight: selectedEvent.maxHeight }} onSubmit={saveEvent}><SheetExit />
       <div className="reminder-title-line"><textarea key={activeEvent.id} aria-label={t('Título del evento')} value={eventDraft.title} onChange={(event) => setEventDraft({ ...eventDraft, title: event.target.value })} rows={1} ref={fitTextarea} onInput={(event) => fitTextarea(event.currentTarget)} required /><button type="button" className="reminder-close" aria-label={t('Cerrar evento')} onClick={() => setSelectedEvent(null)}><X size={14} /></button></div>
       {(['start', 'end'] as const).map((field) => <div className="reminder-moment" key={field}><span>{field === 'start' ? t('Inicio') : t('Fin')}</span><input aria-label={t`Día de ${field === 'start' ? t('inicio') : t('fin')}`} type="date" value={eventDraft[field].slice(0, 10)} onChange={(event) => setEventDraft(field === 'start' ? moveStart(eventDraft, `${event.target.value}T${eventDraft[field].slice(11, 16)}`) : { ...eventDraft, [field]: `${event.target.value}T${eventDraft[field].slice(11, 16)}` })} required /><input aria-label={t`Hora de ${field === 'start' ? t('inicio') : t('fin')}`} type="time" value={eventDraft[field].slice(11, 16)} onChange={(event) => setEventDraft(field === 'start' ? moveStart(eventDraft, `${eventDraft[field].slice(0, 10)}T${event.target.value}`) : { ...eventDraft, [field]: `${eventDraft[field].slice(0, 10)}T${event.target.value}` })} required /></div>)}
       <EditableTaskList items={liveChecklist(eventDraft.checklist, activeEvent.checklist)} onChange={(checklist) => setEventDraft({ ...eventDraft, checklist })} onToggle={toggleEventTask} />
       <div className="reminder-editor-footer"><span className="reminder-auto-status">{eventDone(activeEvent, now) ? t('Terminado') : ''}</span><button type="button" className="reminder-delete" aria-label={t('Eliminar evento')} onClick={() => { removeEvent(activeEvent.id); setSelectedEvent(null); }}><Trash2 size={16} /></button><button type="submit" className="reminder-save">{t('Guardar')}</button></div>
     </form>}
 
-    {selectedTask && activeTask && <form ref={taskPopoverRef} className="reminder-popover reminder-editor" role="dialog" aria-label={t('Editar recordatorio')} style={{ left: selectedTask.x, top: selectedTask.y, maxHeight: selectedTask.maxHeight }} onSubmit={saveReminder}>
+    {selectedTask && activeTask && <form ref={taskPopoverRef} className="reminder-popover reminder-editor" role="dialog" aria-label={t('Editar recordatorio')} style={{ left: selectedTask.x, top: selectedTask.y, maxHeight: selectedTask.maxHeight }} onSubmit={saveReminder}><SheetExit />
       <div className="reminder-title-line"><textarea key={activeTask.id} aria-label={t('Título del recordatorio')} value={reminderDraft.title} onChange={(event) => setReminderDraft({ ...reminderDraft, title: event.target.value })} rows={1} ref={fitTextarea} onInput={(event) => fitTextarea(event.currentTarget)} required /><button type="button" className="reminder-close" aria-label={t('Cerrar recordatorio')} onClick={() => setSelectedTask(null)}><X size={14} /></button></div>
       <div className="reminder-moment"><span>{t('Momento')}</span><input aria-label={t('Día del recordatorio')} type="date" value={reminderDraft.date} onChange={(event) => setReminderDraft({ ...reminderDraft, date: event.target.value })} /><div className={`reminder-time-field ${reminderDraft.allDay ? 'without-time' : ''}`}><input aria-label={t('Hora del recordatorio')} className={reminderDraft.allDay ? 'without-time' : ''} type={reminderDraft.allDay ? 'text' : 'time'} value={reminderDraft.time} disabled={reminderDraft.allDay} onChange={(event) => setReminderDraft({ ...reminderDraft, time: event.target.value })} /></div><button type="button" className={`reminder-time-toggle ${reminderDraft.allDay ? 'off' : ''}`} aria-label={reminderDraft.allDay ? t('Activar hora') : t('Quitar hora')} aria-pressed={reminderDraft.allDay} title={reminderDraft.allDay ? t('Recordatorio de todo el día. Activar hora') : t('Convertir en recordatorio de todo el día')} onClick={() => setReminderDraft({ ...reminderDraft, allDay: !reminderDraft.allDay })}><X size={15} /></button></div>
       <EditableTaskList items={liveChecklist(reminderDraft.checklist, activeTask.checklist)} onChange={(checklist) => setReminderDraft({ ...reminderDraft, checklist })} onToggle={toggleReminderTask} />
       <div className="reminder-editor-footer"><span className="reminder-auto-status">{reminderDone(activeTask, now) ? t('Terminado') : ''}</span><button type="button" className="reminder-delete" aria-label={t('Eliminar recordatorio')} onClick={() => { removeTask(activeTask.id); setSelectedTask(null); }}><Trash2 size={16} /></button><button type="submit" className="reminder-save">{t('Guardar')}</button></div>
     </form>}
 
-    {creating && <div className="modal-backdrop" onMouseDown={() => setCreating(false)}><form ref={creationRef} className={`reminder-popover reminder-editor calendar-creation ${creationKind === 'event' ? 'event-editor' : ''}`} role="dialog" aria-label={t('Crear en el calendario')} onSubmit={createItem} onMouseDown={(event) => event.stopPropagation()}>
+    {creating && <div className="modal-backdrop" onMouseDown={() => setCreating(false)}><SheetExit /><form ref={creationRef} className={`reminder-popover reminder-editor calendar-creation ${creationKind === 'event' ? 'event-editor' : ''}`} role="dialog" aria-label={t('Crear en el calendario')} onSubmit={createItem} onMouseDown={(event) => event.stopPropagation()}>
       <div className="creation-head"><SlidingSet className="segmented create-kind"><button type="button" className={creationKind === 'event' ? 'active' : ''} onClick={() => setCreationKind('event')}>{t('Evento')}</button><button type="button" className={creationKind === 'reminder' ? 'active' : ''} onClick={() => setCreationKind('reminder')}>{t('Recordatorio')}</button></SlidingSet><button type="button" className="reminder-close" aria-label={t('Cerrar creación')} onClick={() => setCreating(false)}><X size={14} /></button></div>
       <div className="reminder-title-line"><textarea aria-label={t('Título')} autoFocus={!isTouchDevice()} value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} placeholder={t('Título')} rows={1} ref={fitTextarea} onInput={(event) => fitTextarea(event.currentTarget)} required /></div>
       {(creationKind === 'event' ? ['start', 'end'] as const : ['start'] as const).map((field) => {

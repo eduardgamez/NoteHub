@@ -23,7 +23,7 @@ try {
     useGymDraft.getState().setWorkout({ id: 'w', title: 'Torso', startedAt: new Date().toISOString(), exercises: ids.map((id) => log(id, false)) });
     useGymDraft.getState().rest(90);
   });
-  const scroll = () => page.locator('.page').evaluate((element) => Math.round(element.scrollTop));
+  const scroll = () => page.locator('.project-workspace:not([data-picture]) .page').evaluate((element) => Math.round(element.scrollTop));
   const seconds = async (locator) => { const [minutes, rest] = (await locator.innerText()).split(':').map(Number); return minutes * 60 + rest; };
   const back = page.getByRole('button', { name: 'Volver al entrenamiento' });
   const visit = async (shot) => {
@@ -36,13 +36,15 @@ try {
     await page.getByRole('heading', { name: 'Sentadilla', exact: true }).waitFor();
     assert.equal(await scroll(), 0);
     await page.getByText('Músculos directos').waitFor();
+    await page.locator('[data-picture]').waitFor({ state: 'detached' });
     assert.equal(await page.locator('.gym-exercise').first().isVisible(), false);
     await page.waitForTimeout(1200);
     await page.screenshot({ path: join(shots, shot) });
     // The way back stays at hand at the end of the page.
-    await page.locator('.page').evaluate((element) => { element.scrollTop = element.scrollHeight; });
+    await page.locator('.project-workspace:not([data-picture]) .page').evaluate((element) => { element.scrollTop = element.scrollHeight; });
     await back.tap();
     assert.equal(await scroll(), at);
+    await page.locator('[data-picture]').waitFor({ state: 'detached' });
     assert.equal(await section.getByLabel('Peso serie 2', { exact: true }).inputValue(), '72.5');
     assert.equal(await section.getByLabel('Notas del ejercicio').inputValue(), 'Bajar más');
     // The three dots still open their own options.
