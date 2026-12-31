@@ -154,6 +154,7 @@ h1, h2, h3 { text-wrap: balance; }
 .search-field button { width: 38px; height: 38px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--muted); }
 .search-field:focus-within, .gym-search:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }
 .search-results { margin-top: 14px; }
+.search-results .ai-mark { width: 19px; flex: none; display: grid; place-items: center; font-size: 15px !important; color: var(--muted); }
 @media (hover: hover) { :is(.project-item:not(.editing), .continue-note button, .search-results button, .settings-link, .gym-list-row):hover { background: linear-gradient(var(--hover), var(--hover)) center / calc(100% + 24px) no-repeat; box-shadow: 0 0 0 0 transparent; } }
 
 /* ---- Project tree ---- */
