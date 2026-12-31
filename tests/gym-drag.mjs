@@ -83,6 +83,38 @@ try {
   accept = true;
   await page.getByRole('button', { name: 'Borrar Larga' }).tap(); await page.waitForTimeout(400); assert.equal(await routine('long'), undefined);
 
+  // Pulling down closes a window that came from the bottom; with changes it asks, and stays if they are kept.
+  const pull = async (x, y, distance = 330) => { await send('touchStart', { x, y }); for (let step = 1; step <= 10; step++) { await send('touchMove', { x, y: y + distance / 10 * step }); await page.waitForTimeout(16); } await send('touchEnd'); await page.waitForTimeout(500); };
+  const sheet = page.locator('.gym-sheet'), edit = async () => { await page.getByRole('button', { name: 'Editar Corta' }).tap(); await page.waitForTimeout(400); };
+  const before = asked.length; accept = false;
+  await edit(); const top = (await sheet.boundingBox()).y;
+  await page.screenshot({ path: join(shots, 'rutina-panel.png') });
+  await pull(150, top + 45); assert.equal(await sheet.count(), 0, 'by its name');
+  await edit(); await pull(120, top + 150); assert.equal(await sheet.count(), 0, 'by its list');
+  await edit(); await pull(150, top + 45, 40); assert.equal(await sheet.count(), 1, 'a short pull');
+  await pull(...Object.values(await middle(grips.nth(0))), 200); assert.equal(await sheet.count(), 1, 'the six dots');
+  assert.equal(asked.length, before);
+  await pull(150, top + 45); assert.equal(asked.length, before + 1); assert.equal(await sheet.count(), 1, 'changes kept');
+  assert.ok(Math.abs((await sheet.boundingBox()).y - top) < 1, 'back in its place');
+  await page.getByRole('button', { name: 'Añadir ejercicio', exact: true }).tap(); await page.waitForTimeout(400); assert.equal(await sheet.count(), 2);
+  await pull(150, top + 20); assert.equal(await sheet.count(), 1, 'only the one above');
+  accept = true; await pull(150, top + 45); assert.equal(await sheet.count(), 0, 'changes discarded');
+
+  // The calendar's windows too.
+  await page.evaluate(async () => {
+    const at = new Date(); at.setHours(12, 0, 0, 0);
+    (await import('/src/store/useWorkspace.ts')).useWorkspace.setState({ activeView: 'calendar', calendarEvents: [{ id: 'e', title: 'Cita', start: at.toISOString(), end: new Date(at.getTime() + 36e5).toISOString(), color: 'blue' }] });
+  });
+  await page.waitForTimeout(500); accept = false;
+  const popover = page.locator('.reminder-popover'), asks = asked.length;
+  const open = async () => { await page.locator('.calendar-event, .agenda-slot button').filter({ hasText: 'Cita' }).first().tap(); await page.waitForTimeout(400); return (await popover.boundingBox()).y; };
+  await pull(100, await open() + 12); assert.equal(await popover.count(), 0); assert.equal(asked.length, asks);
+  const y = await open(); await page.screenshot({ path: join(shots, 'evento-panel.png') });
+  await popover.getByLabel('Título del evento').fill('Otra'); await pull(100, y + 12);
+  assert.equal(await popover.count(), 1); assert.equal(asked.length, asks + 1);
+  accept = true; await pull(100, y + 12); assert.equal(await popover.count(), 0);
+  await page.evaluate(async () => (await import('/src/store/useWorkspace.ts')).useWorkspace.setState({ activeView: 'gym' })); await page.waitForTimeout(500);
+
   // The same in a workout, where exercises are taller.
   await page.getByRole('button', { name: 'Empezar rutina Corta' }).tap(); await page.waitForTimeout(500);
   const cards = page.locator('.gym-exercise'), from = await middle(cards.nth(0).locator('.gym-grip'));
