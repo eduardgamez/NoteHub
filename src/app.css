@@ -165,6 +165,7 @@ h1, h2, h3 { text-wrap: balance; }
 .project-tree-empty { padding: 20px; color: var(--muted); }
 .tree-item-entry { position: relative; display: flex; align-items: center; }
 .tree-document, .tree-folder-row { flex: 1; min-width: 0; min-height: 44px; padding: 0 44px 0 10px; display: flex; align-items: center; gap: 11px; border: 0; border-radius: 12px; background: transparent; color: var(--text); font-size: 15.5px; text-align: left; }
+:is(button.project-item, .tree-document, .tree-folder-row) { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .tree-document svg { flex: none; color: var(--muted); }
 .tree-document span, .tree-folder-row strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tree-document.active { background: var(--accent-soft); color: var(--on-soft); font-weight: 600; }
@@ -180,9 +181,12 @@ h1, h2, h3 { text-wrap: balance; }
   .tree-item-more { opacity: 0; }
   .tree-item-entry:hover .tree-item-more, .tree-item-more:is(.open, :focus-visible) { opacity: 1; }
 }
-.project-page { padding: 10px 10px calc(130px + var(--safe-b)); }
+.project-page { padding: 0 10px calc(130px + var(--safe-b)); }
+/* The arrow, the two buttons and the project's name stay in view. */
+.project-page .project-sidebar-heading { position: sticky; z-index: 7; top: 0; height: 74px; margin: 0 -10px; padding: 10px 18px 0 16px; background: var(--panel); }
 .project-page .project-sidebar-heading strong { visibility: hidden; }
-.project-page .project-tree { padding: 0 10px; overflow: visible; }
+.project-page .project-tree { flex: none; padding: 0 10px; overflow: visible; }
+.project-page .project-tree h1 { position: sticky; z-index: 6; top: 74px; margin: 0 -20px; padding: 4px 20px 14px; background: var(--panel); overflow-wrap: anywhere; }
 .project-page :is(.tree-document, .tree-folder-row) { min-height: 52px; font-size: 17px; }
 .project-context-menu, .gym-menu { z-index: 320; min-width: 200px; padding: 6px; display: flex; flex-direction: column; border-radius: 18px; background: var(--panel-raised); box-shadow: var(--shadow); color: var(--text); animation: pop .14s var(--ease); transform-origin: top left; }
 .project-context-menu { position: fixed; }
