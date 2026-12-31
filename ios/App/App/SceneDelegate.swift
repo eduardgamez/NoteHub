@@ -16,12 +16,20 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         if let response = connectionOptions.notificationResponse,
            response.actionIdentifier == UNNotificationDefaultActionIdentifier,
            let id = response.notification.request.content.userInfo["targetId"] as? String {
-            Task { @MainActor in
-                ReminderStore.navigationRequest = .init(targetId: id)
-                NotificationCenter.default.post(name: Notification.Name("NoteHubNotificationOpened"), object: nil)
-            }
+            open(id)
         }
+        openLinkedItem(connectionOptions.urlContexts)
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
+    }
+
+    private func open(_ id: String) {
+        Task { @MainActor in
+            ReminderStore.navigationRequest = .init(targetId: id)
+            NotificationCenter.default.post(name: Notification.Name("NoteHubNotificationOpened"), object: nil)
+        }
+    }
+    private func openLinkedItem(_ contexts: Set<UIOpenURLContext>) {
+        if let id = contexts.lazy.compactMap({ ReminderStore.linkedItem($0.url) }).first { open(id) }
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {
@@ -29,6 +37,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        openLinkedItem(URLContexts)
         SceneDelegateProxy.shared.scene(scene, openURLContexts: URLContexts)
     }
 

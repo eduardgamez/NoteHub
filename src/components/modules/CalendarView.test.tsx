@@ -5,6 +5,7 @@ import { seedWorkspace } from '../../data/seed';
 import { useWorkspace } from '../../store/useWorkspace';
 import { syncEngine } from '../../sync/syncEngine';
 import { DayAgenda } from './CalendarAgenda';
+import { movedEvent, movedTask } from './CalendarItemMenu';
 import { CalendarView } from './CalendarView';
 
 vi.mock('../../lib/storage', () => ({ loadWorkspace: vi.fn(), scheduleSave: vi.fn() }));
@@ -77,7 +78,7 @@ describe('reminder clock placement', () => {
     expect(left.style.top).toBeTruthy();
     expect(left.style.top).toBe(right.style.top);
     expect(left.style.top).toBe(simultaneous.style.top);
-    expect(left.style.left).not.toBe(simultaneous.style.left);
+    expect(left.style.right).not.toBe(simultaneous.style.right);
     expect(left.style.top).not.toBe(screen.getByRole('button', { name: 'Recordatorio: later' }).style.top);
   });
 });
@@ -304,5 +305,35 @@ describe('focus when creating', () => {
       cleanup();
     }
     window.matchMedia = original;
+  });
+});
+
+describe('holding an item', () => {
+  const start = () => { const date = new Date(); date.setHours(10, 0, 0, 0); return date; };
+  it('opens a menu to edit or delete it, and the press does not count as a tap', () => {
+    vi.useFakeTimers();
+    try {
+      render(<CalendarView />);
+      const event = screen.getByRole('button', { name: 'Evento: Study session' });
+      const hold = () => { fireEvent.pointerDown(event, { button: 0, isPrimary: true, pointerId: 1, pointerType: 'touch' }); act(() => { vi.advanceTimersByTime(500); }); fireEvent.pointerUp(window, { pointerId: 1 }); fireEvent.click(event); };
+      hold();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Editar' }));
+      expect(screen.getByRole('dialog', { name: 'Editar evento' })).toBeInTheDocument();
+      expect(screen.queryByRole('menu')).toBeNull();
+      hold();
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Eliminar' }));
+      expect(useWorkspace.getState().calendarEvents).toHaveLength(0);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('moves keeping the length of an event, and the time or the whole day of a reminder', () => {
+    const event = useWorkspace.getState().calendarEvents[0], day = new Date(2027, 4, 3), at = new Date(2027, 4, 3, 16, 15);
+    expect(movedEvent(event, { day, at })).toMatchObject({ start: at.toISOString(), end: new Date(2027, 4, 3, 17, 15).toISOString() });
+    expect(movedEvent(event, { day }).start).toBe(new Date(2027, 4, 3, 10).toISOString());
+    const task = { id: 'r', title: 'R', done: false, reminder: true, due: start().toISOString(), checklist: [] };
+    expect(movedTask(task, { day }).due).toBe(new Date(2027, 4, 3, 10).toISOString());
+    expect(movedTask(task, { day, allDay: true }).due).toBe('2027-05-03');
+    expect(movedTask({ ...task, due: '2027-01-01' }, { day }).due).toBe('2027-05-03');
   });
 });
