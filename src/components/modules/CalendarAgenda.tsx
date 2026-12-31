@@ -8,6 +8,8 @@ import { eventDone, isAllDayReminder, reminderDate, reminderDone } from '../../l
 import type { CalendarEvent, ChecklistEntry, Task } from '../../types';
 
 interface AgendaProps {
+  /** What is being held or moved, as `event:id` or `task:id`. */
+  lifted?: string;
   day: Date; now: Date; events: CalendarEvent[]; tasks: Task[];
   onOpenEvent: (event: CalendarEvent, element: HTMLElement) => void; onOpenTask: (task: Task, element: HTMLElement) => void;
   onUpdateEvent: (event: CalendarEvent) => void; onUpdateTask: (task: Task) => void;
@@ -18,7 +20,7 @@ interface AgendaProps {
 }
 
 /** One day as a list, for phones. */
-export function DayAgenda({ day, now, events, tasks, onOpenEvent, onOpenTask, onUpdateEvent, onUpdateTask, scroller, onTap }: AgendaProps) {
+export function DayAgenda({ lifted, day, now, events, tasks, onOpenEvent, onOpenTask, onUpdateEvent, onUpdateTask, scroller, onTap }: AgendaProps) {
   const [open, setOpen] = useState<string | null>(null);
   const items = [
     ...tasks.filter((task) => sameDay(reminderDate(task.due!), day)).map((task) => ({ id: task.id, kind: 'task' as const, task, title: task.title, allDay: isAllDayReminder(task), at: isAllDayReminder(task) ? 0 : reminderDate(task.due!).getTime(), label: isAllDayReminder(task) ? t('Todo el día') : time(reminderDate(task.due!)), done: reminderDone(task, now), checklist: task.checklist })),
@@ -31,9 +33,9 @@ export function DayAgenda({ day, now, events, tasks, onOpenEvent, onOpenTask, on
     if (item.kind === 'event') onUpdateEvent({ ...item.event, checklist: checklist(item.checklist) });
     else { const next = { ...item.task, checklist: checklist(item.checklist) }; onUpdateTask({ ...next, done: reminderDone(next, now) }); }
   };
-  const row = (item: typeof items[number]) => <div key={item.id} className={`agenda-item ${item.done ? 'done' : ''}`}>
+  const row = (item: typeof items[number]) => <div key={item.id} data-cal={`${item.kind}:${item.id}`} className={`agenda-item ${item.kind === 'event' ? `agenda-event ${item.event.color}` : ''} ${item.done ? 'done' : ''} ${lifted === `${item.kind}:${item.id}` ? 'held' : ''}`}>
       <span className="agenda-time">{item.label}</span>
-      {item.kind === 'event' ? <i className={`agenda-dot ${item.event.color}`} /> : <Bell className="agenda-bell" size={16} />}
+      {item.kind === 'task' && <Bell className="agenda-bell" size={16} />}
       <div>
         <button type="button" className="agenda-open" aria-label={`${item.kind === 'event' ? t('Evento') : t('Recordatorio')}: ${item.title}`} onClick={(click) => item.kind === 'event' ? onOpenEvent(item.event, click.currentTarget) : onOpenTask(item.task, click.currentTarget)}><strong>{item.title}</strong>{item.kind === 'event' && <small>{t('hasta las')} {time(new Date(item.event.end))}</small>}</button>
         {item.checklist.length > 0 && <button type="button" className="agenda-progress" aria-expanded={open === item.id} onClick={() => setOpen(open === item.id ? null : item.id)}>{progressText(item.checklist)}<ChevronDown size={16} /></button>}
@@ -53,8 +55,8 @@ export function DayAgenda({ day, now, events, tasks, onOpenEvent, onOpenTask, on
   // An hour with nothing in it is drawn to scale, so the line can fall on a label: its own or the next one.
   const lineToScale = minutes >= 0 && !inHour(nowHour).length;
   return <>
-    {allDay.length > 0 && <div className="agenda agenda-all-day">{allDay.map(row)}</div>}
-    <div ref={scroller} className="agenda agenda-hours" onClick={(event) => onTap?.(event, atHour(day, hourAt(event.currentTarget, event.clientY)))} role="region" aria-label={timed.length ? t('Día') : nothing}>
+    {allDay.length > 0 && <div className="agenda agenda-all-day" data-day={day.getTime()} data-all-day="1">{allDay.map(row)}</div>}
+    <div ref={scroller} data-day={day.getTime()} className="agenda agenda-hours" onClick={(event) => onTap?.(event, atHour(day, hourAt(event.currentTarget, event.clientY)))} role="region" aria-label={timed.length ? t('Día') : nothing}>
       {Array.from({ length: 25 }, (_, hour) => {
         const list = inHour(hour), before = list.filter((item) => item.at <= now.getTime()).length;
         const covered = (lineToScale && Math.abs(minutes - hour * 60) < 22) || (list.length > 0 && new Date(list[0].at).getMinutes() === 0);
@@ -69,7 +71,7 @@ export function DayAgenda({ day, now, events, tasks, onOpenEvent, onOpenTask, on
   </>;
 }
 
-export function WeekStrip({ day, now, busy, onPick }: { day: Date; now: Date; busy: (day: Date) => boolean; onPick: (day: Date) => void }) {
+export function WeekStrip({ day, now, busy, onPick }: { day: Date; now: Date; busy: (day: Date) => 'event' | 'reminder' | undefined; onPick: (day: Date) => void }) {
   const start = monday(day);
-  return <SlidingSet mark="strong" className="week-strip">{weekdays.map((label, index) => { const date = addDays(start, index); return <button type="button" key={index} className={`${sameDay(date, day) ? 'active' : ''} ${sameDay(date, now) ? 'today' : ''}`} aria-label={capital(format(date, { weekday: 'long', day: 'numeric' }))} aria-pressed={sameDay(date, day)} onClick={() => onPick(date)}><span>{label}</span><strong>{date.getDate()}</strong><i className={busy(date) ? 'busy' : ''} /></button>; })}</SlidingSet>;
+  return <SlidingSet mark="strong" className="week-strip">{weekdays.map((label, index) => { const date = addDays(start, index); return <button type="button" key={index} data-day={date.getTime()} className={`${sameDay(date, day) ? 'active' : ''} ${sameDay(date, now) ? 'today' : ''}`} aria-label={capital(format(date, { weekday: 'long', day: 'numeric' }))} aria-pressed={sameDay(date, day)} onClick={() => onPick(date)}><span>{label}</span><strong>{date.getDate()}</strong><i className={busy(date)}>{busy(date) === 'reminder' && <Bell size={10} />}</i></button>; })}</SlidingSet>;
 }

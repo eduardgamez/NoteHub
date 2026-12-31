@@ -10,6 +10,8 @@ struct ReminderLiveActivity: Widget {
     private let contentInset: CGFloat = 16
     private let cardText = Color(red: 0.15, green: 0.15, blue: 0.14)
     private let cardSecondary = Color(red: 0.36, green: 0.36, blue: 0.34)
+    private let eventBox = Color(red: 0.86, green: 0.92, blue: 0.90)
+    private let reminderBell = Color(red: 0.76, green: 0.42, blue: 0.13)
     private let cardTitle = Color(red: 0.30, green: 0.30, blue: 0.28)
     private func eventHours(_ state: ReminderAttributes.ContentState) -> String? {
         guard let start = state.due, let end = state.end else { return nil }
@@ -22,6 +24,9 @@ struct ReminderLiveActivity: Widget {
     }
     private func heading(_ state: ReminderAttributes.ContentState, compact: Bool, remainingTasks: Int) -> some View {
         HStack(alignment: .center, spacing: 10) {
+            if state.kind != "event" {
+                Image(systemName: "bell").font(.system(size: 15, weight: .medium)).foregroundStyle(reminderBell).accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 3) {
                 if state.kind == "event" {
                     Text(Interface.text("EN CURSO:", "NOW:", inEnglish: state.english ?? false))
@@ -53,6 +58,12 @@ struct ReminderLiveActivity: Widget {
         }
         .padding(.vertical, compact ? 8 : 12)
         .frame(minHeight: compact ? 36 : 44, alignment: .center)
+        .background {
+            // As in the calendar: an event is a box and a reminder is a bell. The box grows outwards, so nothing changes size.
+            if state.kind == "event" {
+                RoundedRectangle(cornerRadius: 8).fill(eventBox).padding(.vertical, compact ? 3 : 5).padding(.horizontal, -8)
+            }
+        }
     }
     private func cardContent(_ state: ReminderAttributes.ContentState, targetId: String, taskLimit: Int, columns: Int = 1, compact: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -109,6 +120,7 @@ struct ReminderLiveActivity: Widget {
             .overlay { ContainerRelativeShape().stroke(cardLabel, lineWidth: 0.75).padding(0.375) }
             .activityBackgroundTint(Color.clear)
             .activitySystemActionForegroundColor(.black)
+            .widgetURL(ReminderStore.link(to: context.state.targetId ?? context.attributes.id))
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
@@ -134,6 +146,7 @@ struct ReminderLiveActivity: Widget {
             } minimal: {
                 if context.state.kind == "event" { NoteHubMark() } else { Image(systemName: "bell") }
             }
+            .widgetURL(ReminderStore.link(to: context.state.targetId ?? context.attributes.id))
         }
     }
 }
