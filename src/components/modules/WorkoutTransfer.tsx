@@ -69,7 +69,7 @@ function ImportSheet({ plan, names, pick, onClose, onSave }: {
       <span><strong>{name}</strong><small>{exercise?.name ?? t('Se crea nuevo')}</small></span><ChevronRight size={18} />
     </button>;
   };
-  return <div className="modal-backdrop gym-backdrop" onMouseDown={onClose}><SheetExit />
+  return <div className="modal-backdrop gym-backdrop" onMouseDown={onClose}><SheetExit leave={() => { if (!pairing.size || window.confirm(t('¿Descartar los cambios?'))) onClose(); }} />
     <div className="gym-sheet" role="dialog" aria-label={t('Importar entrenos')} onMouseDown={(event) => event.stopPropagation()}>
       <div className="gym-sheet-body gym-import">
         <h2>{t`Importar de ${file.format.name}`}</h2>

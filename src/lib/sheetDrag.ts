@@ -1,11 +1,13 @@
-const OWN_DRAG = 'input, textarea, select, .sliding-set, .gym-grip, .modal-backdrop';
+const OWN_DRAG = '.sliding-set, .gym-grip, .reminder-task-drag';
+const LISTS = '.page, .gym-sheet-body, .reminder-popover';
 
 /**
  * Drags a panel that came up from the bottom back down to leave it. Its `head` always takes the drag. From the rest it has to start with
  * the list already at its top and nobody writing, and it takes a real drag: a flick there is someone scrolling back up.
  * `leave` may decline, and then the panel returns to its place.
+ * Without a `head` the panel is a small window: its top is the head, its fields only keep the drag while they are written in.
  */
-export function watchSheetDrag(panel: HTMLElement, head: string, leave: () => void): () => void {
+export function watchSheetDrag(panel: HTMLElement, head: string | null, leave: () => void): () => void {
   type Press = { x: number; y: number; time: number; head: boolean };
   let press: Press | null = null, drag: Press | null = null, settling = 0;
 
@@ -19,8 +21,13 @@ export function watchSheetDrag(panel: HTMLElement, head: string, leave: () => vo
     drag = press = null;
     const target = event.target, touch = event.touches[0];
     if (event.touches.length !== 1 || !(target instanceof Element) || !panel.contains(target) || target.closest(OWN_DRAG)) return;
-    const onHead = Boolean(target.closest(head)), list = target.closest('.page');
-    const writing = document.activeElement instanceof HTMLElement && document.activeElement.matches('input, textarea') && panel.contains(document.activeElement);
+    // A window opened over this one takes its own drag.
+    const above = target.closest('.modal-backdrop');
+    if (above && panel.contains(above)) return;
+    const list = target.closest(LISTS), field = target.closest('input, textarea, select');
+    const onHead = head ? Boolean(target.closest(head)) : touch.clientY - panel.getBoundingClientRect().top < (list && list.scrollTop > 0 ? 24 : 64);
+    if (field && (head || !onHead && field === document.activeElement)) return;
+    const writing = head !== null && document.activeElement instanceof HTMLElement && document.activeElement.matches('input, textarea') && panel.contains(document.activeElement);
     if (!onHead && (writing || !list || list.scrollTop > 0)) return;
     press = { x: touch.clientX, y: touch.clientY, time: event.timeStamp, head: onHead };
   };
