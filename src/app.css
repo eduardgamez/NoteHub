@@ -99,8 +99,8 @@ h1, h2, h3 { text-wrap: balance; }
 .narrow .project-layer:is([data-enters], [data-closing], [data-dragging]) { box-shadow: 0 0 24px rgb(0 0 0 / .14); }
 .project-page[data-behind] { visibility: hidden; transition: visibility 0s .24s; }
 .project-page[data-behind]:has(+ .project-layer[data-dragging]) { visibility: visible; transition: none; }
-.project-workspace[data-picture] { position: absolute; inset: 0; isolation: isolate; animation: none; pointer-events: none; }
-.project-workspace[data-picture] *, [data-picture]:is(.modal-backdrop, .reminder-popover), .modal-backdrop[data-picture] * { animation: none !important; pointer-events: none; }
+:is(.project-workspace, .workout-body)[data-picture] { position: absolute; inset: 0; isolation: isolate; animation: none; pointer-events: none; }
+:is(.project-workspace, .workout-body, .modal-backdrop, .workout-layer)[data-picture] *, [data-picture]:is(.modal-backdrop, .reminder-popover, .workout-layer) { animation: none !important; pointer-events: none; }
 /* The next tab, beside the open one while a finger drags between them. */
 .project-workspace[data-beside] { position: absolute; inset: 0; animation: none; }
 .app-dock { transition: opacity .14s; }
@@ -326,7 +326,9 @@ h1, h2, h3 { text-wrap: balance; }
 /* A workout in progress makes the dock taller. */
 .app-frame:has(.app-dock-workout) :is(.agenda-hours, .week-calendar) { padding-bottom: calc(198px + var(--safe-b)); }
 /* A double tap creates something there, so it must neither zoom nor select text. */
-:is(.agenda, .week-strip, .week-calendar, .month-calendar) { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.week-strip { touch-action: pan-y; }
+:is(.agenda, .week-calendar, .month-calendar) { touch-action: manipulation; }
+:is(.agenda, .week-strip, .week-calendar, .month-calendar) { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .calendar-view [data-cal] { transition: opacity .14s; }
 .calendar-view [data-cal].held { opacity: .4; }
 .calendar-menu-backdrop { position: fixed; z-index: 319; inset: 0; touch-action: none; }
@@ -886,6 +888,12 @@ h1, h2, h3 { text-wrap: balance; }
 .narrow .gym-app.page { padding-bottom: 0; }
 .narrow .gym-column::after { height: calc(130px + var(--safe-b)); }
 .narrow .gym-session.page { padding-top: 0; }
+/* Between the tabs and the AI, which can open over it. */
+.workout-layer { position: fixed; z-index: 55; inset: 0; background: var(--overlay); animation: fade .2s ease-out; }
+.workout-sheet { position: absolute; left: 0; right: 0; bottom: 0; top: max(7%, calc(var(--safe-t) + 36px)); display: flex; flex-direction: column; overflow: hidden; border-radius: 28px 28px 0 0; background: var(--panel); box-shadow: var(--shadow); animation: from-bottom .3s var(--ease); }
+.workout-sheet::before { content: ''; position: absolute; z-index: 40; top: 8px; left: 50%; width: 44px; height: 5px; margin-left: -22px; border-radius: 3px; background: var(--faint); pointer-events: none; }
+.workout-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--panel); }
+.workout-sheet :is(.gym-session-bar, .gym-detail-head) { padding-top: 20px; }
 .narrow .gym-session .gym-column::after { height: calc(30px + var(--safe-b) + var(--keyboard-room, 0px)); }
 .narrow .page-header:not(.tab-header) { margin-bottom: 16px; }
 .narrow .page-header:not(.tab-header) h1 { font-size: 25px; }
