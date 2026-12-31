@@ -57,6 +57,8 @@ interface WorkspaceStore extends WorkspaceStateData {
   addNote: (note: Note) => void;
   renameNote: (id: string, title: string) => void;
   duplicateNote: (id: string) => void;
+  /** To the root of the project when there is no folder. */
+  moveNote: (id: string, projectId: string, folderId?: string) => void;
   removeNote: (id: string) => void;
   setActiveView: (view: AppView) => void;
   setTool: (tool: ToolMode) => void;
@@ -145,6 +147,9 @@ function copiedNote(note: Note, title = note.title, folderId = note.folderId): N
     strokes: note.strokes.map((stroke) => ({ ...structuredClone(stroke), id: crypto.randomUUID(), anchorBlockId: stroke.anchorBlockId ? ids.get(stroke.anchorBlockId) : undefined })),
   };
 }
+/** Undoing changes what a document says, not the folder it was moved to since. */
+const inPlaceOf = (current: Note, restored: Note): Note => ({ ...restored, projectId: current.projectId, folderId: current.folderId });
+const followed = (state: WorkspaceStore, note: Note) => state.activeView === 'note' && state.activeNoteId === note.id ? { activeProjectId: note.projectId } : {};
 const demoEventIds = new Set(['cal-lecture', 'cal-gym', 'cal-study', 'cal-architecture']);
 const demoTaskIds = new Set(['task-io', 'reminder-leaving', 'task-review']);
 const demoTemplateIds = new Set(['template-university']);
@@ -342,6 +347,14 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     persist(get()); syncEngine.publish({ kind: 'note.upsert', note: renamed });
   },
   duplicateNote(id) { const note = get().notes[id]; if (note) get().addNote(copiedNote(note, t`${note.title} (copia)`)); },
+  moveNote(id, projectId, folderId) {
+    const { notes, projects, folders } = get(), note = notes[id];
+    if (!note || note.projectId === projectId && note.folderId === folderId || !projects.some((project) => project.id === projectId) || folderId && !folders.some((folder) => folder.id === folderId && folder.projectId === projectId)) return;
+    const moved = { ...note, projectId, folderId, updatedAt: Date.now() };
+    // An open document stays open, so its project comes along.
+    set((state) => ({ notes: { ...state.notes, [id]: moved }, ...followed(state, moved) }));
+    persist(get()); syncEngine.publish({ kind: 'note.upsert', note: moved });
+  },
   removeNote(id) {
     if (!get().notes[id]) return;
     set((state) => {
@@ -368,8 +381,9 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
   undo(noteId) {
     const state = get();
     const stack = state.history[noteId] ?? [];
-    const previous = stack.at(-1);
-    if (!previous) return;
+    const last = stack.at(-1);
+    if (!last) return;
+    const previous = inPlaceOf(state.notes[noteId], last);
     set({
       notes: { ...state.notes, [noteId]: previous },
       history: { ...state.history, [noteId]: stack.slice(0, -1) },
@@ -383,8 +397,9 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
   redo(noteId) {
     const state = get();
     const stack = state.future[noteId] ?? [];
-    const next = stack.at(-1);
-    if (!next) return;
+    const last = stack.at(-1);
+    if (!last) return;
+    const next = inPlaceOf(state.notes[noteId], last);
     set({
       notes: { ...state.notes, [noteId]: next },
       future: { ...state.future, [noteId]: stack.slice(0, -1) },
@@ -885,7 +900,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
       const nextNote = Object.values(notes).find((note) => note.projectId === state.activeProjectId);
       return { trash: throwAway(state, 'folder', operation.folderId, operation.timestamp), folders: state.folders.filter((folder) => !ids.has(folder.id)), notes, activeNoteId: activeRemoved ? nextNote?.id ?? '' : state.activeNoteId, activeView: activeRemoved && state.activeView === 'note' ? nextNote ? 'note' : 'project' : state.activeView, selectedIds: activeRemoved ? [] : state.selectedIds, activeBlockId: activeRemoved ? null : state.activeBlockId };
     });
-    if (operation.kind === 'note.upsert') set((state) => ({ notes: { ...state.notes, [operation.note.id]: ensureTitleBlock(operation.note) } }));
+    if (operation.kind === 'note.upsert') set((state) => ({ notes: { ...state.notes, [operation.note.id]: ensureTitleBlock(operation.note) }, ...followed(state, operation.note) }));
     if (operation.kind === 'note.remove') set((state) => {
       const notes = { ...state.notes }; delete notes[operation.noteId];
       const activeRemoved = state.activeNoteId === operation.noteId;

@@ -1,14 +1,15 @@
 import { t } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, ChevronDown, ChevronRight, Copy, FilePlus2, FileText, Folder, FolderPlus, MoreHorizontal, Pencil, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, ChevronRight, Copy, FilePlus2, FileText, Folder, FolderInput, FolderPlus, MoreHorizontal, Pencil, Trash2, X } from 'lucide-react';
 import { useWorkspace } from '../store/useWorkspace';
 import { navigate } from '../lib/navigate';
 import { movePage } from '../lib/pageMotion';
 import { useHold } from '../lib/useHold';
 import type { Folder as FolderRecord, Note } from '../types';
 
-type MenuState = { kind: 'blank' | 'folder' | 'note'; id?: string; x: number; y: number };
+type MenuState = { kind: 'blank' | 'folder' | 'note'; id?: string; x: number; y: number; moving?: boolean };
+type Place = { projectId: string; folderId?: string; title: string; emoji?: string; depth: number };
 type EditState = { kind: 'folder' | 'note'; id?: string; parentId?: string; value: string };
 
 /** `page` shows the same tree as a full screen, which is how a project opens on phones; `behind`, that a document covers it. */
@@ -30,6 +31,8 @@ export function Sidebar({ page = false, behind = false, closing = false }: { pag
   const addNote = useWorkspace((state) => state.addNote);
   const renameNote = useWorkspace((state) => state.renameNote);
   const duplicateNote = useWorkspace((state) => state.duplicateNote);
+  const moveNote = useWorkspace((state) => state.moveNote);
+  const projects = useWorkspace((state) => state.projects);
   const removeNote = useWorkspace((state) => state.removeNote);
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
@@ -54,7 +57,7 @@ export function Sidebar({ page = false, behind = false, closing = false }: { pag
   }, [editing?.kind, editing?.id, editing?.parentId]);
 
   function showMenu(kind: MenuState['kind'], id: string | undefined, x: number, y: number) {
-    setMenu({ kind, id, x: Math.max(8, Math.min(x, window.innerWidth - 198)), y: Math.max(8, Math.min(y, window.innerHeight - (kind === 'folder' ? 194 : 128))) });
+    setMenu({ kind, id, x: Math.max(8, Math.min(x, window.innerWidth - 198)), y: Math.max(8, Math.min(y, window.innerHeight - (kind === 'folder' ? 194 : 190))) });
   }
 
   // Holding a folder or a document opens the same menu as its three dots.
@@ -112,6 +115,22 @@ export function Sidebar({ page = false, behind = false, closing = false }: { pag
   const targetFolder = menu?.kind === 'folder' ? folders.find((folder) => folder.id === menu.id) : undefined;
   const targetNote = menu?.kind === 'note' ? notes.find((note) => note.id === menu.id) : undefined;
 
+  // Where a document can go: this project first, each one followed by its folders. The gym has no documents of its own to show.
+  const places = menu?.kind !== 'note' ? [] : projects.filter((item) => item.id !== 'gym' || item.id === projectId).sort((a, b) => Number(b.id === projectId) - Number(a.id === projectId)).flatMap((item) => {
+    const own = allFolders.filter((folder) => folder.projectId === item.id);
+    const inside = (parentId: string | undefined, depth: number): Place[] => own.filter((folder) => parentId ? folder.parentId === parentId : !own.some((parent) => parent.id === folder.parentId))
+      .flatMap((folder) => [{ projectId: item.id, folderId: folder.id, title: folder.title, depth }, ...inside(folder.id, depth + 1)]);
+    return [{ projectId: item.id, title: item.title, emoji: item.emoji, depth: 0 }, ...inside(undefined, 1)];
+  });
+  const isHere = (place: Place) => targetNote?.projectId === place.projectId && (place.folderId ?? '') === (folders.some((folder) => folder.id === targetNote.folderId) ? targetNote.folderId : '');
+  function moveTo(place: Place) {
+    if (!targetNote) return;
+    setMenu(null);
+    setCollapsed((current) => current.filter((id) => id !== place.folderId));
+    moveNote(targetNote.id, place.projectId, place.folderId);
+  }
+  const placesHeight = Math.min(places.length * 42 + 12, window.innerHeight * .6);
+
   return <aside className={page ? 'project-page page' : 'project-sidebar'} data-closing={closing || undefined} data-behind={behind || undefined} inert={closing || behind} onContextMenu={(event) => {
     if (event.target instanceof Element && event.target.closest('button, .project-sidebar-heading, .tree-item-entry, .tree-draft-row')) { event.preventDefault(); return; }
     event.preventDefault();
@@ -123,11 +142,14 @@ export function Sidebar({ page = false, behind = false, closing = false }: { pag
       <div className="project-tree-children" {...hold}>{folders.filter((folder) => !folder.parentId || !folders.some((parent) => parent.id === folder.parentId)).map(folderRow)}{notes.filter((note) => !note.folderId || !folders.some((folder) => folder.id === note.folderId)).map(noteRow)}{newItem()}</div>
       {!folders.length && !notes.length && !editing && <p className="empty-note">{t('Todavía no hay notas.')}</p>}
     </div> : <p className="project-tree-empty">{t('No se encuentra el proyecto.')}</p>}
-    {menu && createPortal(<div ref={menuRef} className="project-context-menu" role="menu" aria-label={t('Opciones')} style={{ left: menu.x, top: menu.y }}>
+    {menu?.moving && targetNote && createPortal(<div ref={menuRef} className="project-context-menu places" role="menu" aria-label={t('Mover a…')} style={{ left: Math.max(8, Math.min(menu.x, window.innerWidth - 268)), top: Math.max(8, Math.min(menu.y, window.innerHeight - placesHeight - 24)) }}>
+      {places.map((place) => <button role="menuitem" key={place.folderId ?? place.projectId} disabled={isHere(place)} style={{ paddingLeft: 12 + place.depth * 16 }} onClick={() => moveTo(place)}>{place.folderId ? <Folder size={15} /> : <i>{place.emoji}</i>}<span>{place.title}</span>{isHere(place) && <Check size={15} />}</button>)}
+    </div>, document.body)}
+    {menu && !menu.moving && createPortal(<div ref={menuRef} className="project-context-menu" role="menu" aria-label={t('Opciones')} style={{ left: menu.x, top: menu.y }}>
       {(menu.kind === 'blank' || targetFolder) && <><button role="menuitem" onClick={() => startCreate('folder', targetFolder?.id)}><FolderPlus size={15} />{targetFolder ? t('Nueva subcarpeta') : t('Nueva carpeta')}</button><button role="menuitem" onClick={() => startCreate('note', targetFolder?.id)}><FilePlus2 size={15} />{t('Nuevo documento')}</button></>}
       {(targetFolder || targetNote) && <div className="project-context-divider" />}
       {targetFolder && <><button role="menuitem" onClick={() => { setEditing({ kind: 'folder', id: targetFolder.id, parentId: targetFolder.parentId, value: targetFolder.title }); setMenu(null); }}><Pencil size={15} />{t('Cambiar nombre')}</button><button role="menuitem" onClick={() => { duplicateFolder(targetFolder.id); setMenu(null); }}><Copy size={15} />{t('Duplicar')}</button><button role="menuitem" className="danger" onClick={() => { setMenu(null); if (window.confirm(t`¿Eliminar «${targetFolder.title}» y todo lo que contiene?`)) removeFolder(targetFolder.id); }}><Trash2 size={15} />{t('Eliminar')}</button></>}
-      {targetNote && <><button role="menuitem" onClick={() => { setEditing({ kind: 'note', id: targetNote.id, parentId: targetNote.folderId, value: targetNote.title }); setMenu(null); }}><Pencil size={15} />{t('Cambiar nombre')}</button><button role="menuitem" onClick={() => { duplicateNote(targetNote.id); setMenu(null); }}><Copy size={15} />{t('Duplicar')}</button><button role="menuitem" className="danger" onClick={() => { setMenu(null); if (window.confirm(t`¿Eliminar «${targetNote.title}»?`)) removeNote(targetNote.id); }}><Trash2 size={15} />{t('Eliminar')}</button></>}
+      {targetNote && <><button role="menuitem" onClick={() => { setEditing({ kind: 'note', id: targetNote.id, parentId: targetNote.folderId, value: targetNote.title }); setMenu(null); }}><Pencil size={15} />{t('Cambiar nombre')}</button><button role="menuitem" onClick={() => { duplicateNote(targetNote.id); setMenu(null); }}><Copy size={15} />{t('Duplicar')}</button>{places.length > 1 && <button role="menuitem" onClick={() => setMenu({ ...menu, moving: true })}><FolderInput size={15} />{t('Mover a…')}</button>}<button role="menuitem" className="danger" onClick={() => { setMenu(null); if (window.confirm(t`¿Eliminar «${targetNote.title}»?`)) removeNote(targetNote.id); }}><Trash2 size={15} />{t('Eliminar')}</button></>}
     </div>, document.body)}
   </aside>;
 }
