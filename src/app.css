@@ -619,7 +619,7 @@ h1, h2, h3 { text-wrap: balance; }
 @media (hover: hover) { :is(.ai-chat-toolbar-actions button, .ai-model-group button, .ai-chat-history-row, .proposal-actions button:not(.primary), .composer-actions button:not(.send-button)):hover { background: var(--hover); } .provider-empty button:hover { background: var(--accent-soft); } .ai-composer .composer-actions button:not(.send-button):hover { background: var(--line); } }
 
 /* ---- Gym ---- */
-.gym-column > .gym-top + h2 { margin-top: 20px; }
+:is(.gym-column > .gym-top + h2, .gym-column > .gym-top + div > h2:first-child) { margin-top: 20px; }
 .gym-column { max-width: 720px; min-height: 100%; margin: 0 auto; display: flex; flex-direction: column; }
 .gym-column[hidden] { display: none; }
 .gym-app { padding-bottom: 0; }
@@ -790,6 +790,7 @@ h1, h2, h3 { text-wrap: balance; }
 .gym-chips button { flex: none; min-height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: transparent; color: var(--muted); font-size: 15px; font-weight: 500; }
 .gym-chips button.active { background: var(--accent-soft); color: var(--on-soft); font-weight: 600; }
 .gym-list-row { width: 100%; padding: 8px 0; display: flex; align-items: center; justify-content: space-between; gap: 14px; border-bottom: 1px solid var(--line); }
+.gym-list-row > svg { flex: none; }
 .gym-list-row > .gym-figure + span { flex: 1; min-width: 0; }
 .gym-list-row em { flex: none; color: var(--muted); font-size: 14.5px; font-style: normal; }
 .gym-list-row.chosen strong { color: var(--accent); }
@@ -811,7 +812,7 @@ h1, h2, h3 { text-wrap: balance; }
 .gym-demo a { margin-top: 5px; display: block; color: var(--faint); font-size: 12.5px; text-decoration: none; }
 .gym-muscles { margin: 14px 0 18px; display: grid; gap: 12px; }.gym-muscles dt { color: var(--muted); font-size: 14.5px; }.gym-muscles dd { margin: 3px 0 0; font-size: 16px; line-height: 1.4; }
 .gym-backdrop .gym-backdrop { z-index: 210; }
-.gym-backdrop { padding-bottom: var(--keyboard-room, 0px); }
+.gym-backdrop { padding-bottom: var(--keyboard-room, 0px); transition: padding-bottom .25s var(--ease); }
 .gym-sheet { width: min(540px, 100vw); height: min(720px, 90%); display: flex; flex-direction: column; border-radius: 28px; background: var(--panel); box-shadow: var(--shadow); animation: pop .18s var(--ease); }
 .gym-sheet-body { flex: 1; min-height: 0; padding: 22px 20px 10px; overflow-y: auto; }
 .gym-sheet-foot { padding: 12px 20px calc(14px + var(--safe-b)); display: flex; align-items: center; justify-content: flex-end; gap: 20px; border-top: 1px solid var(--line); }
