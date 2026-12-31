@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type RefObject, type MouseEvent as ReactMo
 import { createPortal } from 'react-dom';
 import { GripVertical, Pencil, Trash2 } from 'lucide-react';
 import { t } from '../../i18n';
-import { format, time } from '../../lib/dates';
+import { addDays, format, sameDay, time } from '../../lib/dates';
 import { atHour, hourAt } from '../../lib/doubleTap';
 import { isAllDayReminder, reminderDate, reminderDone } from '../../lib/reminderTime';
 import type { CalendarEvent, Task } from '../../types';
@@ -39,6 +39,14 @@ function dropAt(x: number, y: number, top = y): CalendarDrop | null {
     return { day, at: atHour(day, Math.max(first, Math.min(first + count - .25, first + (top - box.top) / box.height * count))) };
   }
   return { day };
+}
+
+/** Taking an event by the part that comes after midnight moves its start, which is `shown` minus that far back. */
+function fromStart(drop: CalendarDrop | null, item: CalendarItem, shown?: string): CalendarDrop | null {
+  if (!drop || !shown || item.kind !== 'event') return drop;
+  const start = new Date(item.event.start), part = new Date(Number(shown));
+  const days = Math.round((part.getTime() - new Date(start.getFullYear(), start.getMonth(), start.getDate()).getTime()) / 86_400_000);
+  return { ...drop, day: addDays(drop.day, -days), at: drop.at && new Date(drop.at.getTime() - (part.getTime() - start.getTime())) };
 }
 
 interface Options {
@@ -101,7 +109,7 @@ export function useCalendarItemMenu({ root, events, tasks, onEdit, onRemove, onM
     let x = start.x, y = start.y, dragging = false, frame = 0;
     const scroller = root.current?.querySelector<HTMLElement>('.agenda-hours, .week-calendar') ?? root.current;
 
-    const show = () => setDrag({ item, x: x - dx, y: y - dy, width, drop: dropAt(x, y, y - offset) });
+    const show = () => setDrag({ item, x: x - dx, y: y - dy, width, drop: fromStart(dropAt(x, y, y - offset), item, element.dataset.shown) });
     const scrollAtEdges = () => {
       frame = requestAnimationFrame(scrollAtEdges);
       if (!scroller) return;
@@ -142,7 +150,7 @@ export function useCalendarItemMenu({ root, events, tasks, onEdit, onRemove, onM
     };
     const up = (event: PointerEvent) => {
       if (event.pointerId !== down.pointerId) return;
-      const drop = dragging ? dropAt(x, y, y - offset) : null;
+      const drop = dragging ? fromStart(dropAt(x, y, y - offset), item, element.dataset.shown) : null;
       end();
       if (drop) move.current(item, drop);
     };
@@ -167,7 +175,7 @@ export function useCalendarItemMenu({ root, events, tasks, onEdit, onRemove, onM
 
   const titleOf = (item: CalendarItem) => item.kind === 'event' ? item.event.title : item.task.title;
   const dropLabel = (item: CalendarItem, drop: CalendarDrop) => {
-    const day = format(drop.day, { weekday: 'short', day: 'numeric' });
+    const day = format(drop.at && !sameDay(drop.at, drop.day) ? drop.at : drop.day, { weekday: 'short', day: 'numeric' });
     if (item.kind === 'event') return `${day} · ${time(new Date(movedEvent(item.event, drop).start))}`;
     const next = movedTask(item.task, drop);
     return `${day} · ${isAllDayReminder(next) ? t('Todo el día') : time(reminderDate(next.due!))}`;

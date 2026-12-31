@@ -150,6 +150,7 @@ try {
   assert.equal((await read('e4'))[0], '2026-10-17 11:00:00');
   assert.equal(await page.getByRole('dialog').count(), 0);
   await page.locator('[data-cal="event:e4"]').click({ button: 'right' });
+  page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('menuitem', { name: 'Eliminar' }).click();
   assert.equal(await page.locator('[data-cal="event:e4"]').count(), 0);
   await mode('Mes'); await shoot('mes-ordenador');

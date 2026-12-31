@@ -112,7 +112,11 @@ describe('inline reminder editor', () => {
     expect(new Date(useWorkspace.getState().tasks[0].due!).getMinutes()).toBe(45);
     expect(screen.getByRole('button', { name: 'Recordatorio: Gastos del mes' })).not.toHaveClass('calendar-all-day');
     fireEvent.click(screen.getByRole('button', { name: 'Recordatorio: Gastos del mes' }));
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
     fireEvent.click(screen.getByRole('button', { name: 'Eliminar recordatorio' }));
+    expect(useWorkspace.getState().tasks).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar recordatorio' }));
+    confirm.mockRestore();
     expect(useWorkspace.getState().tasks).toHaveLength(0);
   });
 });
@@ -324,6 +328,7 @@ describe('holding an item', () => {
       expect(screen.getByRole('dialog', { name: 'Editar evento' })).toBeInTheDocument();
       expect(screen.queryByRole('menu')).toBeNull();
       hold();
+      vi.spyOn(window, 'confirm').mockReturnValueOnce(true);
       fireEvent.click(screen.getByRole('menuitem', { name: 'Eliminar' }));
       expect(useWorkspace.getState().calendarEvents).toHaveLength(0);
     } finally { vi.useRealTimers(); }
@@ -338,4 +343,27 @@ describe('holding an item', () => {
     expect(movedTask(task, { day, allDay: true }).due).toBe('2027-05-03');
     expect(movedTask({ ...task, due: '2027-01-01' }, { day }).due).toBe('2027-05-03');
   });
+});
+
+it('keeps a reminder without a day in sight, and does not let one be left without it', () => {
+  useWorkspace.setState({ tasks: [{ id: 'lost', title: 'Perdido', reminder: true, done: false, checklist: [{ id: 'a', text: 'Parte', done: false }] }] });
+  render(<CalendarView />);
+  fireEvent.click(screen.getByRole('button', { name: /^Perdido: / }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Parte' }));
+  expect(useWorkspace.getState().tasks[0]).toEqual(expect.objectContaining({ due: undefined, checklist: [expect.objectContaining({ done: true })] }));
+  fireEvent.click(screen.getByRole('button', { name: 'Recordatorio: Perdido' }));
+  const dialog = screen.getByRole('dialog', { name: 'Editar recordatorio' }), day = within(dialog).getByLabelText('Día del recordatorio');
+  const today = (day as HTMLInputElement).value;
+  fireEvent.change(day, { target: { value: '' } });
+  fireEvent.submit(dialog);
+  expect(screen.getByRole('dialog', { name: 'Editar recordatorio' })).toBeInTheDocument();
+  fireEvent.change(day, { target: { value: today } });
+  fireEvent.submit(dialog);
+  expect(useWorkspace.getState().tasks[0].due).toBe(today);
+});
+
+it('does not delete an event on a double click', () => {
+  render(<CalendarView />);
+  fireEvent.doubleClick(screen.getByRole('button', { name: 'Evento: Study session' }));
+  expect(useWorkspace.getState().calendarEvents).toHaveLength(1);
 });

@@ -259,7 +259,7 @@ h1, h2, h3 { text-wrap: balance; }
 .month-calendar { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto; grid-auto-rows: minmax(104px, 1fr); overflow: auto; }
 .month-weekday { padding: 6px 8px 8px; color: var(--muted); font-size: 14px; }
 .month-day { min-width: 0; padding: 7px 5px 8px; display: flex; flex-direction: column; gap: 3px; overflow: hidden; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--text); }
-.month-day > strong { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; font-size: 15px; font-weight: 550; font-variant-numeric: tabular-nums; }
+.month-day > strong { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; font-size: 15px; font-weight: 550; font-variant-numeric: tabular-nums; }
 .month-day.outside > strong { color: var(--faint); font-weight: 400; }
 .month-day.today > strong { background: var(--accent); color: var(--on-accent); }
 .month-event, .month-reminder { flex: none; width: 100%; height: 24px; padding: 0 7px; overflow: hidden; font-size: 13px; }
@@ -364,6 +364,9 @@ h1, h2, h3 { text-wrap: balance; }
 .agenda-slot.bell-slot { z-index: 2; height: 26px; }
 .agenda-slot.open { z-index: 5; }
 .day-column > .agenda-slot:not(.bell-slot) { left: 3px; right: 4px; }
+.agenda-slot.shared { background: var(--panel); border-radius: 8px; }
+.agenda-slot.shared .calendar-event { padding-inline: 5px; hyphens: auto; }
+.month-more { flex: none; align-self: flex-start; padding: 1px 7px; border: 0; background: transparent; color: var(--text-soft); font-size: 12.5px; }
 .calendar-prehour-day > .agenda-slot { position: relative; height: 26px; }
 .calendar-prehour-day:has(.agenda-slot.open) { z-index: 7; }
 .agenda-toggle.small { min-width: 28px; width: 28px; height: min(100%, 28px); padding: 0; }

@@ -3,6 +3,7 @@ import { memo, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { AlignLeft, Bold, Check, ChevronDown, CircleCheck, Code2, Copy, GripVertical, Highlighter, Italic, Link, List, LoaderCircle, Pencil, Play, Scissors, Trash2, Underline } from 'lucide-react';
 import { AIMark } from './AIMark';
+import { Editable } from './Editable';
 import { useWorkspace } from '../store/useWorkspace';
 import { captureTextSelection } from '../ai/textSelection';
 import { useTouch } from '../lib/responsive';
@@ -162,7 +163,7 @@ export const BlockCard = memo(function BlockCard({ block, zoom, selected, active
     event.currentTarget.releasePointerCapture(event.pointerId);
   }
 
-  function updateContent(content: string) { upsertBlock(activeNoteId, { ...block, content }); }
+  function updateContent(content: string, recordHistory = true) { upsertBlock(activeNoteId, { ...block, content }, true, recordHistory); }
 
   function format(command: string, value?: string) {
     const editor = selectedEditableRef.current;
@@ -305,15 +306,15 @@ export const BlockCard = memo(function BlockCard({ block, zoom, selected, active
         </div>}
         </div>)}
       </div>, document.body)}
-    {(block.type === 'text' || block.type === 'list') && <div className={`rich-block ${block.type === 'list' ? 'list-rich-block' : ''}`} contentEditable suppressContentEditableWarning onBlur={(event) => updateContent(event.currentTarget.innerHTML)} dangerouslySetInnerHTML={{ __html: block.content }} />}
+    {(block.type === 'text' || block.type === 'list') && <Editable className={`rich-block ${block.type === 'list' ? 'list-rich-block' : ''}`} html={block.content} onSave={(element, first) => updateContent(element.innerHTML, first)} />}
 
     {block.type === 'code' && <div className="code-block">
       <div className="code-header"><span><i className="python-dot" /><select value={block.language ?? 'python'} onChange={(event) => updateCurrent({ language: event.target.value, execution: undefined }, true)}><option value="python">Python</option><option value="c">C</option><option value="javascript">JavaScript</option><option value="typescript">TypeScript</option><option value="sql">SQL</option></select></span>{(block.language ?? 'python') === 'python' && <button type="button" className="run-code" title={runLabel} aria-label={runLabel} onClick={() => void runPython()} disabled={running}>{running ? <LoaderCircle className="spin" size={13} /> : <Play size={13} fill="currentColor" />}</button>}</div>
-      <pre contentEditable suppressContentEditableWarning spellCheck={false} onBlur={(event) => updateContent(event.currentTarget.textContent ?? '')} dangerouslySetInnerHTML={{ __html: highlightCode(block.content, block.language) }} />
+      <Editable as="pre" spellCheck={false} html={highlightCode(block.content, block.language)} onSave={(element, first) => updateContent(element.textContent ?? '', first)} />
       {(block.language ?? 'python') === 'python' && <CodeOutput block={block} />}
     </div>}
 
-    {block.type === 'image' && <figure className="image-block"><img src={block.content} alt={(block.captionRichText ? block.caption?.replace(/<[^>]+>/g, ' ') : block.caption) || t('Imagen de la nota')} /><figcaption contentEditable suppressContentEditableWarning onBlur={(event) => updateCurrent({ caption: event.currentTarget.innerHTML, captionRichText: true }, true)} dangerouslySetInnerHTML={{ __html: block.caption ? block.captionRichText ? block.caption : escapeHtml(block.caption) : t('Añade un pie de imagen…') }} /></figure>}
+    {block.type === 'image' && <figure className="image-block"><img src={block.content} alt={(block.captionRichText ? block.caption?.replace(/<[^>]+>/g, ' ') : block.caption) || t('Imagen de la nota')} /><Editable as="figcaption" html={block.caption ? block.captionRichText ? block.caption : escapeHtml(block.caption) : t('Añade un pie de imagen…')} onSave={(element, first) => updateCurrent({ caption: element.innerHTML, captionRichText: true }, first)} /></figure>}
 
     {block.type === 'checklist' && <Checklist block={block} onChange={updateContent} />}
     {block.type === 'table' && <TableBlock block={block} zoom={zoom} />}
@@ -335,14 +336,14 @@ function Checklist({ block, onChange }: { block: CanvasBlock; onChange: (value: 
     onChange(JSON.stringify([...items, { id, text: '', done: false }]));
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-item-id="${id}"] [contenteditable]`)?.focus());
   };
-  const updateItem = (id: string, text: string) => {
+  const updateItem = (id: string, text: string, recordHistory: boolean) => {
     const next = items.map((item) => ({ ...item, text: item.id === id ? text : block.checklistRichText ? item.text : escapeHtml(item.text) }));
     const current = useWorkspace.getState().notes[activeNoteId]?.blocks.find((item) => item.id === block.id) ?? block;
-    upsertBlock(activeNoteId, { ...current, content: JSON.stringify(next), checklistRichText: true });
+    upsertBlock(activeNoteId, { ...current, content: JSON.stringify(next), checklistRichText: true }, true, recordHistory);
   };
   return <div className="checklist-block">
     <div className="checklist-items">{items.map((item) => <div key={item.id} data-item-id={item.id} className={`checklist-item ${item.done ? 'done' : ''}`}>
-      <button type="button" role="checkbox" aria-checked={item.done} aria-label={item.text.replace(/<[^>]*>/g, '')} onClick={() => toggle(item.id)} className="check-button">{item.done && <Check size={12} />}</button><span contentEditable suppressContentEditableWarning onBlur={(event) => updateItem(item.id, event.currentTarget.innerHTML)} dangerouslySetInnerHTML={{ __html: block.checklistRichText ? item.text : escapeHtml(item.text) }} />
+      <button type="button" role="checkbox" aria-checked={item.done} aria-label={item.text.replace(/<[^>]*>/g, '')} onClick={() => toggle(item.id)} className="check-button">{item.done && <Check size={12} />}</button><Editable as="span" html={block.checklistRichText ? item.text : escapeHtml(item.text)} onSave={(element, first) => updateItem(item.id, element.innerHTML, first)} />
     </div>)}</div>
     <button className="add-item" onClick={addItem}>{t('+ Añadir')}</button>
   </div>;
@@ -367,9 +368,9 @@ function TableBlock({ block, zoom }: { block: CanvasBlock; zoom: number }) {
   }, []);
   const rows: string[][] = (() => { try { return JSON.parse(block.content); } catch { return [['Column A', 'Column B'], ['', '']]; } })();
   const columnCount = rows[0]?.length ?? block.tableColumnCount ?? block.tableColumnWidths?.length ?? 0;
-  const update = (row: number, column: number, value: string) => {
+  const update = (row: number, column: number, value: string, recordHistory: boolean) => {
     const next = rows.map((cells, rowIndex) => cells.map((cell, columnIndex) => rowIndex === row && columnIndex === column ? value : block.tableRichText ? cell : escapeHtml(cell)));
-    upsertBlock(activeNoteId, { ...currentBlock(), content: JSON.stringify(next), tableRichText: true });
+    upsertBlock(activeNoteId, { ...currentBlock(), content: JSON.stringify(next), tableRichText: true }, true, recordHistory);
   };
   const currentBlock = () => useWorkspace.getState().notes[activeNoteId]?.blocks.find((item) => item.id === block.id) ?? block;
   const updateStructure = (nextRows: string[][], columnWidths = block.tableColumnWidths, rowHeights = block.tableRowHeights, nextColumnCount = columnCount) => {
@@ -443,7 +444,7 @@ function TableBlock({ block, zoom }: { block: CanvasBlock; zoom: number }) {
       <div className="table-scroll"><table ref={tableRef} style={{ width: columnWidths?.length ? `${columnWidths.reduce((sum, width) => sum + width, 0)}px` : columnCount ? '100%' : '0px', minWidth: columnWidths?.length ? undefined : `${columnCount * 90}px` }}>
         {columnWidths?.length && <colgroup>{columnWidths.map((width, index) => <col key={index} style={{ width: `${width}px` }} />)}</colgroup>}
         <tbody>{rows.map((cells, rowIndex) => <tr key={rowIndex} style={{ height: rowHeights?.[rowIndex] }}>{cells.map((cell, columnIndex) => <td key={columnIndex}>
-          <div className="table-cell-editor" data-row={rowIndex} data-column={columnIndex} contentEditable suppressContentEditableWarning onFocus={() => setActiveCell({ row: rowIndex, column: columnIndex })} onBlur={(event) => update(rowIndex, columnIndex, event.currentTarget.innerHTML)} dangerouslySetInnerHTML={{ __html: block.tableRichText ? cell : escapeHtml(cell) }} />
+          <Editable className="table-cell-editor" data-row={rowIndex} data-column={columnIndex} onFocus={() => setActiveCell({ row: rowIndex, column: columnIndex })} html={block.tableRichText ? cell : escapeHtml(cell)} onSave={(element, first) => update(rowIndex, columnIndex, element.innerHTML, first)} />
           <span className="table-column-resizer" role="separator" tabIndex={0} aria-label={t`Ancho de la columna ${columnIndex + 1}`} title={touch ? t('Arrastra para cambiar el ancho') : t('Arrastra para cambiar el ancho · Mayús: todas')} aria-orientation="vertical" aria-valuenow={columnWidths?.[columnIndex]} onPointerDown={(event) => startResize(event, 'column', columnIndex)} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} onKeyDown={(event) => resizeWithKeyboard(event, 'column', columnIndex)} />
           <span className="table-row-resizer" role="separator" tabIndex={0} aria-label={t`Alto de la fila ${rowIndex + 1}`} title={touch ? t('Arrastra para cambiar el alto') : t('Arrastra para cambiar el alto · Mayús: todas')} aria-orientation="horizontal" aria-valuenow={rowHeights?.[rowIndex]} onPointerDown={(event) => startResize(event, 'row', rowIndex)} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} onKeyDown={(event) => resizeWithKeyboard(event, 'row', rowIndex)} />
         </td>)}</tr>)}</tbody>
