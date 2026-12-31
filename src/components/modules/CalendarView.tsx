@@ -4,7 +4,7 @@ import { SlidingSet } from '../SlidingSet';
 import { language, t } from '../../i18n';
 import { useNotificationNavigation } from '../../native/navigation';
 import { EditableTaskList } from './EditableTaskList';
-import { eventDone, isAllDayReminder, reminderDate, reminderDone } from '../../lib/reminderTime';
+import { alertChoices, DAY_BEFORE, eventDone, isAllDayReminder, reminderDate, reminderDone } from '../../lib/reminderTime';
 import { addDays, capital, eventOn, eventsOn, format, monday, monthDays, partOn, progressText, sameDay, time, weekdays } from '../../lib/dates';
 import { sideBySide, stepped } from '../../lib/lanes';
 import { isTouchDevice, useNarrow } from '../../lib/responsive';
@@ -66,7 +66,7 @@ function liveChecklist(draft: ChecklistEntry[], saved: ChecklistEntry[] = []) { 
 
 // What the editors open with.
 function eventForm(event: CalendarEvent) {
-  return { title: event.title, start: localInputValue(new Date(event.start)), end: localInputValue(new Date(event.end)), checklist: structuredClone(event.checklist ?? []) };
+  return { title: event.title, start: localInputValue(new Date(event.start)), end: localInputValue(new Date(event.end)), alert: event.alert ?? 0, checklist: structuredClone(event.checklist ?? []) };
 }
 function reminderForm(task: Task) {
   const due = task.due && !Number.isNaN(reminderDate(task.due).getTime()) ? localInputValue(reminderDate(task.due)) : '', allDay = isAllDayReminder(task);
@@ -98,8 +98,9 @@ export function CalendarView() {
   const [creationKind, setCreationKind] = useState<'event' | 'reminder'>('event');
   const [selectedTask, setSelectedTask] = useState<PopoverPosition | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<PopoverPosition | null>(null);
-  const [eventDraft, setEventDraft] = useState({ title: '', start: '', end: '', checklist: [] as ChecklistEntry[] });
+  const [eventDraft, setEventDraft] = useState({ title: '', start: '', end: '', alert: 0, checklist: [] as ChecklistEntry[] });
   const [creationTasks, setCreationTasks] = useState<ChecklistEntry[]>([]);
+  const [creationAlert, setCreationAlert] = useState(0);
   const [creationAllDay, setCreationAllDay] = useState(false);
   const [opened, setOpened] = useState('');
   const taskPopoverRef = useRef<HTMLFormElement>(null);
@@ -233,7 +234,7 @@ export function CalendarView() {
 
   function saveEvent() {
     if (!activeEvent || !eventDraft.title.trim() || !eventDraft.start || !eventDraft.end || new Date(eventDraft.end) <= new Date(eventDraft.start)) return false;
-    updateEvent({ ...activeEvent, title: eventDraft.title.trim(), start: new Date(eventDraft.start).toISOString(), end: new Date(eventDraft.end).toISOString(), checklist: liveChecklist(eventDraft.checklist, activeEvent.checklist).map((item) => ({ ...item, text: item.text.trim() })).filter((item) => item.text) });
+    updateEvent({ ...activeEvent, title: eventDraft.title.trim(), start: new Date(eventDraft.start).toISOString(), end: new Date(eventDraft.end).toISOString(), alert: eventDraft.alert || undefined, checklist: liveChecklist(eventDraft.checklist, activeEvent.checklist).map((item) => ({ ...item, text: item.text.trim() })).filter((item) => item.text) });
     setSelectedEvent(null);
     return true;
   }
@@ -338,13 +339,13 @@ export function CalendarView() {
     if (!draft.title.trim() || !draft.start) return;
     if (creationKind === 'event') {
       if (!draft.end || new Date(draft.end) <= new Date(draft.start)) return;
-      addEvent({ id: crypto.randomUUID(), title: draft.title.trim(), start: new Date(draft.start).toISOString(), end: new Date(draft.end).toISOString(), color: 'green', checklist: creationTasks.map((item) => ({ ...item, text: item.text.trim() })).filter((item) => item.text) });
+      addEvent({ id: crypto.randomUUID(), title: draft.title.trim(), start: new Date(draft.start).toISOString(), end: new Date(draft.end).toISOString(), color: 'green', ...(creationAlert ? { alert: creationAlert } : {}), checklist: creationTasks.map((item) => ({ ...item, text: item.text.trim() })).filter((item) => item.text) });
     } else {
       const due = creationAllDay ? draft.start.slice(0, 10) : new Date(draft.start).toISOString();
       const task: Task = { id: crypto.randomUUID(), title: draft.title.trim(), done: false, reminder: true, due, checklist: creationTasks.map((item) => ({ ...item, text: item.text.trim() })).filter((item) => item.text) };
       addTask({ ...task, done: reminderDone(task) });
     }
-    setCreating(false); setCreationTasks([]); setCreationAllDay(false); setDraft({ ...draft, title: '' });
+    setCreating(false); setCreationTasks([]); setCreationAllDay(false); setCreationAlert(0); setDraft({ ...draft, title: '' });
   }
 
   const title = mode === 'day' ? capital(format(cursor, { weekday: 'long', day: 'numeric', ...(cursor.getMonth() === now.getMonth() ? {} : { month: 'short' }) }))
@@ -428,6 +429,7 @@ export function CalendarView() {
     {selectedEvent && activeEvent && <form ref={taskPopoverRef} className="reminder-popover reminder-editor event-editor" role="dialog" aria-label={t('Editar evento')} style={{ left: selectedEvent.x, top: selectedEvent.y, maxHeight: selectedEvent.maxHeight }} onSubmit={(event) => { event.preventDefault(); saveEvent(); }}><SheetExit leave={leaveEditor} />
       <div className="reminder-title-line"><textarea key={activeEvent.id} aria-label={t('Título del evento')} value={eventDraft.title} onChange={(event) => setEventDraft({ ...eventDraft, title: event.target.value })} rows={1} ref={fitTextarea} onInput={(event) => fitTextarea(event.currentTarget)} required /><button type="button" className="reminder-close" aria-label={t('Cerrar evento')} onClick={leaveEditor}><X size={14} /></button></div>
       {(['start', 'end'] as const).map((field) => <div className="reminder-moment" key={field}><span>{field === 'start' ? t('Inicio') : t('Fin')}</span><input aria-label={t`Día de ${field === 'start' ? t('inicio') : t('fin')}`} type="date" value={eventDraft[field].slice(0, 10)} onChange={(event) => setEventDraft(field === 'start' ? moveStart(eventDraft, `${event.target.value}T${eventDraft[field].slice(11, 16)}`) : { ...eventDraft, [field]: `${event.target.value}T${eventDraft[field].slice(11, 16)}` })} required /><input aria-label={t`Hora de ${field === 'start' ? t('inicio') : t('fin')}`} type="time" value={eventDraft[field].slice(11, 16)} onChange={(event) => setEventDraft(field === 'start' ? moveStart(eventDraft, `${eventDraft[field].slice(0, 10)}T${event.target.value}`) : { ...eventDraft, [field]: `${eventDraft[field].slice(0, 10)}T${event.target.value}` })} required /></div>)}
+      <AlertChoice value={eventDraft.alert} onChange={(alert) => setEventDraft({ ...eventDraft, alert })} />
       <EditableTaskList items={liveChecklist(eventDraft.checklist, activeEvent.checklist)} onChange={(checklist) => setEventDraft({ ...eventDraft, checklist })} onToggle={toggleEventTask} />
       <div className="reminder-editor-footer"><span className="reminder-auto-status">{eventDone(activeEvent, now) ? t('Terminado') : ''}</span><button type="button" className="reminder-delete" aria-label={t('Eliminar evento')} onClick={() => remove(activeEvent, 'event')}><Trash2 size={16} /></button><button type="submit" className="reminder-save">{t('Guardar')}</button></div>
     </form>}
@@ -447,6 +449,7 @@ export function CalendarView() {
         const withoutTime = creationKind === 'reminder' && creationAllDay;
         return <div className="reminder-moment" key={field}><span>{label === t('momento') ? t('Momento') : label === t('inicio') ? t('Inicio') : t('Fin')}</span><input aria-label={t`Día de ${label}`} type="date" value={draft[field].slice(0, 10)} onChange={(event) => setDraft(field === 'start' ? moveStart(draft, `${event.target.value}T${draft[field].slice(11, 16)}`) : { ...draft, [field]: `${event.target.value}T${draft[field].slice(11, 16)}` })} required /><div className={`reminder-time-field ${withoutTime ? 'without-time' : ''}`}><input aria-label={t`Hora de ${label}`} type={withoutTime ? 'text' : 'time'} value={draft[field].slice(11, 16)} disabled={withoutTime} onChange={(event) => setDraft(field === 'start' ? moveStart(draft, `${draft[field].slice(0, 10)}T${event.target.value}`) : { ...draft, [field]: `${draft[field].slice(0, 10)}T${event.target.value}` })} required={!withoutTime} /></div>{creationKind === 'reminder' && <button type="button" className={`reminder-time-toggle ${withoutTime ? 'off' : ''}`} aria-label={withoutTime ? t('Activar hora') : t('Quitar hora')} aria-pressed={withoutTime} onClick={() => setCreationAllDay(!creationAllDay)}><X size={15} /></button>}</div>;
       })}
+      {creationKind === 'event' && <AlertChoice value={creationAlert} onChange={setCreationAlert} />}
       <EditableTaskList items={creationTasks} onChange={setCreationTasks} />
       <div className="reminder-editor-footer"><button className="reminder-save" type="submit">{t('Crear')} {creationKind === 'event' ? t('evento') : t('recordatorio')}</button></div>
     </form></div>}
@@ -472,4 +475,9 @@ function MonthGrid({ lifted, onTap, narrow, cursor, onPick, events, reminders, o
 function EventProgress({ event }: { event: CalendarEvent }) {
   const checklist: ChecklistEntry[] = event.checklist ?? [];
   return checklist.length ? <span className="event-checklist-progress"><Check size={12} /> {progressText(checklist)}</span> : null;
+}
+
+function AlertChoice({ value, onChange }: { value: number; onChange: (minutes: number) => void }) {
+  const label = (minutes: number) => !minutes ? t('Al empezar') : minutes === DAY_BEFORE ? t('1 día antes') : minutes === 60 ? t('1 hora antes') : t`${minutes} minutos antes`;
+  return <div className="reminder-moment reminder-alert"><span>{t('Aviso')}</span><select aria-label={t('Aviso')} value={value} onChange={(event) => onChange(Number(event.target.value))}>{alertChoices.map((minutes) => <option key={minutes} value={minutes}>{label(minutes)}</option>)}</select></div>;
 }

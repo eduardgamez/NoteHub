@@ -124,10 +124,10 @@ public class NoteHubPlugin: CAPPlugin, CAPBridgedPlugin {
             }
             ReminderStore.items = next
             await ReminderStore.syncActivities(allowCreation: UIApplication.shared.applicationState == .active)
+            let upcoming = ReminderStore.planNotices(now: Date().timeIntervalSince1970)
             let center = UNUserNotificationCenter.current()
             center.getPendingNotificationRequests { pending in
                 center.removePendingNotificationRequests(withIdentifiers: pending.filter { $0.identifier.hasPrefix("task:") || $0.identifier.hasPrefix("event:") }.map(\.identifier))
-                let upcoming = next.filter { $0.due > Date().timeIntervalSince1970 }.sorted { $0.due < $1.due }.prefix(60)
                 var categories = next.filter { $0.kind == "event" }.map { item in
                     var actions = item.checklist.filter { !$0.done }.prefix(3).map { UNNotificationAction(identifier: "check:\($0.id)", title: "✓ \($0.text)", options: []) }
                     actions.append(UNNotificationAction(identifier: "delete", title: Interface.text("Borrar", "Delete"), options: .destructive))
@@ -135,9 +135,9 @@ public class NoteHubPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
                 categories.append(UNNotificationCategory(identifier: "notehub-reminder", actions: [], intentIdentifiers: [], options: .customDismissAction))
                 center.setNotificationCategories(Set(categories))
-                for item in upcoming {
-                    let content = ReminderStore.notificationContent(for: item)
-                    let date = Date(timeIntervalSince1970: item.due)
+                for (item, at) in upcoming {
+                    let content = ReminderStore.notificationContent(for: item, at: at)
+                    let date = Date(timeIntervalSince1970: at)
                     // Pin the time zone so the notice fires at the saved instant even after travelling or a zone change.
                     let components = Calendar.current.dateComponents([.timeZone, .year, .month, .day, .hour, .minute, .second], from: date)
                     center.add(UNNotificationRequest(identifier: item.id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false))) { error in

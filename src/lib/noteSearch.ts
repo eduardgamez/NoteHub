@@ -3,8 +3,10 @@ import type { CanvasBlock, Note } from '../types';
 export interface NoteMatch { note: Note; titleMatch: boolean; blocks: Array<{ block: CanvasBlock; snippet: string }> }
 
 /** Same length as the original, so positions found here are valid in the visible text. */
-const plain = (text: string) => [...text].map((letter) => { const base = letter.normalize('NFD')[0].toLowerCase(); return base.length === letter.length ? base : letter; }).join('');
+export const plain = (text: string) => [...text].map((letter) => { const base = letter.normalize('NFD')[0].toLowerCase(); return base.length === letter.length ? base : letter; }).join('');
 const withoutTags = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+
+export const searchWords = (query: string) => [...new Set(plain(query).split(/[^\p{L}\p{N}]+/u).filter(Boolean))];
 
 export function blockText(block: CanvasBlock): string {
   if (block.type === 'image') return withoutTags(block.caption ?? '');
@@ -27,14 +29,14 @@ function prepared(block: CanvasBlock) {
   return entry;
 }
 
-function snippetAt(text: string, position: number, length: number): string {
+export function snippetAt(text: string, position: number, length: number): string {
   const start = position <= length / 3 ? 0 : text.indexOf(' ', position - Math.floor(length / 3)) + 1 || position;
   return `${start ? '…' : ''}${text.slice(Math.min(start, position), Math.min(start, position) + length).trim()}${Math.min(start, position) + length < text.length ? '…' : ''}`;
 }
 
 /** Notes that contain every word of the query, in the title or the content. Accents and capitals do not matter. */
 export function searchNotes(notes: Note[], query: string, options: { snippetLength?: number; blocksPerNote?: number } = {}): NoteMatch[] {
-  const words = [...new Set(plain(query).split(/[^\p{L}\p{N}]+/u).filter(Boolean))];
+  const words = searchWords(query);
   if (!words.length) return [];
   const { snippetLength = 90, blocksPerNote = 1 } = options;
   const found: Array<NoteMatch & { score: number }> = [];

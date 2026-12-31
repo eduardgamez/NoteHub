@@ -31,7 +31,7 @@ try {
     state.setActiveView('calendar'); state.setAiOpen(false);
   });
   await page.getByRole('button', { name: 'Buscar', exact: true }).click();
-  await page.getByRole('searchbox', { name: 'Buscar en las notas' }).fill('zeppelin lago');
+  await page.getByRole('searchbox', { name: 'Buscar en todo' }).fill('zeppelin lago');
   const result = page.locator('.search-results button');
   await result.getByText(/cruzó el lago/).waitFor();
   assert.equal(await result.count(), 1);
