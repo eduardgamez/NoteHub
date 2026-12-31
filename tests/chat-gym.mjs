@@ -39,7 +39,7 @@ try {
  const routine = (exercise) => ({ text: 'Te dejo la rutina para aprobar.', proposals: [{ kind: 'gym.routine.save', title: 'Crear rutina Torso A', description: 'Basada en tus últimos entrenamientos.', after: '', payload: { name: 'Torso A', exercises: [{ exercise, targetSets: 4, repRange: '6-8', restSeconds: 120 }, { exercise: 'Remo con barra', targetSets: 3, repRange: '8-10' }] } }] });
  answers.push({ readWorkspace: ['gym'] }, routine('Press marciano'), routine('Press de banca'));
  await send('Créame una rutina de torso');
- await page.getByText('Press de banca: 4 × 6-8 · descanso 120 s').waitFor();
+ await page.getByText('Press de banca: 4 series · descanso 120 s').waitFor();
  assert.equal(requests.length, 3);
  assert.match(last('tool-status').join(), /Press marciano/);
  assert.equal(await page.getByRole('button', { name: 'Modificar', exact: true }).count(), 0);

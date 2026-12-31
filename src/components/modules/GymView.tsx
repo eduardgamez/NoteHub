@@ -21,7 +21,7 @@ import { bodyShare } from '../../gym/bodyweight';
 import { allExercises, exerciseCatalog, gymLabel } from '../../gym/catalog';
 import {
   DEFAULT_REST, bestWeights, completedSets, exerciseHistory, exerciseLog, finishedWorkout, lastSetAt, newWorkout, previousSets,
-  recordCounts, recordList, restsBefore, routineFromWorkout, savedSet, setInTheWay, tickSet, turnOf, weeklyTotals, workoutMinutes, workoutVolume,
+  recordCounts, recordList, restsBefore, routineFromWorkout, savedSet, setInTheWay, tickSet, turnOf, usualSets, weeklyTotals, workoutMinutes, workoutVolume,
 } from '../../gym/workout';
 import { useSheetKeyboard } from '../../gym/sheetKeyboard';
 import { ExerciseList, ExercisePicker } from './ExercisePicker';
@@ -168,10 +168,10 @@ export function GymView() {
       {!inPlace && tab === 'entrenar' && <SmoothList>
         <h2>{t('Rutinas')}</h2>
         {routines.map((routine) => <div className="gym-row" key={routine.id} {...swipeRoutine}>
-          <button className="gym-row-main" aria-label={t`Editar ${routine.name}`} onClick={() => setEditing(structuredClone(routine))}>
-            <strong>{routine.name}</strong>
-            <RoutineFigures routine={routine} names={names} />
-          </button>
+          <div className="gym-row-main">
+            <button type="button" className="gym-row-open" aria-label={t`Editar ${routine.name}`} onClick={() => setEditing(structuredClone(routine))}><strong>{routine.name}</strong></button>
+            {routine.exercises.length > 0 && <RoutineFigures routine={routine} names={names} onOpen={() => setEditing(structuredClone(routine))} />}
+          </div>
           <button className="gym-pill" aria-label={t`Empezar rutina ${routine.name}`} disabled={Boolean(active)} onClick={() => start(newWorkout(routine, workouts))}>{t('Empezar')}</button>
           <button type="button" className="swipe-action" aria-label={t`Borrar ${routine.name}`} onClick={() => { if (window.confirm(t('¿Eliminar esta rutina?'))) state.removeRoutine(routine.id); }}>{t('Borrar')}</button>
         </div>)}
@@ -185,7 +185,7 @@ export function GymView() {
     </div>
 
     {narrow && shown && <WorkoutSheet page={sheet}>{workoutDetail}<div className="gym-column" hidden={sheetPeeking}>{workout}</div></WorkoutSheet>}
-    {editing && <RoutineEditor routine={editing} existing={routines.some((item) => item.id === editing.id)} exercises={exercises} names={names} onCreate={createExercise} onClose={() => setEditing(null)} onSave={saveRoutine}
+    {editing && <RoutineEditor routine={editing} workouts={workouts} routines={routines} existing={routines.some((item) => item.id === editing.id)} exercises={exercises} names={names} onCreate={createExercise} onClose={() => setEditing(null)} onSave={saveRoutine}
       onDuplicate={(routine) => saveRoutine({ ...routine, id: crypto.randomUUID(), name: t`${routine.name} (copia)` })}
       onDelete={() => { if (window.confirm(t('¿Eliminar esta rutina?'))) { state.removeRoutine(editing.id); setEditing(null); } }} />}
   </main>;
@@ -498,24 +498,12 @@ function Grip({ name, drag, index, count, onMove }: { name: string; drag: Return
     onKeyDown={(event) => { const to = event.key === 'ArrowUp' ? index - 1 : event.key === 'ArrowDown' ? index + 1 : -1; if (to >= 0 && to < count) { event.preventDefault(); onMove(index, to); } }}><GripVertical size={20} /></button>;
 }
 
-/** The exercises of a routine as small pictures: those that fit in one line and how many are left. */
-function RoutineFigures({ routine, names }: { routine: Routine; names: ExerciseMap }) {
-  const line = useRef<HTMLSpanElement>(null);
-  const [room, setRoom] = useState(5);
-  useLayoutEffect(() => {
-    // Each one takes 36 px and 6 more to the next.
-    const measure = () => { if (line.current?.clientWidth) setRoom(Math.max(1, Math.floor((line.current.clientWidth + 6) / 42))); };
-    measure();
-    if (typeof ResizeObserver !== 'function') return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(line.current!);
-    return () => observer.disconnect();
-  }, []);
-  const all = routine.exercises, shown = all.length > room ? all.slice(0, room - 1) : all;
-  return <span className="gym-routine-figures" ref={line} title={all.map((item) => exerciseName(names, item.exerciseId)).join(', ')}>
-    {shown.map((item, index) => <ExerciseFigure key={entryKey(all, index)} exercise={names.get(item.exerciseId)} />)}
-    {shown.length < all.length && <span className="gym-figure">+{all.length - shown.length}</span>}
-  </span>;
+/** The exercises of a routine as small pictures, in one line that slides sideways when they do not fit. The names are for who cannot see them. */
+function RoutineFigures({ routine, names, onOpen }: { routine: Routine; names: ExerciseMap; onOpen: () => void }) {
+  const list = routine.exercises.map((item) => exerciseName(names, item.exerciseId)).join(', ');
+  return <div className="gym-routine-figures" role="img" aria-label={list} title={list} onClick={onOpen}>
+    {routine.exercises.map((item, index) => <ExerciseFigure key={entryKey(routine.exercises, index)} exercise={names.get(item.exerciseId)} />)}
+  </div>;
 }
 
 function SmoothList({ children }: { children: ReactNode }) {
@@ -524,8 +512,8 @@ function SmoothList({ children }: { children: ReactNode }) {
   return <div ref={list}>{children}</div>;
 }
 
-function RoutineEditor({ routine, existing, exercises, names, onClose, onSave, onDuplicate, onDelete, onCreate }: {
-  routine: Routine; existing: boolean; exercises: Exercise[]; names: ExerciseMap; onClose: () => void; onSave: (routine: Routine) => void;
+function RoutineEditor({ routine, workouts, routines, existing, exercises, names, onClose, onSave, onDuplicate, onDelete, onCreate }: {
+  routine: Routine; workouts: Workout[]; routines: Routine[]; existing: boolean; exercises: Exercise[]; names: ExerciseMap; onClose: () => void; onSave: (routine: Routine) => void;
   onDuplicate: (routine: Routine) => void; onDelete: () => void; onCreate: (name: string, category: string) => Exercise;
 }) {
   const [draft, setDraft] = useState(() => ({ ...routine, exercises: routine.exercises.map((item) => ({ ...item, id: item.id ?? crypto.randomUUID() })) }));
@@ -544,12 +532,11 @@ function RoutineEditor({ routine, existing, exercises, names, onClose, onSave, o
     <form className="gym-sheet" role="dialog" aria-label={t('Editar rutina')} onMouseDown={(event) => event.stopPropagation()} onSubmit={(event) => { event.preventDefault(); if (named.name) onSave(named); }}>
       <div className="gym-sheet-body" ref={body}>
         <div className="gym-session-head"><input aria-label={t('Nombre de rutina')} placeholder={t('Nombre de rutina')} autoFocus required value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /><button type="button" className="gym-icon" aria-label={t('Cerrar rutina')} onClick={close}><X size={17} /></button></div>
-        {draft.exercises.length > 0 && <div className="gym-routine-line gym-set-head"><span>{t('Ejercicio')}</span><span>{t('Series')}</span><span>{t('Reps')}</span><span /><span /></div>}
+        {draft.exercises.length > 0 && <div className="gym-routine-line gym-set-head"><span>{t('Ejercicio')}</span><span>{t('Series')}</span><span /><span /></div>}
         {draft.exercises.map((entry, index) => <div data-row key={entry.id}>
           <div className="gym-routine-line">
             <span><ExerciseFigure exercise={names.get(entry.exerciseId)} />{exerciseName(names, entry.exerciseId)}</span>
             <input aria-label={t('Series objetivo')} type="number" inputMode="numeric" min="1" max="20" required value={entry.targetSets} onFocus={(event) => event.target.select()} onChange={(event) => change(index, { targetSets: Math.min(20, Math.max(1, numberFrom(event.target))) })} />
-            <input aria-label={t('Rango de repeticiones')} required value={entry.repRange} onFocus={(event) => event.target.select()} onChange={(event) => change(index, { repRange: event.target.value })} />
             <RestButton seconds={entry.restSeconds} open={resting === entry.id} onToggle={() => setResting(resting === entry.id ? null : entry.id)} />
             <Grip name={exerciseName(names, entry.exerciseId)} drag={grip} index={index} count={draft.exercises.length} onMove={reorder} />
           </div>
@@ -563,6 +550,6 @@ function RoutineEditor({ routine, existing, exercises, names, onClose, onSave, o
       </div>
     </form>
     {picking && <ExercisePicker exercises={exercises} onCreate={onCreate} onClose={() => setPicking(false)}
-      onAdd={(ids) => { setDraft({ ...draft, exercises: [...draft.exercises, ...ids.map((exerciseId) => ({ id: crypto.randomUUID(), exerciseId, targetSets: 3, repRange: '8-12' }))] }); setPicking(false); }} />}
+      onAdd={(ids) => { setDraft({ ...draft, exercises: [...draft.exercises, ...ids.map((exerciseId) => ({ id: crypto.randomUUID(), exerciseId, targetSets: usualSets(exerciseId, draft.exercises, workouts, routines), repRange: '8' }))] }); setPicking(false); }} />}
   </div>;
 }

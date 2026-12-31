@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bestWeights, completedSets, exerciseHistory, exerciseLog, finishedWorkout, lastSetAt, newWorkout, personalRecords, recordCounts, restsBefore, routineFromWorkout, setInTheWay, tickSet, weeklyTotals, workoutVolume } from './workout';
+import { bestWeights, completedSets, exerciseHistory, exerciseLog, finishedWorkout, lastSetAt, newWorkout, personalRecords, recordCounts, restsBefore, routineFromWorkout, setInTheWay, tickSet, usualSets, weeklyTotals, workoutVolume } from './workout';
 import { lastBodyweight } from './bodyweight';
 import type { Workout } from '../types';
 const past: Workout = { id: 'past', title: 'Sesión', startedAt: '2026-09-01T10:00:00Z', exercises: [{ exerciseId: 'press', sets: [{ id: 'valid', reps: 8, weight: 20, rir: 2, completed: true }, { id: 'draft', reps: 10, weight: 100, completed: false }] }] };
@@ -37,6 +37,8 @@ describe('workout summaries and session creation', () => {
     const next = newWorkout({ ...routine, exercises: [...routine.exercises, routine.exercises[0]] }, workouts);
     expect(next.exercises.map((item) => item.sets[0].weight)).toEqual([60, 40, 40]);
     expect(new Set(next.exercises.map((item) => item.id)).size).toBe(3);
+    const entry = (targetSets: number) => ({ exerciseId: 'press', targetSets, repRange: '8' }), other = { id: 'r', name: 'r', exercises: [entry(5)] };
+    expect([usualSets('press', [entry(4), entry(2)], workouts, [other]), usualSets('press', [], workouts, [other]), usualSets('press', [], [], [other]), usualSets('row', [], workouts, [other])]).toEqual([2, 1, 5, 3]);
     expect(recordCounts([workouts[0], day('2', [log(60), log(70)])]).get('2')).toBe(1);
     expect(exerciseHistory('press', workouts)).toHaveLength(2);
   });

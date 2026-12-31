@@ -5,6 +5,9 @@ const DRAG_START = 8;
 /** The left edge belongs to the system's own swipe. */
 const EDGE = 24;
 
+/** Pictures of a routine that do not fit and slide by themselves: a finger on them moves nothing else. */
+export const onSlidingFigures = (target: Element) => { const line = target.closest('.gym-routine-figures'); return Boolean(line && line.scrollWidth > line.clientWidth + 1); };
+
 /** Rows that follow the finger to the left and leave a button in the gap (`.swipe-action`). One is open at a time, and only the button acts. */
 export function useSwipeRows() {
   const open = useRef<HTMLElement | null>(null);
@@ -44,6 +47,7 @@ export function useSwipeRows() {
     onPointerDown(event: PointerEvent<HTMLElement>) {
       const row = event.currentTarget;
       if (event.pointerType === 'mouse' || !event.isPrimary || event.clientX < EDGE || (event.target as HTMLElement).closest('.gym-menu, .gym-menu-shade')) return;
+      if (open.current !== row && onSlidingFigures(event.target as Element)) return;
       press.current = { row, id: event.pointerId, x: event.clientX, y: event.clientY, from: open.current === row ? WIDTH : 0, dragging: false };
     },
     onPointerMove(event: PointerEvent<HTMLElement>) {
