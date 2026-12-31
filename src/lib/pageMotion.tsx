@@ -60,6 +60,35 @@ export function movePage(move: PageMove, update: () => void) {
   animation.onfinish = end;
 }
 
+/**
+ * Goes back with the finger: the page left is a picture that follows it over the previous one, already in place.
+ * Where pages change without movement, going back waits until the finger lets go.
+ */
+export function dragPage(back: () => void, reopen: () => void) {
+  finish?.();
+  const before = document.querySelector<HTMLElement>('.project-workspace');
+  if (!matches(NARROW) || !animates(before)) return { move() {}, end(leave: boolean) { if (leave) back(); } };
+  const { picture, place } = pictureOf(before);
+  flushSync(back);
+  Object.assign(picture.style, { zIndex: '30', boxShadow: SHADOW });
+  before.after(picture);
+  place();
+  const clear = () => { if (finish === clear) finish = null; picture.remove(); };
+  finish = clear;
+  return {
+    move(x: number) { picture.style.transform = `translateX(${x}px)`; },
+    end(leave: boolean) {
+      if (finish !== clear) return;
+      const { away, duration, easing } = MOVES.pop;
+      picture.animate({ transform: leave ? away : 'none' }, { duration, easing, fill: 'forwards' }).onfinish = () => {
+        if (finish !== clear) return;
+        if (!leave) flushSync(reopen);
+        clear();
+      };
+    },
+  };
+}
+
 /** A short step to one side, for what changes within a page: another day, month or section. */
 export function stepAside(element: Element | null, direction: number) {
   if (!direction || !animates(element)) return;

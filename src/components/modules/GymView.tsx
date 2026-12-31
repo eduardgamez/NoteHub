@@ -2,6 +2,7 @@ import { SlidingSet } from '../SlidingSet';
 import { useSwipeRows } from '../../gym/swipeRow';
 import { TabHeader } from '../PageHeader';
 import { movePage, SheetExit, stepAside } from '../../lib/pageMotion';
+import { useSwipeBack } from '../../lib/swipeBack';
 import { monday } from '../../lib/dates';
 import { followWebKeyboard, keepAboveKeyboard } from '../../native/keyboard';
 import { locale, t } from '../../i18n';
@@ -81,6 +82,9 @@ export function GymView() {
     movePage('push', () => { if (shown) setPeek({ workout: shown.id, exercise }); else setDetail(exercise); });
   }
 
+  const closeExercise = () => { if (shown) setPeek(null); else setDetail(null); };
+  useSwipeBack(page, '.gym-peek', peeking, closeExercise, () => { if (shown) setPeek(peek); else setDetail(detail); });
+
   // Library exercises join the synced workspace once they are part of something saved.
   function keep(ids: string[]) {
     for (const id of new Set(ids)) {
@@ -122,7 +126,7 @@ export function GymView() {
   function saveRoutine(routine: Routine) { keep(routine.exercises.map((item) => item.exerciseId)); state.upsertRoutine(routine); setEditing(null); }
 
   return <main ref={page} className={`page gym-app ${shown ? 'gym-session' : ''}`}>
-    {peeked && <div className="gym-column gym-peek"><ExerciseDetail key={peeked.id} exercise={peeked} workouts={workouts} backLabel={shown ? t('Volver al entrenamiento') : tab === 'ejercicios' ? t('Volver a ejercicios') : t('Volver')} onBack={() => movePage('pop', () => { if (shown) setPeek(null); else setDetail(null); })} /></div>}
+    {peeked && <div className="gym-column gym-peek"><ExerciseDetail key={peeked.id} exercise={peeked} workouts={workouts} backLabel={shown ? t('Volver al entrenamiento') : tab === 'ejercicios' ? t('Volver a ejercicios') : t('Volver')} onBack={() => movePage('pop', closeExercise)} /></div>}
     <div className="gym-column" hidden={peeking}>
       {!session && correcting && <WorkoutCorrection key={correcting.id} saved={correcting} names={names} exercises={exercises} workouts={workouts} onExercise={openExercise} onCreate={createExercise} onClose={closeCorrection} onSave={saveCorrection}
         onRoutine={(workout) => setEditing(routineFromWorkout(workout))}
