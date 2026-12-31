@@ -277,7 +277,7 @@ describe('hours of the day view', () => {
 describe('double tap', () => {
   it('creates on the touched day, and a single tap or an existing event does not', () => {
     render(<CalendarView />);
-    const today = new Date(), column = document.querySelector<HTMLElement>('.day-column.current')!, count = document.querySelectorAll('.time-column span').length;
+    const today = new Date(), column = document.querySelector<HTMLElement>('.day-column.current')!, count = document.querySelectorAll('.time-column [data-hour]').length;
     const first = Number(document.querySelector<HTMLElement>('.time-column span')!.dataset.hour);
     column.getBoundingClientRect = () => ({ top: 0, height: count * 60 }) as DOMRect;
     const y = (17 - first) * 60 + 34;

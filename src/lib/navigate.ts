@@ -20,4 +20,4 @@ export function navigate(view: AppView) {
 /** The logo: today, in the calendar. The calendar listens in case it is already open on another day. */
 export const HOME_EVENT = 'notehub-home';
 export function goHome() { navigate('calendar'); window.dispatchEvent(new Event(HOME_EVENT)); }
-export const isProjectView = (view: AppView) => view === 'note' || view === 'project' || view === 'context';
+export const isProjectView = (view: AppView) => view === 'note' || view === 'project';

@@ -161,7 +161,7 @@ export interface PendingProposal {
   createdAt: number;
 }
 
-export type AppView = 'note' | 'project' | 'calendar' | 'gym' | 'settings' | 'context' | 'profile' | 'projects' | 'search';
+export type AppView = 'note' | 'project' | 'calendar' | 'gym' | 'settings' | 'profile' | 'projects' | 'search';
 
 export interface SyncCursor { userId: string; at: string }
 

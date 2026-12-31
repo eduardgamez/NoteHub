@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ChevronDown, Eye, EyeOff } from 'lucide-react';
 import { t } from '../../i18n';
 import { accountError } from '../../sync/accountError';
+import { Fold } from '../Fold';
 import { cloudSync, type CloudSyncStatus } from '../../sync/cloudSync';
 
 function PasswordField({ label, value, onChange, autoComplete, minLength }: { label: string; value: string; onChange: (value: string) => void; autoComplete: 'current-password' | 'new-password'; minLength?: number }) {
@@ -28,7 +29,9 @@ export function AccountSettings() {
   const [emailProof, setEmailProof] = useState('');
   const [password, setPassword] = useState('');
   const [repeated, setRepeated] = useState('');
-  const [message, setMessage] = useState('');
+  // The text stays while its place closes.
+  const [message, showMessage] = useState({ text: '', open: false });
+  const setMessage = (text: string) => showMessage((last) => ({ text: text || last.text, open: Boolean(text) }));
   const activity = useSyncExternalStore(cloudSync.onActivity, cloudSync.activity);
   const online = useOnline();
   useEffect(() => { void cloudSync.status().then(setStatus).catch(() => setStatus({ configured: cloudSync.configured, connected: false })); }, []);
@@ -76,14 +79,14 @@ export function AccountSettings() {
       <div className="account-row"><span className="provider-logo" aria-hidden="true">{(status.email?.[0] ?? 'N').toUpperCase()}</span><span className="account-who"><strong>{status.email ?? t('Sesión iniciada')}</strong><small role="status" className={sync}>{!online ? t('Sin conexión. Los cambios se enviarán después') : activity === 'syncing' ? t('Sincronizando…') : activity === 'synced' ? t('Sesión iniciada y todo sincronizado') : t('Hay cambios pendientes. Se reintenta solo')}</small></span>
         <button className="secondary-button" type="button" disabled={busy} onClick={() => void signOut()}>{t('Cerrar sesión')}</button></div>
       <button type="button" className="account-disclosure" aria-expanded={changing} onClick={() => { setChanging(!changing); setPassword(''); setRepeated(''); setMessage(''); }}>{t('Cambiar contraseña')}<ChevronDown size={18} /></button>
-      {changing && <form onSubmit={changePassword}>
+      <Fold open={changing}><form onSubmit={changePassword}>
         {/* Tells password managers which account this is; without it they write the email somewhere else. */}
         <input type="email" autoComplete="username" value={status.email ?? ''} readOnly hidden />
         <PasswordField label={t('Contraseña nueva')} value={password} onChange={setPassword} autoComplete="new-password" minLength={12} />
         <PasswordField label={t('Repite la contraseña')} value={repeated} onChange={setRepeated} autoComplete="new-password" minLength={12} />
         <small>{t('Al menos 12 caracteres.')}</small>
         <button className="primary-button" type="submit" disabled={busy}>{t('Guardar contraseña')}</button>
-      </form>}
+      </form></Fold>
     </>}
     {status?.configured && !status.connected && (!signingIn ? <button className="primary-button" type="button" onClick={() => { setSigningIn(true); setMessage(''); }}>{t('Iniciar sesión')}</button> : <form onSubmit={signIn}>
       <input type="email" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={email} onChange={(event) => { setEmail(event.target.value); setCodeSent(false); }} placeholder="tu@correo.com" aria-label={t('Correo')} />
@@ -91,6 +94,6 @@ export function AccountSettings() {
       <div><button className="primary-button" type="submit" disabled={busy}>{busy ? t('Conectando…') : passwordMode ? t('Entrar') : codeSent ? t('Comprobar') : t('Enviar correo')}</button>
         <button className="secondary-button" type="button" disabled={busy} onClick={() => { setPasswordMode(!passwordMode); setCodeSent(false); setMessage(''); }}>{passwordMode ? t('Entrar con un correo') : t('Usar contraseña')}</button></div>
     </form>)}
-    {message && <p role="status">{message}</p>}
+    <Fold open={message.open}><p role="status">{message.text}</p></Fold>
   </section>;
 }
