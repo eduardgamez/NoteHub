@@ -376,8 +376,10 @@ h1, h2, h3 { text-wrap: balance; }
 @media (hover: hover) { .canvas-toolbar button:hover:not(:disabled, .active) { background: var(--hover); color: var(--text); } }
 @container (max-width: 600px) {
   .canvas-toolbar { width: calc(100% - 20px); max-width: 440px; }
-  .tool-group { flex: 5; }.add-tools { flex: 7; }
-  .canvas-toolbar button { flex: 1 1 0; width: 0; height: 44px; border-radius: 22px; }
+  /* More tools than fit: the bar slides sideways. */
+  .canvas-toolbar { overscroll-behavior-x: contain; }
+  .tool-group { flex: none; }
+  .canvas-toolbar button { flex: none; width: 42px; }
   .tool-divider { margin: 0 2px; }
 }
 /* These labels live on the document, which phones show at under half its size. */
@@ -390,11 +392,13 @@ h1, h2, h3 { text-wrap: balance; }
 .document-mode .add-item { margin: 8px 0 0 31px; font-size: 20px; }
 .document-mode .code-block { border-radius: 14px; }
 .selection-bar { position: absolute; z-index: 26; bottom: calc(16px + var(--safe-b)); left: 50%; padding: 5px 5px 5px 18px; display: flex; align-items: center; gap: 2px; border-radius: 28px; background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow); font-size: 15px; font-weight: 600; white-space: nowrap; transform: translateX(-50%); animation: selection-in .18s var(--ease); }
+.ink-selection-bar > button > i { width: 22px; height: 22px; border: 2px solid currentColor; border-radius: 50%; }
+.ink-selection-colors { position: absolute; bottom: calc(100% + 8px); left: 50%; padding: 12px; border-radius: 22px; background: var(--panel-raised); color: var(--text); box-shadow: var(--shadow); transform: translateX(-50%); }
 @keyframes selection-in { from { opacity: 0; transform: translate(-50%, 14px); } }
 .selection-bar span { margin-right: 8px; }
 .selection-bar button { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: inherit; }
 .selection-bar button.drag { cursor: grab; touch-action: none; }
-.document-mode.has-selection .canvas-toolbar { visibility: hidden; }
+.document-mode:is(.has-selection, .has-ink-selection) .canvas-toolbar { visibility: hidden; }
 .document-mode.has-selection .block-chrome { display: none; }
 @media (hover: hover) { .selection-bar button:hover { background: rgb(128 128 128 / .28); } }
 @media (pointer: coarse) { .has-selection .canvas-block > * { pointer-events: none; } .has-selection .canvas-block { user-select: none; -webkit-user-select: none; } }

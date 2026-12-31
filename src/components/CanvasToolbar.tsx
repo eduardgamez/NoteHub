@@ -1,22 +1,16 @@
 import { t } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Braces, CheckSquare, Eraser, Image, MousePointer2, Pencil, Redo2, SquareDashed, Table2, Trash2, Type, Undo2 } from 'lucide-react';
+import { Braces, CheckSquare, Eraser, Image, LassoSelect, MousePointer2, Pencil, Redo2, SquareDashed, Table2, Trash2, Type, Undo2 } from 'lucide-react';
 import { useWorkspace } from '../store/useWorkspace';
 import { useTouch } from '../lib/responsive';
+import { strokeColors } from '../lib/inkColors';
 import type { BlockType } from '../types';
 
 interface CanvasToolbarProps {
   addBlock: (type: BlockType) => void;
   onImage: () => void;
 }
-
-const strokeColors = [
-  { name: t('Negro'), value: '#252523' }, { name: t('Gris'), value: '#747474' },
-  { name: t('Rojo'), value: '#b64a48' }, { name: t('Naranja'), value: '#ca7834' },
-  { name: t('Amarillo'), value: '#a47b22' }, { name: t('Verde'), value: '#477c63' },
-  { name: t('Azul'), value: '#315c8f' }, { name: t('Morado'), value: '#7855a1' },
-];
 
 export function CanvasToolbar({ addBlock, onImage }: CanvasToolbarProps) {
   const touch = useTouch();
@@ -80,6 +74,7 @@ export function CanvasToolbar({ addBlock, onImage }: CanvasToolbarProps) {
       <button className={tool === 'select' ? 'active' : ''} onClick={() => setTool('select')} title={touch ? t('Seleccionar') : t('Seleccionar (V)')}><MousePointer2 size={17} /></button>
       <button ref={pencilRef} className={tool === 'ink' ? 'active' : ''} onClick={() => chooseDrawingTool('ink')} title={touch ? t('Dibujar') : t('Dibujar (D)')} aria-expanded={optionsOpen === 'ink'}><Pencil size={17} /></button>
       <button ref={eraserRef} className={tool === 'eraser' ? 'active' : ''} onClick={() => chooseDrawingTool('eraser')} title={touch ? t('Borrar trazos') : t('Borrar trazos (E)')} aria-expanded={optionsOpen === 'eraser'}><Eraser size={17} /></button>
+      <button className={tool === 'lasso' ? 'active' : ''} onClick={() => setTool('lasso')} title={touch ? t('Seleccionar dibujos') : t('Seleccionar dibujos (L)')}><LassoSelect size={17} /></button>
       <button disabled={!canUndo} onClick={() => undo(activeNoteId)} title={touch ? t('Deshacer') : t('Deshacer (⌘Z)')}><Undo2 size={16} /></button>
       <button disabled={!canRedo} onClick={() => redo(activeNoteId)} title={touch ? t('Rehacer') : t('Rehacer (⇧⌘Z)')}><Redo2 size={16} /></button>
     </div>

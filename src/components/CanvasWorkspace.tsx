@@ -1,11 +1,12 @@
 import { t } from '../i18n';
-import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Copy, GripVertical, Trash2, X } from 'lucide-react';
 import { AIMark } from './AIMark';
 import { useWorkspace } from '../store/useWorkspace';
 import { captureTextSelection } from '../ai/textSelection';
-import type { AITextSelection, BlockType, CanvasBlock, Point } from '../types';
+import type { AITextSelection, BlockType, CanvasBlock, InkStroke, Point } from '../types';
+import { strokeColors } from '../lib/inkColors';
 import { makeBlock } from '../lib/blockFactory';
 import { blockRows, findBlockDrop, moveBlocks, sameArrangement, type DropTarget } from '../lib/blockLayout';
 import { BlockCard } from './BlockCard';
@@ -13,7 +14,7 @@ import { CanvasToolbar } from './CanvasToolbar';
 import { InkLayer } from './InkLayer';
 import { isNativeIOS } from '../native/bridge';
 import { holdPage } from '../native/keyboard';
-import { documentPageWidth, documentPoint, documentRowWidth, documentSideCrop, fitDocumentScale, projectStroke, readDocumentLayout, readDocumentScale, strokeIntersectsRect, type DocumentLayout, type DocumentRect } from '../lib/documentInk';
+import { documentPageWidth, documentPoint, documentRowWidth, documentSideCrop, fitDocumentScale, pageStroke, projectStroke, readDocumentLayout, readDocumentScale, scalePoints, strokeIntersectsRect, strokesBox, type DocumentLayout, type DocumentRect } from '../lib/documentInk';
 
 const isTextField = (element: Element | null): element is HTMLElement => element instanceof HTMLElement && (element.isContentEditable || element.tagName === 'TEXTAREA' || element.tagName === 'INPUT');
 
@@ -46,13 +47,14 @@ export function CanvasWorkspace() {
   const dragRef = useRef<{ blockId: string; blockIds: string[]; startX: number; startY: number; clientX: number; clientY: number; grabOffset: number; moved: boolean; drop: DropTarget | null } | null>(null);
   const marqueeRef = useRef<{ pointerId: number; start: Point; dragging: boolean } | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
-  const inkMoveRef = useRef<{ pointerId: number; startX: number; startY: number; ids: string[] } | null>(null);
+  const inkEditRef = useRef<{ pointerId: number; startX: number; startY: number; resize: boolean } | null>(null);
   const crossTextRangeRef = useRef<Range | null>(null);
   const crossTextToolsRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState<{ blockIds: string[]; mark: DocumentRect | null; slot: boolean } | null>(null);
   const [marquee, setMarquee] = useState<DocumentRect | null>(null);
   const [selectedStrokeIds, setSelectedStrokeIds] = useState<string[]>([]);
-  const [inkMove, setInkMove] = useState<{ ids: string[]; dx: number; dy: number } | null>(null);
+  const [inkEdit, setInkEdit] = useState<{ dx: number; dy: number; scale: number } | null>(null);
+  const [inkColorsOpen, setInkColorsOpen] = useState(false);
   const [layout, setLayout] = useState<DocumentLayout>({});
   const [availableWidth, setAvailableWidth] = useState(0);
   const [pageHeight, setPageHeight] = useState(0);
@@ -62,7 +64,14 @@ export function CanvasWorkspace() {
     const minimums = row.columns.map((column) => columnMinWidth(column.blocks, documentRowWidth(row.columns.length)));
     return { ...row, minimums, width: documentRowWidth(row.columns.length, minimums) };
   });
-  const pageWidth = documentPageWidth(rows.map((row) => row.width));
+  const placedStrokes = useMemo(() => note.strokes.map((stroke) => projectStroke(stroke, note.blocks, layout)).filter((stroke) => stroke !== null), [note.strokes, note.blocks, layout]);
+  // The page always reaches its drawings, so removing blocks never cuts them off.
+  const inkArea = useMemo(() => strokesBox(placedStrokes), [placedStrokes]);
+  const inkRight = inkArea ? inkArea.x + inkArea.width : 0;
+  const blocksWidth = documentPageWidth(rows.map((row) => row.width));
+  const pageWidth = inkRight > blocksWidth + 40 ? Math.ceil(inkRight) : blocksWidth;
+  const inkHeight = inkArea ? Math.ceil(inkArea.y + inkArea.height + 60) : undefined;
+  const selectedStrokes = placedStrokes.filter((stroke) => selectedStrokeIds.includes(stroke.id));
   const documentZoom = fitDocumentScale(availableWidth);
   const sideCrop = documentSideCrop(availableWidth, documentZoom);
   const frameWidth = pageWidth * documentZoom - 2 * sideCrop;
@@ -82,18 +91,38 @@ export function CanvasWorkspace() {
   const undo = useWorkspace((state) => state.undo);
   const redo = useWorkspace((state) => state.redo);
   const moveStrokes = useWorkspace((state) => state.moveStrokes);
+  const replaceStrokes = useWorkspace((state) => state.replaceStrokes);
 
-  useEffect(() => { setSelectedStrokeIds([]); setMarquee(null); setInkMove(null); marqueeRef.current = null; inkMoveRef.current = null; dragRef.current = null; setDragging(null); }, [note.id]);
+  useEffect(() => { setSelectedStrokeIds([]); setMarquee(null); setInkEdit(null); marqueeRef.current = null; inkEditRef.current = null; dragRef.current = null; setDragging(null); }, [note.id]);
+
+  // Drawings used to hang from a block. Once the page has settled they are
+  // fixed where they are seen, and from then on no block moves them.
+  useEffect(() => {
+    if (!note.strokes.some((stroke) => stroke.space !== 'document') || !note.blocks.every((block) => layout[block.id])) return;
+    let timer = 0;
+    const pin = () => {
+      const page = pageRef.current;
+      if (!page) return;
+      if (document.fonts?.status === 'loading' || [...page.querySelectorAll('img')].some((image) => !image.complete)) { timer = window.setTimeout(pin, 400); return; }
+      const now = readDocumentLayout(page);
+      useWorkspace.getState().pinStrokes(note.id, note.strokes.filter((stroke) => stroke.space !== 'document').flatMap((stroke) => {
+        const placed = projectStroke(stroke, note.blocks, now);
+        return placed ? [pageStroke(placed, note.blocks, now)] : [];
+      }));
+    };
+    timer = window.setTimeout(pin, 400);
+    return () => window.clearTimeout(timer);
+  }, [note.id, note.strokes, note.blocks, layout]);
 
   useEffect(() => {
-    if (tool !== 'ink') return;
+    if (tool !== 'ink' && tool !== 'lasso') return;
     const focused = document.activeElement;
     if (focused instanceof HTMLElement && pageRef.current?.contains(focused)) focused.blur();
     window.getSelection()?.removeAllRanges();
   }, [tool, note.id]);
 
   useEffect(() => {
-    if (tool !== 'ink' && tool !== 'eraser') return;
+    if (tool !== 'ink' && tool !== 'eraser' && tool !== 'lasso') return;
     const viewport = viewportRef.current;
     if (!viewport) return;
     // While the pen is on the page nothing scrolls, so a resting palm cannot
@@ -271,17 +300,16 @@ export function CanvasWorkspace() {
       if (event.key === 'Escape' && (selectedIds.length || activeBlockId || selectedStrokeIds.length)) { clearSelection(); setSelectedStrokeIds([]); setMarquee(null); return; }
       const target = event.target as HTMLElement;
       if (target.isContentEditable || target.tagName === 'TEXTAREA' || target.tagName === 'INPUT') return;
-      if ((event.key === 'Delete' || event.key === 'Backspace') && selectedIds.length) removeSelectedBlocks();
-      if (event.key.toLowerCase() === 'v') setTool('select');
-      if (event.key.toLowerCase() === 'd') setTool('ink');
-      if (event.key.toLowerCase() === 'e') setTool('eraser');
+      if (event.key === 'Delete' || event.key === 'Backspace') { if (selectedIds.length) removeSelectedBlocks(); else if (selectedStrokeIds.length) { replaceStrokes(note.id, selectedStrokeIds, []); setSelectedStrokeIds([]); } }
+      const picked = event.metaKey || event.ctrlKey ? undefined : ({ v: 'select', d: 'ink', e: 'eraser', l: 'lasso' } as const)[event.key.toLowerCase()];
+      if (picked) { setTool(picked); setSelectedStrokeIds([]); }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'c') copySelectedBlocks();
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'v') pasteBlocks();
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); if (event.shiftKey) redo(note.id); else undo(note.id); }
     };
     window.addEventListener('keydown', keydown);
     return () => window.removeEventListener('keydown', keydown);
-  }, [activeBlockId, clearSelection, copySelectedBlocks, note.id, pasteBlocks, redo, removeSelectedBlocks, selectedIds.length, selectedStrokeIds.length, setTool, undo]);
+  }, [activeBlockId, clearSelection, copySelectedBlocks, note.id, pasteBlocks, redo, removeSelectedBlocks, replaceStrokes, selectedIds.length, selectedStrokeIds, setTool, undo]);
 
   function addBlock(type: BlockType) {
     const block = makeBlock(type, 0, 0);
@@ -380,19 +408,57 @@ export function CanvasWorkspace() {
     useWorkspace.getState().moveBlocks(note.id, drag.blockIds, drag.drop);
   }, [note.id]);
 
-  const selectedStrokes = note.strokes.filter((stroke) => selectedStrokeIds.includes(stroke.id)).map((stroke) => projectStroke(stroke, note.blocks, layout)).filter((stroke) => stroke !== null);
-  const strokeBox = selectedStrokes.length ? selectedStrokes.reduce<DocumentRect>((box, stroke) => {
-    const right = Math.max(box.x + box.width, stroke.bounds.x + stroke.bounds.width);
-    const bottom = Math.max(box.y + box.height, stroke.bounds.y + stroke.bounds.height);
-    const x = Math.min(box.x, stroke.bounds.x);
-    const y = Math.min(box.y, stroke.bounds.y);
-    return { x, y, width: right - x, height: bottom - y };
-  }, { ...selectedStrokes[0].bounds }) : null;
+  const strokeBox = strokesBox(selectedStrokes);
+  const shownBox = strokeBox && inkEdit ? { x: strokeBox.x + inkEdit.dx, y: strokeBox.y + inkEdit.dy, width: (strokeBox.width - 16) * inkEdit.scale + 16, height: (strokeBox.height - 16) * inkEdit.scale + 16 } : strokeBox;
+
+  function startInkEdit(event: ReactPointerEvent<HTMLElement>, resize: boolean) {
+    if (event.button !== 0 || inkEditRef.current) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    inkEditRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, resize };
+  }
+
+  function inkEditAt(event: ReactPointerEvent<HTMLElement>) {
+    const edit = inkEditRef.current;
+    if (!strokeBox || edit?.pointerId !== event.pointerId) return null;
+    const dx = (event.clientX - edit.startX) / documentZoom, dy = (event.clientY - edit.startY) / documentZoom;
+    if (!edit.resize) {
+      // The drawing can go down as far as wanted, but never off the other edges.
+      return { dx: Math.round(Math.max(-strokeBox.x, Math.min(Math.max(0, pageWidth - strokeBox.x - strokeBox.width), dx))), dy: Math.round(Math.max(-strokeBox.y, dy)), scale: 1 };
+    }
+    const width = Math.max(1, strokeBox.width - 16), height = Math.max(1, strokeBox.height - 16);
+    const scale = ((width + dx) * width + (height + dy) * height) / (width * width + height * height);
+    const largest = Math.max(1, (pageWidth - strokeBox.x - 16) / width);
+    return { dx: 0, dy: 0, scale: Math.max(Math.min(1, 12 / Math.max(width, height)), Math.min(largest, scale)) };
+  }
+
+  function endInkEdit(event: ReactPointerEvent<HTMLElement>) {
+    const edit = inkEditAt(event);
+    if (inkEditRef.current?.pointerId !== event.pointerId) return;
+    inkEditRef.current = null;
+    setInkEdit(null);
+    if (!edit || !strokeBox || event.type === 'pointercancel') return;
+    if (edit.scale === 1) { moveStrokes(note.id, selectedStrokes.map((stroke) => stroke.id), edit.dx, edit.dy); return; }
+    const origin = { x: strokeBox.x + 8, y: strokeBox.y + 8 };
+    changeStrokes((stroke) => ({ ...stroke, width: stroke.width * edit.scale, points: scalePoints(stroke.points, origin, edit.scale) }));
+  }
+
+  function changeStrokes(change: (stroke: InkStroke) => InkStroke, keep = false) {
+    const changed = selectedStrokes.map((stroke) => ({ ...pageStroke(change(stroke), note.blocks, layout), id: crypto.randomUUID() }));
+    replaceStrokes(note.id, keep ? [] : selectedStrokes.map((stroke) => stroke.id), changed);
+    setSelectedStrokeIds(changed.map((stroke) => stroke.id));
+  }
+
+  function removeSelectedStrokes() {
+    replaceStrokes(note.id, selectedStrokes.map((stroke) => stroke.id), []);
+    setSelectedStrokeIds([]);
+  }
 
   const selection = note.blocks.filter((block) => selectedIds.includes(block.id));
   const movable = selection.find((block) => !block.isTitle);
 
-  return <main className={`canvas-shell document-mode tool-${tool} ${documentFitted ? 'document-fitted' : 'document-zoomed'} ${selection.length ? 'has-selection' : ''}`} data-document-scale={documentZoom}>
+  return <main className={`canvas-shell document-mode tool-${tool} ${documentFitted ? 'document-fitted' : 'document-zoomed'} ${selection.length ? 'has-selection' : selectedStrokes.length ? 'has-ink-selection' : ''}`} data-document-scale={documentZoom}>
     <CanvasToolbar addBlock={addBlock} onImage={() => imageRef.current?.click()} />
     <input ref={imageRef} hidden type="file" accept="image/*" onChange={(event) => { addImage(event.target.files?.[0]); event.target.value = ''; }} />
     <div ref={viewportRef} className="document-viewport" onPointerDownCapture={(event) => {
@@ -406,7 +472,7 @@ export function CanvasWorkspace() {
       setSelectedStrokeIds([]);
       if (event.target.closest('.canvas-block')) return;
       clearSelection();
-      if (event.target.closest('.ink-layer')) {
+      if (tool !== 'lasso' && event.target.closest('.ink-layer')) {
         const point = toPage(event.clientX, event.clientY);
         const block = note.blocks.find((item) => {
           const rect = layout[item.id];
@@ -444,7 +510,7 @@ export function CanvasWorkspace() {
       if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
     }}>
       <div className="document-page-frame" style={{ width: frameWidth, height: pageHeight ? pageHeight * documentZoom : undefined }}>
-      <article ref={pageRef} className="document-page" style={{ width: pageWidth, minWidth: pageWidth, maxWidth: pageWidth, marginLeft: -sideCrop, transform: `scale(${documentZoom})`, '--doc-zoom': documentZoom } as CSSProperties}>
+      <article ref={pageRef} className="document-page" style={{ width: pageWidth, minWidth: pageWidth, maxWidth: pageWidth, minHeight: inkHeight, marginLeft: -sideCrop, transform: `scale(${documentZoom})`, '--doc-zoom': documentZoom } as CSSProperties}>
         <div className="document-blocks">
           {rows.map((row) => <div className="document-block-row" data-row-id={row.id} key={row.id} style={{ width: row.width }}>
             {row.columns.map((column, index) => <div className={`document-block-column ${column.blocks.some((block) => block.type === 'table') ? 'has-table' : ''}`} key={column.id} style={{ minWidth: row.minimums[index] }}>
@@ -453,29 +519,10 @@ export function CanvasWorkspace() {
           </div>)}
         </div>
         {dragging?.mark && <div className={`block-drop-mark ${dragging.slot ? 'slot' : ''}`} style={{ left: dragging.mark.x, top: dragging.mark.y, width: dragging.mark.width, height: dragging.mark.height }} />}
-        <InkLayer noteId={note.id} mode={tool} toWorld={toPage} layout={layout} moving={inkMove} />
+        <InkLayer noteId={note.id} mode={tool} toWorld={toPage} layout={layout} moving={inkEdit && strokeBox ? { ids: selectedStrokeIds, transform: `translate(${inkEdit.dx + (strokeBox.x + 8) * (1 - inkEdit.scale)} ${inkEdit.dy + (strokeBox.y + 8) * (1 - inkEdit.scale)}) scale(${inkEdit.scale})` } : null} onLasso={(ids) => { setInkColorsOpen(false); setSelectedStrokeIds(ids); }} />
         {marquee && <div className="ink-selection-marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.width, height: marquee.height }} />}
-        {strokeBox && <div className={`ink-selection-box ${strokeBox.x + strokeBox.width + 34 > pageWidth ? 'handle-left' : ''}`} role="group" aria-label={t('Dibujo seleccionado')} style={{ left: strokeBox.x + (inkMove?.dx ?? 0), top: strokeBox.y + (inkMove?.dy ?? 0), width: strokeBox.width, height: strokeBox.height }}>
-          <button type="button" className="ink-move-handle" aria-label={t('Mover dibujo')} title={t('Mover dibujo')} onPointerDown={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            inkMoveRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, ids: selectedStrokeIds };
-            event.currentTarget.setPointerCapture(event.pointerId);
-          }} onPointerMove={(event) => {
-            const move = inkMoveRef.current;
-            if (move?.pointerId === event.pointerId) setInkMove({ ids: move.ids, dx: Math.round((event.clientX - move.startX) / documentZoom), dy: Math.round((event.clientY - move.startY) / documentZoom) });
-          }} onPointerUp={(event) => {
-            const move = inkMoveRef.current;
-            if (move?.pointerId !== event.pointerId) return;
-            moveStrokes(note.id, move.ids, Math.round((event.clientX - move.startX) / documentZoom), Math.round((event.clientY - move.startY) / documentZoom));
-            inkMoveRef.current = null;
-            setInkMove(null);
-            if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-          }} onPointerCancel={(event) => {
-            inkMoveRef.current = null;
-            setInkMove(null);
-            if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-          }}><GripVertical size={15} /></button>
+        {shownBox && <div className="ink-selection-box" role="group" aria-label={t('Dibujo seleccionado')} title={t('Arrastra para mover')} style={{ left: shownBox.x, top: shownBox.y, width: shownBox.width, height: shownBox.height }} onPointerDown={(event) => startInkEdit(event, false)} onPointerMove={(event) => { const edit = inkEditAt(event); if (edit) setInkEdit(edit); }} onPointerUp={endInkEdit} onPointerCancel={endInkEdit}>
+          <button type="button" className="ink-resize-handle" aria-label={t('Cambiar el tamaño del dibujo')} title={t('Cambiar el tamaño del dibujo')} onPointerDown={(event) => startInkEdit(event, true)} />
         </div>}
       </article>
       </div>
@@ -487,6 +534,16 @@ export function CanvasWorkspace() {
       <button type="button" aria-label={t('Duplicar los bloques')} title={t('Duplicar')} disabled={!movable} onClick={() => useWorkspace.getState().duplicateSelectedBlocks()}><Copy size={19} /></button>
       <button type="button" aria-label={t('Eliminar los bloques')} title={t('Eliminar')} disabled={!movable} onClick={() => useWorkspace.getState().removeSelectedBlocks()}><Trash2 size={19} /></button>
       <button type="button" aria-label={t('Quitar la selección')} title={t('Quitar la selección')} onClick={clearSelection}><X size={20} /></button>
+    </div>}
+    {!selection.length && selectedStrokes.length > 0 && <div className="selection-bar ink-selection-bar" role="toolbar" aria-label={t('Dibujo seleccionado')}>
+      {inkColorsOpen && <div className="ink-selection-colors" role="group" aria-label={t('Colores')}>
+        <div className="text-color-swatches">{strokeColors.map(({ name, value }) => <button key={value} type="button" className={selectedStrokes.every((stroke) => stroke.color === value) ? 'selected' : ''} style={{ background: value }} aria-label={name} title={name} onClick={() => changeStrokes((stroke) => ({ ...stroke, color: value }))} />)}</div>
+      </div>}
+      <span>{t('Dibujo')}</span>
+      <button type="button" aria-label={t('Color del trazo')} title={t('Color del trazo')} aria-expanded={inkColorsOpen} onClick={() => setInkColorsOpen(!inkColorsOpen)}><i style={{ background: selectedStrokes[0].color }} /></button>
+      <button type="button" aria-label={t('Duplicar el dibujo')} title={t('Duplicar')} onClick={() => changeStrokes((stroke) => ({ ...stroke, points: stroke.points.map((point) => ({ ...point, x: point.x + 24, y: point.y + 24 })) }), true)}><Copy size={19} /></button>
+      <button type="button" aria-label={t('Eliminar el dibujo')} title={t('Eliminar')} onClick={removeSelectedStrokes}><Trash2 size={19} /></button>
+      <button type="button" aria-label={t('Quitar la selección')} title={t('Quitar la selección')} onClick={() => setSelectedStrokeIds([])}><X size={20} /></button>
     </div>}
     {crossTextPosition && createPortal(<div className="text-selection-tools" ref={crossTextToolsRef} style={crossTextPosition}><button type="button" className="format-bubble selection-ai-bubble" title={t('Enviar selección a la IA')} aria-label={t('Enviar selección a la IA')} onPointerDown={(event) => event.preventDefault()} onClick={() => { const selection = captureTextSelection(crossTextRangeRef.current, note.id, pageRef.current); if (selection) askAI(selection); setCrossTextPosition(null); }}><AIMark size={15} /></button></div>, document.body)}
   </main>;

@@ -191,4 +191,4 @@ export interface WorkspaceStateData {
   personalProfile: PersonalProfile;
 }
 
-export type ToolMode = 'select' | 'pan' | 'ink' | 'eraser';
+export type ToolMode = 'select' | 'pan' | 'ink' | 'eraser' | 'lasso';

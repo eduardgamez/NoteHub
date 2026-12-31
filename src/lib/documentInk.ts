@@ -124,3 +124,49 @@ export function projectStroke(stroke: InkStroke, blocks: CanvasBlock[], layout: 
     bounds: { ...stroke.bounds, x: stroke.bounds.x + dx, y: stroke.bounds.y + dy },
   };
 }
+
+const BOUNDS_PADDING = 8;
+
+export function strokeBounds(points: Point[]): DocumentRect {
+  const xs = points.map((point) => point.x), ys = points.map((point) => point.y);
+  const x = Math.min(...xs), y = Math.min(...ys);
+  return { x: x - BOUNDS_PADDING, y: y - BOUNDS_PADDING, width: Math.max(...xs) - x + 2 * BOUNDS_PADDING, height: Math.max(...ys) - y + 2 * BOUNDS_PADDING };
+}
+
+export function strokesBox(strokes: InkStroke[]): DocumentRect | null {
+  if (!strokes.length) return null;
+  const x = Math.min(...strokes.map(({ bounds }) => bounds.x)), y = Math.min(...strokes.map(({ bounds }) => bounds.y));
+  return { x, y, width: Math.max(...strokes.map(({ bounds }) => bounds.x + bounds.width)) - x, height: Math.max(...strokes.map(({ bounds }) => bounds.y + bounds.height)) - y };
+}
+
+/** Drawings are a layer of their own: they keep their place on the page whatever happens to the blocks. The nearest block is only noted for the AI. */
+export function pageStroke(stroke: Pick<InkStroke, 'id' | 'color' | 'width' | 'points'>, blocks: CanvasBlock[], layout: DocumentLayout): InkStroke {
+  const { id, color, width, points } = stroke;
+  const bounds = strokeBounds(points);
+  const anchor = nearestBlock({ x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }, blocks, layout);
+  return { id, color, width, points, bounds, space: 'document', ...(anchor ? { anchorBlockId: anchor.id, anchorOrigin: { x: layout[anchor.id].x, y: layout[anchor.id].y } } : {}) };
+}
+
+export function scalePoints(points: Point[], origin: Point, scale: number): Point[] {
+  return points.map((point) => ({ ...point, x: origin.x + (point.x - origin.x) * scale, y: origin.y + (point.y - origin.y) * scale }));
+}
+
+function insidePolygon(point: Point, polygon: Point[]): boolean {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[i], b = polygon[j];
+    if ((a.y > point.y) !== (b.y > point.y) && point.x < (b.x - a.x) * (point.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+/** The strokes with at least half of their points inside the loop, or the one under a simple tap. */
+export function lassoStrokes(strokes: InkStroke[], loop: Point[]): string[] {
+  if (!loop.length) return [];
+  const { width, height } = strokeBounds(loop);
+  if (Math.max(width, height) - 2 * BOUNDS_PADDING < 12) {
+    const hit = [...strokes].reverse().find((stroke) => strokeIntersectsRect(stroke, { x: loop[0].x - 12, y: loop[0].y - 12, width: 24, height: 24 }));
+    return hit ? [hit.id] : [];
+  }
+  return strokes.filter((stroke) => stroke.points.filter((point) => insidePolygon(point, loop)).length * 2 >= stroke.points.length).map((stroke) => stroke.id);
+}

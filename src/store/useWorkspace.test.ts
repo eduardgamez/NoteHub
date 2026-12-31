@@ -138,11 +138,11 @@ describe('AI block deletion proposals', () => {
     expect(state.notes.sensitivity.strokes.some((stroke) => stroke.id === 'attached-ink')).toBe(true);
   });
 
-  it('removes the block and its attached ink only after approval', () => {
+  it('removes the block only after approval and keeps the ink', () => {
     useWorkspace.getState().resolveProposal(proposal.id, 'approved');
     const state = useWorkspace.getState();
     expect(state.notes.sensitivity.blocks.some((block) => block.id === 'formula')).toBe(false);
-    expect(state.notes.sensitivity.strokes.some((stroke) => stroke.id === 'attached-ink')).toBe(false);
+    expect(state.notes.sensitivity.strokes.some((stroke) => stroke.id === 'attached-ink')).toBe(true);
     expect(state.selectedIds).not.toContain('formula');
     expect(state.pendingProposals[0].status).toBe('approved');
     state.undo('sensitivity');
