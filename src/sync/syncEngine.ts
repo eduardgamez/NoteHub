@@ -58,12 +58,16 @@ channel?.addEventListener('message', (event: MessageEvent<SyncOperation>) => del
 
 export const syncEngine = {
   source,
-  publish(payload: SyncPayload) {
-    const operation = { ...payload, source, timestamp: Date.now(), opId: crypto.randomUUID(), userId: snapshotSource?.()?.syncUserId } as SyncOperation;
-    seen.add(operation.opId);
-    listeners.forEach((listener) => listener(operation, true));
-    channel?.postMessage(operation);
-    void cloudSync.publish(operation);
+  /** Several changes at once are queued together. */
+  publish(...payloads: SyncPayload[]) {
+    const userId = snapshotSource?.()?.syncUserId;
+    const operations = payloads.map((payload) => ({ ...payload, source, timestamp: Date.now(), opId: crypto.randomUUID(), userId }) as SyncOperation);
+    for (const operation of operations) {
+      seen.add(operation.opId);
+      listeners.forEach((listener) => listener(operation, true));
+      channel?.postMessage(operation);
+    }
+    void cloudSync.publish(...operations);
   },
   subscribe(listener: (operation: SyncOperation, rememberOnly?: boolean, force?: boolean) => void, getSnapshot?: () => WorkspaceStateData, onHistoryApplied?: (cursor?: SyncCursor) => void, onChecked?: () => void) {
     listeners.add(listener);

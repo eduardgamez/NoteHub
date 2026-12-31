@@ -18,6 +18,7 @@ import { mergeWorkspaces } from '../sync/reconcile';
 import { makeBlock } from '../lib/blockFactory';
 import { applyLayout, insertInLayout, layoutOf, moveBlocks, sameArrangement, type BlockDrop } from '../lib/blockLayout';
 import { ensureTitleBlock, titleFromBlock } from '../lib/noteTitle';
+import { folderTreeIds, recentTrash, restorable, restorePayloads, throwAway, visibleTrash, withRestored, type RestoredItems } from './trash';
 import { isStarterWorkspace } from '../lib/starterWorkspace';
 import { isTouchDevice } from '../lib/responsive';
 import { oldItems } from '../ai/assistantSettings';
@@ -121,6 +122,10 @@ interface WorkspaceStore extends WorkspaceStateData {
   enqueueProposals: (proposals: PendingProposal[]) => void;
   updateProposal: (id: string, changes: Partial<Pick<PendingProposal, 'title' | 'description' | 'before' | 'after' | 'payload'>>) => void;
   resolveProposal: (id: string, resolution: 'approved' | 'rejected') => void;
+  /** Puts back one deletion, together with the folders and project it was in. */
+  restoreTrash: (entryId: string) => void;
+  /** Adds these items, replacing the ones that already exist. */
+  restoreItems: (items: RestoredItems) => void;
   hydrate: () => Promise<void>;
   /** Everything on this device has been queued for the account. */
   finishSyncCheck: () => void;
@@ -131,16 +136,6 @@ interface WorkspaceStore extends WorkspaceStateData {
 let hydration = 0;
 let blockClipboard: CanvasBlock[] = [];
 const escapedTitle = (title: string) => title.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-function folderTreeIds(folders: Folder[], rootId: string) {
-  const ids = new Set([rootId]);
-  let size = 0;
-  while (size !== ids.size) {
-    size = ids.size;
-    folders.forEach((folder) => { if (folder.parentId && ids.has(folder.parentId)) ids.add(folder.id); });
-  }
-  return ids;
-}
 
 function copiedNote(note: Note, title = note.title, folderId = note.folderId): Note {
   const ids = new Map(note.blocks.map((block) => [block.id, crypto.randomUUID()]));
@@ -176,6 +171,7 @@ export const workspaceDataFrom = (state: WorkspaceStore): WorkspaceStateData => 
   activeChatIds: state.activeChatIds,
   pendingProposals: state.pendingProposals,
   personalProfile: state.personalProfile,
+  trash: state.trash,
 });
 
 // iPad and phones start with the AI chat closed; only wide pointer screens open it by default.
@@ -183,7 +179,7 @@ export const aiOpensByDefault = () => window.innerWidth > 820 && !isTouchDevice(
 
 function persist(state: WorkspaceStore) { scheduleSave(workspaceDataFrom(state)); }
 
-function migrate(stored: Partial<WorkspaceStateData>): WorkspaceStateData {
+export function migrate(stored: Partial<WorkspaceStateData>): WorkspaceStateData {
   const chatThreads = stored.chatThreads ?? {};
   const chatSessions = { ...(stored.chatSessions ?? {}) };
   const sourceProfile = stored.personalProfile ?? seedWorkspace.personalProfile;
@@ -229,6 +225,7 @@ function migrate(stored: Partial<WorkspaceStateData>): WorkspaceStateData {
     activeChatIds,
     pendingProposals: stored.pendingProposals ?? [],
     personalProfile,
+    trash: recentTrash(stored.trash),
   };
 }
 
@@ -304,7 +301,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     if (id === 'gym') return;
     set((state) => {
       const notes = Object.fromEntries(Object.entries(state.notes).filter(([, note]) => note.projectId !== id));
-      return { projects: state.projects.filter((project) => project.id !== id), folders: state.folders.filter((folder) => folder.projectId !== id), notes, activeNoteId: notes[state.activeNoteId] ? state.activeNoteId : Object.keys(notes)[0] ?? '', activeView: state.activeProjectId === id ? 'calendar' : state.activeView, activeProjectId: state.activeProjectId === id ? '' : state.activeProjectId };
+      return { trash: throwAway(state, 'project', id), projects: state.projects.filter((project) => project.id !== id), folders: state.folders.filter((folder) => folder.projectId !== id), notes, activeNoteId: notes[state.activeNoteId] ? state.activeNoteId : Object.keys(notes)[0] ?? '', activeView: state.activeProjectId === id ? 'calendar' : state.activeView, activeProjectId: state.activeProjectId === id ? '' : state.activeProjectId };
     });
     persist(get()); syncEngine.publish({ kind: 'project.remove', projectId: id });
   },
@@ -332,7 +329,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
       const notes = Object.fromEntries(Object.entries(current.notes).filter(([, note]) => !note.folderId || !ids.has(note.folderId)));
       const activeRemoved = !notes[current.activeNoteId];
       const nextNote = Object.values(notes).find((note) => note.projectId === current.activeProjectId);
-      return { folders: current.folders.filter((folder) => !ids.has(folder.id)), notes, activeNoteId: activeRemoved ? nextNote?.id ?? '' : current.activeNoteId, activeView: activeRemoved && current.activeView === 'note' ? nextNote ? 'note' : 'project' : current.activeView, selectedIds: activeRemoved ? [] : current.selectedIds, activeBlockId: activeRemoved ? null : current.activeBlockId };
+      return { trash: throwAway(current, 'folder', id), folders: current.folders.filter((folder) => !ids.has(folder.id)), notes, activeNoteId: activeRemoved ? nextNote?.id ?? '' : current.activeNoteId, activeView: activeRemoved && current.activeView === 'note' ? nextNote ? 'note' : 'project' : current.activeView, selectedIds: activeRemoved ? [] : current.selectedIds, activeBlockId: activeRemoved ? null : current.activeBlockId };
     });
     persist(get()); syncEngine.publish({ kind: 'folder.remove', folderId: id });
   },
@@ -351,7 +348,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
       const notes = { ...state.notes }; delete notes[id];
       const activeRemoved = state.activeNoteId === id;
       const nextNote = Object.values(notes).find((note) => note.projectId === state.activeProjectId);
-      return { notes, activeNoteId: activeRemoved ? nextNote?.id ?? '' : state.activeNoteId, activeView: activeRemoved && state.activeView === 'note' ? nextNote ? 'note' : 'project' : state.activeView, selectedIds: activeRemoved ? [] : state.selectedIds, activeBlockId: activeRemoved ? null : state.activeBlockId };
+      return { trash: throwAway(state, 'note', id), notes, activeNoteId: activeRemoved ? nextNote?.id ?? '' : state.activeNoteId, activeView: activeRemoved && state.activeView === 'note' ? nextNote ? 'note' : 'project' : state.activeView, selectedIds: activeRemoved ? [] : state.selectedIds, activeBlockId: activeRemoved ? null : state.activeBlockId };
     });
     persist(get()); syncEngine.publish({ kind: 'note.remove', noteId: id });
   },
@@ -559,17 +556,17 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
   },
   addEvent(event) { set((state) => ({ calendarEvents: [...state.calendarEvents, event] })); persist(get()); syncEngine.publish({ kind: 'event.upsert', event }); },
   updateEvent(event) { set((state) => ({ calendarEvents: state.calendarEvents.map((item) => item.id === event.id ? event : item) })); persist(get()); syncEngine.publish({ kind: 'event.upsert', event }); },
-  removeEvent(id) { set((state) => ({ calendarEvents: state.calendarEvents.filter((event) => event.id !== id) })); persist(get()); syncEngine.publish({ kind: 'event.remove', eventId: id }); },
+  removeEvent(id) { set((state) => ({ trash: throwAway(state, 'event', id), calendarEvents: state.calendarEvents.filter((event) => event.id !== id) })); persist(get()); syncEngine.publish({ kind: 'event.remove', eventId: id }); },
   addTask(task) { set((state) => ({ tasks: [...state.tasks, task] })); persist(get()); syncEngine.publish({ kind: 'task.upsert', task }); },
   updateTask(task) { set((state) => ({ tasks: state.tasks.map((item) => item.id === task.id ? task : item) })); persist(get()); syncEngine.publish({ kind: 'task.upsert', task }); },
-  removeTask(id) { set((state) => ({ tasks: state.tasks.filter((item) => item.id !== id) })); persist(get()); syncEngine.publish({ kind: 'task.remove', taskId: id }); },
+  removeTask(id) { set((state) => ({ trash: throwAway(state, 'task', id), tasks: state.tasks.filter((item) => item.id !== id) })); persist(get()); syncEngine.publish({ kind: 'task.remove', taskId: id }); },
   toggleTask(id) { set((state) => ({ tasks: state.tasks.map((task) => task.id === id ? { ...task, done: !task.done } : task) })); persist(get()); const task = get().tasks.find((item) => item.id === id); if (task) syncEngine.publish({ kind: 'task.upsert', task }); },
   toggleTaskItem(taskId, itemId) { set((state) => ({ tasks: state.tasks.map((task) => task.id === taskId ? { ...task, checklist: task.checklist.map((item) => item.id === itemId ? { ...item, done: !item.done } : item) } : task) })); persist(get()); const task = get().tasks.find((item) => item.id === taskId); if (task) syncEngine.publish({ kind: 'task.upsert', task }); },
   addWorkout(workout) { set((state) => ({ workouts: [...state.workouts, workout] })); persist(get()); syncEngine.publish({ kind: 'workout.upsert', workout }); },
   updateWorkout(workout) { set((state) => ({ workouts: state.workouts.map((item) => item.id === workout.id ? workout : item) })); persist(get()); syncEngine.publish({ kind: 'workout.upsert', workout }); },
   upsertRoutine(routine) { set((state) => ({ routines: state.routines.some((item) => item.id === routine.id) ? state.routines.map((item) => item.id === routine.id ? routine : item) : [...state.routines, routine] })); persist(get()); syncEngine.publish({ kind: 'routine.upsert', routine }); },
-  removeRoutine(id) { set((state) => ({ routines: state.routines.filter((item) => item.id !== id) })); persist(get()); syncEngine.publish({ kind: 'routine.remove', routineId: id }); },
-  removeWorkout(id) { set((state) => ({ workouts: state.workouts.filter((item) => item.id !== id) })); persist(get()); syncEngine.publish({ kind: 'workout.remove', workoutId: id }); },
+  removeRoutine(id) { set((state) => ({ trash: throwAway(state, 'routine', id), routines: state.routines.filter((item) => item.id !== id) })); persist(get()); syncEngine.publish({ kind: 'routine.remove', routineId: id }); },
+  removeWorkout(id) { set((state) => ({ trash: throwAway(state, 'workout', id), workouts: state.workouts.filter((item) => item.id !== id) })); persist(get()); syncEngine.publish({ kind: 'workout.remove', workoutId: id }); },
   addExercise(exercise) { set((state) => ({ exercises: [...state.exercises, exercise] })); persist(get()); syncEngine.publish({ kind: 'exercise.upsert', exercise }); },
   upsertExercise(exercise) { set((state) => ({ exercises: state.exercises.some((item) => item.id === exercise.id) ? state.exercises.map((item) => item.id === exercise.id ? exercise : item) : [...state.exercises, exercise] })); persist(get()); syncEngine.publish({ kind: 'exercise.upsert', exercise }); },
   importWorkouts(workouts, exercises) {
@@ -800,6 +797,21 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     persist(get());
     const resolved = get().pendingProposals.find((item) => item.id === id); if (resolved) syncEngine.publish({ kind: 'proposal.upsert', proposal: resolved });
   },
+  restoreTrash(entryId) {
+    const entry = visibleTrash(get()).find((item) => item.id === entryId);
+    if (entry) get().restoreItems(restorable(get(), entry, t('Recuperado')));
+  },
+  restoreItems(items) {
+    const payloads = restorePayloads(items);
+    if (!payloads.length) return;
+    set((state) => {
+      // Undoing would bring back what a replaced note said before.
+      const history = { ...state.history }, future = { ...state.future };
+      for (const note of items.notes ?? []) { delete history[note.id]; delete future[note.id]; }
+      return { ...withRestored(state, items), history, future };
+    });
+    persist(get()); syncEngine.publish(...payloads);
+  },
   async hydrate() {
     const attempt = ++hydration;
     try {
@@ -863,7 +875,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     if (operation.kind === 'project.upsert') set((state) => ({ projects: state.projects.some((item) => item.id === operation.project.id) ? state.projects.map((item) => item.id === operation.project.id ? operation.project : item) : [...state.projects, operation.project] }));
     if (operation.kind === 'project.remove') set((state) => {
       const notes = Object.fromEntries(Object.entries(state.notes).filter(([, note]) => note.projectId !== operation.projectId));
-      return { projects: state.projects.filter((project) => project.id !== operation.projectId), folders: state.folders.filter((folder) => folder.projectId !== operation.projectId), notes, activeNoteId: notes[state.activeNoteId] ? state.activeNoteId : Object.keys(notes)[0] ?? '', activeView: state.activeProjectId === operation.projectId ? 'calendar' : state.activeView, activeProjectId: state.activeProjectId === operation.projectId ? '' : state.activeProjectId };
+      return { trash: throwAway(state, 'project', operation.projectId, operation.timestamp), projects: state.projects.filter((project) => project.id !== operation.projectId), folders: state.folders.filter((folder) => folder.projectId !== operation.projectId), notes, activeNoteId: notes[state.activeNoteId] ? state.activeNoteId : Object.keys(notes)[0] ?? '', activeView: state.activeProjectId === operation.projectId ? 'calendar' : state.activeView, activeProjectId: state.activeProjectId === operation.projectId ? '' : state.activeProjectId };
     });
     if (operation.kind === 'folder.upsert') set((state) => ({ folders: state.folders.some((folder) => folder.id === operation.folder.id) ? state.folders.map((folder) => folder.id === operation.folder.id ? operation.folder : folder) : [...state.folders, operation.folder] }));
     if (operation.kind === 'folder.remove') set((state) => {
@@ -871,14 +883,14 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
       const notes = Object.fromEntries(Object.entries(state.notes).filter(([, note]) => !note.folderId || !ids.has(note.folderId)));
       const activeRemoved = !notes[state.activeNoteId];
       const nextNote = Object.values(notes).find((note) => note.projectId === state.activeProjectId);
-      return { folders: state.folders.filter((folder) => !ids.has(folder.id)), notes, activeNoteId: activeRemoved ? nextNote?.id ?? '' : state.activeNoteId, activeView: activeRemoved && state.activeView === 'note' ? nextNote ? 'note' : 'project' : state.activeView, selectedIds: activeRemoved ? [] : state.selectedIds, activeBlockId: activeRemoved ? null : state.activeBlockId };
+      return { trash: throwAway(state, 'folder', operation.folderId, operation.timestamp), folders: state.folders.filter((folder) => !ids.has(folder.id)), notes, activeNoteId: activeRemoved ? nextNote?.id ?? '' : state.activeNoteId, activeView: activeRemoved && state.activeView === 'note' ? nextNote ? 'note' : 'project' : state.activeView, selectedIds: activeRemoved ? [] : state.selectedIds, activeBlockId: activeRemoved ? null : state.activeBlockId };
     });
     if (operation.kind === 'note.upsert') set((state) => ({ notes: { ...state.notes, [operation.note.id]: ensureTitleBlock(operation.note) } }));
     if (operation.kind === 'note.remove') set((state) => {
       const notes = { ...state.notes }; delete notes[operation.noteId];
       const activeRemoved = state.activeNoteId === operation.noteId;
       const nextNote = Object.values(notes).find((note) => note.projectId === state.activeProjectId);
-      return { notes, activeNoteId: activeRemoved ? nextNote?.id ?? '' : state.activeNoteId, activeView: activeRemoved && state.activeView === 'note' ? nextNote ? 'note' : 'project' : state.activeView, selectedIds: activeRemoved ? [] : state.selectedIds, activeBlockId: activeRemoved ? null : state.activeBlockId };
+      return { trash: throwAway(state, 'note', operation.noteId, operation.timestamp), notes, activeNoteId: activeRemoved ? nextNote?.id ?? '' : state.activeNoteId, activeView: activeRemoved && state.activeView === 'note' ? nextNote ? 'note' : 'project' : state.activeView, selectedIds: activeRemoved ? [] : state.selectedIds, activeBlockId: activeRemoved ? null : state.activeBlockId };
     });
     if (operation.kind === 'block.upsert') {
       const note = get().notes[operation.noteId];
@@ -898,12 +910,12 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     if (operation.kind === 'folder-context.upsert') set((state) => ({ folders: state.folders.map((folder) => folder.id === operation.folderId ? { ...folder, context: folder.context.some((item) => item.id === operation.item.id) ? folder.context.map((item) => item.id === operation.item.id ? operation.item : item) : [...folder.context, operation.item] } : folder) }));
     if (operation.kind === 'folder-context.remove') set((state) => ({ folders: state.folders.map((folder) => folder.id === operation.folderId ? { ...folder, context: folder.context.filter((item) => item.id !== operation.itemId) } : folder) }));
     if (operation.kind === 'event.upsert' && !demoEventIds.has(operation.event.id)) set((state) => ({ calendarEvents: state.calendarEvents.some((item) => item.id === operation.event.id) ? state.calendarEvents.map((item) => item.id === operation.event.id ? operation.event : item) : [...state.calendarEvents, operation.event] }));
-    if (operation.kind === 'event.remove') set((state) => ({ calendarEvents: state.calendarEvents.filter((event) => event.id !== operation.eventId) }));
+    if (operation.kind === 'event.remove') set((state) => ({ trash: throwAway(state, 'event', operation.eventId, operation.timestamp), calendarEvents: state.calendarEvents.filter((event) => event.id !== operation.eventId) }));
     if (operation.kind === 'task.upsert' && !demoTaskIds.has(operation.task.id)) set((state) => ({ tasks: state.tasks.some((item) => item.id === operation.task.id) ? state.tasks.map((item) => item.id === operation.task.id ? operation.task : item) : [...state.tasks, operation.task] }));
-    if (operation.kind === 'task.remove') set((state) => ({ tasks: state.tasks.filter((item) => item.id !== operation.taskId) }));
+    if (operation.kind === 'task.remove') set((state) => ({ trash: throwAway(state, 'task', operation.taskId, operation.timestamp), tasks: state.tasks.filter((item) => item.id !== operation.taskId) }));
     if (operation.kind === 'routine.upsert' && !isDemoRoutine(operation.routine)) set((state) => ({ routines: state.routines.some((item) => item.id === operation.routine.id) ? state.routines.map((item) => item.id === operation.routine.id ? operation.routine : item) : [...state.routines, operation.routine] }));
-    if (operation.kind === 'routine.remove') set((state) => ({ routines: state.routines.filter((item) => item.id !== operation.routineId) }));
-    if (operation.kind === 'workout.remove') set((state) => ({ workouts: state.workouts.filter((item) => item.id !== operation.workoutId) }));
+    if (operation.kind === 'routine.remove') set((state) => ({ trash: throwAway(state, 'routine', operation.routineId, operation.timestamp), routines: state.routines.filter((item) => item.id !== operation.routineId) }));
+    if (operation.kind === 'workout.remove') set((state) => ({ trash: throwAway(state, 'workout', operation.workoutId, operation.timestamp), workouts: state.workouts.filter((item) => item.id !== operation.workoutId) }));
     if (operation.kind === 'workout.upsert' && !isDemoWorkout(operation.workout)) set((state) => ({ workouts: state.workouts.some((item) => item.id === operation.workout.id) ? state.workouts.map((item) => item.id === operation.workout.id ? operation.workout : item) : [...state.workouts, operation.workout] }));
     if (operation.kind === 'exercise.upsert') set((state) => ({ exercises: state.exercises.some((item) => item.id === operation.exercise.id) ? state.exercises.map((item) => item.id === operation.exercise.id ? operation.exercise : item) : [...state.exercises, operation.exercise] }));
     if (operation.kind === 'chat.session.upsert') set((state) => ({ chatSessions: { ...state.chatSessions, [operation.session.id]: operation.session } }));

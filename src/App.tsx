@@ -15,6 +15,7 @@ import { CalendarView } from './components/modules/CalendarView';
 import { GymView } from './components/modules/GymView';
 import { ProfileView } from './components/modules/ProfileView';
 import { SettingsView } from './components/modules/SettingsView';
+import { TrashView } from './components/modules/TrashView';
 import { useGymDraft } from './gym/draft';
 import { useGymOn, useGymSwitch } from './gym/section';
 import { watchChatLifecycle } from './lib/chatLifecycle';
@@ -37,7 +38,7 @@ function backToProject() {
 
 const TABS: readonly TabView[] = ['calendar', 'projects', 'gym'], TABS_WITHOUT_GYM = TABS.slice(0, 2);
 const pageOf = (view: AppView) => view === 'calendar' ? <CalendarView /> : view === 'projects' ? <ProjectsView /> : view === 'gym' ? <GymView />
-  : view === 'profile' ? <ProfileView /> : view === 'settings' ? <SettingsView /> : view === 'search' ? <SearchView /> : null;
+  : view === 'profile' ? <ProfileView /> : view === 'settings' ? <SettingsView /> : view === 'trash' ? <TrashView /> : view === 'search' ? <SearchView /> : null;
 
 export function App() {
   const hydrate = useWorkspace((state) => state.hydrate);

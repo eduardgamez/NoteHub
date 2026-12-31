@@ -164,7 +164,12 @@ export interface PendingProposal {
   createdAt: number;
 }
 
-export type AppView = 'note' | 'project' | 'calendar' | 'gym' | 'settings' | 'profile' | 'projects' | 'search';
+export type AppView = 'note' | 'project' | 'calendar' | 'gym' | 'settings' | 'profile' | 'trash' | 'projects' | 'search';
+
+export interface TrashItems { projects?: Project[]; folders?: Folder[]; notes?: Note[]; calendarEvents?: CalendarEvent[]; tasks?: Task[]; routines?: Routine[]; workouts?: Workout[] }
+export type TrashKind = 'project' | 'folder' | 'note' | 'event' | 'task' | 'routine' | 'workout';
+/** One deletion, with everything it took: a project keeps its folders and notes. */
+export interface TrashEntry extends TrashItems { id: string; kind: TrashKind; title: string; deletedAt: number }
 
 export interface SyncCursor { userId: string; at: string }
 
@@ -192,6 +197,8 @@ export interface WorkspaceStateData {
   activeChatIds: Record<string, string>;
   pendingProposals: PendingProposal[];
   personalProfile: PersonalProfile;
+  /** What was deleted in the last 30 days. It is not synchronized: each device fills it from the deletions themselves. */
+  trash?: TrashEntry[];
 }
 
 export type ToolMode = 'select' | 'pan' | 'ink' | 'eraser' | 'lasso';

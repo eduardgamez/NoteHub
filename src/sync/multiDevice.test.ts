@@ -393,3 +393,24 @@ it.each([['phone'], ['web']])('keeps both memories when they were changed apart 
     expect(state().personalProfile.answers.style).toBe('Short answers');
   }
 });
+
+it('shares the trash through the deletions, and restoring reaches every device', async () => {
+  const { visibleTrash } = await import('../store/trash');
+  server.clock = Date.now();
+  const mac = await new Device(server).open();
+  mac.state().addProject({ id: 'p', title: 'P', emoji: '◇', context: [] }); mac.state().addNote(note('n')); mac.state().upsertBlock('n', block('b', 'Written'));
+  await mac.save(); await mac.upload();
+  const phoneDevice = new Device(server), phone = await phoneDevice.open();
+  expect(phone.state().notes.n.blocks.some((item) => item.content === 'Written')).toBe(true);
+  mac.state().removeProject('p'); await settle(); await phone.save();
+  expect(phone.state().notes.n).toBeUndefined();
+  expect(visibleTrash(phone.state()).map((entry) => entry.id)).toEqual(['project:p']);
+  // Restored without a connection, closed and opened again.
+  phoneDevice.online = false;
+  phone.state().restoreTrash('project:p'); await phone.save();
+  const again = await phoneDevice.open();
+  expect(again.state().notes.n).toBeDefined();
+  phoneDevice.online = true; await again.reconnect(); await settle();
+  expect(mac.state().notes.n.blocks.some((item) => item.content === 'Written')).toBe(true);
+  expect(visibleTrash(mac.state())).toEqual([]);
+});
