@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { documentPageWidth, documentPoint, documentRowWidth, documentSideCrop, fitDocumentScale, lassoStrokes, pageStroke, projectStroke, readDocumentLayout } from './documentInk';
+import { documentPageWidth, documentPoint, documentRowWidth, documentSideCrop, fitDocumentScale, lassoStrokes, pageStroke, projectStroke, readDocumentLayout, strokesToPin } from './documentInk';
 import { isInkNear } from '../ai/retrieval';
 
 describe('uniform document scaling', () => {
@@ -52,6 +52,14 @@ describe('drawings as their own layer', () => {
     expect(stroke.anchorBlockId).toBe('a');
     expect(projectStroke(stroke, [block], { a: { ...layout.a, y: 700 } })).toBe(stroke);
     expect(projectStroke(stroke, [], {})).toBe(stroke);
+  });
+
+  it('is noted next to another block when its own is deleted', () => {
+    const other = { ...block, id: 'b' }, now = { b: { x: 58, y: 400, width: 400, height: 80 } };
+    expect(strokesToPin([stroke], [block], layout)).toEqual([]);
+    const [pinned] = strokesToPin([stroke], [other], now);
+    expect(pinned).toMatchObject({ id: 's', anchorBlockId: 'b', points: stroke.points });
+    expect(strokesToPin([pinned], [other], now)).toEqual([]);
   });
 
   it('is selected by a loop around it or a tap on it', () => {

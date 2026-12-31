@@ -148,6 +148,17 @@ export function pageStroke(stroke: Pick<InkStroke, 'id' | 'color' | 'width' | 'p
   return { id, color, width, points, bounds, space: 'document', ...(anchor ? { anchorBlockId: anchor.id, anchorOrigin: { x: layout[anchor.id].x, y: layout[anchor.id].y } } : {}) };
 }
 
+/** The strokes that still hang from a block, or whose noted block is gone, moved or no longer the nearest, brought up to date. */
+export function strokesToPin(strokes: InkStroke[], blocks: CanvasBlock[], layout: DocumentLayout): InkStroke[] {
+  return strokes.flatMap((stroke) => {
+    const placed = projectStroke(stroke, blocks, layout);
+    if (!placed) return [];
+    const pinned = pageStroke(placed, blocks, layout);
+    const moved = (axis: 'x' | 'y') => Math.abs((pinned.anchorOrigin?.[axis] ?? 0) - (stroke.anchorOrigin?.[axis] ?? 0)) > 1;
+    return stroke.space !== 'document' || pinned.anchorBlockId !== stroke.anchorBlockId || moved('x') || moved('y') ? [pinned] : [];
+  });
+}
+
 export function scalePoints(points: Point[], origin: Point, scale: number): Point[] {
   return points.map((point) => ({ ...point, x: origin.x + (point.x - origin.x) * scale, y: origin.y + (point.y - origin.y) * scale }));
 }
