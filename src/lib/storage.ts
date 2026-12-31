@@ -20,6 +20,12 @@ export async function preserveWorkspace(data: WorkspaceStateData): Promise<void>
 export function preserveInBackground(data: WorkspaceStateData): void {
   writes = writes.catch(() => {}).then(() => preserveWorkspace(data)).catch(() => {});
 }
+/** Backs up before replacing data on purpose. Rejects when the copy could not be kept. */
+export function preserveFirst(data: WorkspaceStateData): Promise<void> {
+  const write = writes.catch(() => {}).then(() => preserveWorkspace(data));
+  writes = write.catch(() => {});
+  return write;
+}
 export function saveWorkspace(data: WorkspaceStateData): Promise<void> {
   const write = writes.catch(() => {}).then(async () => {
     const previous = await loadWorkspace();

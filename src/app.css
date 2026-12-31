@@ -892,6 +892,10 @@ h1, h2, h3 { text-wrap: balance; }
 .permission-grid button { flex: none; width: 52px; height: 32px; padding: 3px; border: 0; border-radius: 16px; background: var(--line-strong); transition: background .18s; }.permission-grid button.enabled { background: var(--accent); }
 .permission-grid i { width: 26px; height: 26px; display: block; border-radius: 50%; background: var(--panel); transition: transform .18s var(--ease); }.permission-grid .enabled i { transform: translateX(20px); }
 .status-chip { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
+.trash-list > div { min-height: 64px; padding: 8px 0; display: flex; align-items: center; gap: 14px; border-bottom: 1px solid var(--line); }.trash-list svg { flex: none; color: var(--muted); }
+.trash-list span { flex: 1; min-width: 0; }.trash-list strong { display: block; overflow: hidden; font-size: 16px; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }.trash-list small { display: block; margin-top: 3px; color: var(--muted); font-size: 14px; }
+.trash-list button { flex: none; min-height: 40px; padding: 0 14px; }
+.restore-sheet.restore-sheet { height: auto; max-height: 90%; }.restore-sheet h2 { margin: 0; font-size: 24px; }.restore-sheet p { margin: 12px 0 18px; font-size: 16px; }
 .workspace-backups { display: flex; flex-wrap: wrap; gap: 10px; }
 .profile-prompt { border-bottom: 1px solid var(--line); }
 .profile-prompt summary { min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--text-soft); font-size: 15px; font-weight: 550; cursor: pointer; list-style: none; }.profile-prompt summary::-webkit-details-marker { display: none; }

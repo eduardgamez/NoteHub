@@ -14,7 +14,7 @@ import { SlidingSet } from './SlidingSet';
 const tabs = [['calendar', t('Calendario'), Calendar], ['projects', t('Proyectos'), Folder], ['gym', t('Gimnasio'), Dumbbell]] as const;
 const tools = [['search', t('Buscar'), Search], ['profile', t('Memoria'), Brain], ['settings', t('Ajustes'), Settings]] as const;
 const useTabs = () => { const gymOn = useGymOn(); return gymOn ? tabs : tabs.filter(([id]) => id !== 'gym'); };
-const current = (view: AppView): AppView => isProjectView(view) ? 'projects' : view;
+const current = (view: AppView): AppView => isProjectView(view) ? 'projects' : view === 'trash' ? 'settings' : view;
 
 export function WorkoutClock() {
   const startedAt = useGymDraft((state) => state.workout?.startedAt);

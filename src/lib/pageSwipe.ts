@@ -9,7 +9,7 @@ export type TabView = 'calendar' | 'projects' | 'gym';
 /** Drags of their own, such as a row open to be deleted, fields, windows on top, and the pages inside the gym, where swiping back means something else. */
 const OWN_DRAG = 'input, textarea, select, .sliding-set, .reminder-popover, .modal-backdrop, .gym-session, .gym-peek, [data-swiped], [data-picture]';
 /** Where the arrow of each page opened over the tabs goes. */
-const behind = (view: AppView): AppView | undefined => view === 'profile' ? 'settings' : view === 'settings' || view === 'search' ? tabBehind() : undefined;
+const behind = (view: AppView): AppView | undefined => view === 'profile' || view === 'trash' ? 'settings' : view === 'settings' || view === 'search' ? tabBehind() : undefined;
 const page = (view: AppView) => document.querySelector<HTMLElement>(`.project-workspace[data-view="${view}"]`);
 
 /** Whether something under the finger, such as the days of the week, can still scroll that way. It then keeps the drag. */
@@ -23,7 +23,7 @@ function scrollsTowards(target: Element, direction: number) {
 
 /**
  * On phones, dragging sideways moves between the main tabs: the next one comes in beside the finger.
- * In settings, memory and search, opened over them, dragging to the right goes back, uncovering what was behind.
+ * In settings, memory, the trash and search, opened over them, dragging to the right goes back, uncovering what was behind.
  * Returns the page that is drawn meanwhile with the open one; it is the same one that stays if the finger goes far enough.
  */
 export function usePageSwipe(narrow: boolean, tabs: readonly TabView[]) {
