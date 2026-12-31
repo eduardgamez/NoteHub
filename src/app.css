@@ -411,9 +411,10 @@ h1, h2, h3 { text-wrap: balance; }
 .reminder-moment { flex: none; display: grid; grid-template-columns: 74px minmax(0, 1fr) 96px; align-items: center; gap: 8px; }
 .reminder-moment:has(.reminder-time-toggle) { grid-template-columns: 74px minmax(0, 1fr) 96px 34px; }
 .reminder-moment > span { color: var(--muted); }
-.reminder-moment input { width: 100%; min-width: 0; height: 44px; padding: 0 10px; border: 0; border-radius: 12px; background: var(--hover); color: var(--text); font-size: 15px; appearance: none; -webkit-appearance: none; }
+.reminder-moment :is(input, select) { width: 100%; min-width: 0; height: 44px; padding: 0 10px; border: 0; border-radius: 12px; background: var(--hover); color: var(--text); font-size: 15px; appearance: none; -webkit-appearance: none; }
 .reminder-moment input::-webkit-date-and-time-value { text-align: left; }
 .reminder-moment input::-webkit-calendar-picker-indicator { margin-left: 0; opacity: .5; }
+.reminder-alert select { grid-column: 2 / -1; font-family: inherit; }
 .reminder-time-field { min-width: 0; }
 .reminder-time-field.without-time { position: relative; }
 .reminder-time-field.without-time input { opacity: .35; text-decoration: line-through; }
@@ -933,7 +934,7 @@ h1, h2, h3 { text-wrap: balance; }
 .narrow .mode-month > .tab-header { position: sticky; z-index: 7; top: 0; flex: none; height: 70px; margin: 0 -16px; padding: 12px 16px; background: var(--panel); }
 .narrow .mode-month > .calendar-controls { position: sticky; z-index: 7; top: 70px; margin: 0 -16px 12px; padding: 0 16px 8px; background: var(--panel); }
 /* Under 16px, iOS zooms the page when a field gets the focus. */
-@media (pointer: coarse) { .reminder-moment input, .gym-note, .gym-app .gym-note, .gym-actions select, .ink-options-row select { font-size: 16px; } }
+@media (pointer: coarse) { .reminder-moment :is(input, select), .gym-note, .gym-app .gym-note, .gym-actions select, .ink-options-row select { font-size: 16px; } }
 @media (min-width: 821px) and (max-width: 1100px) { .project-layout { --project-sidebar-w: 260px; --ai-panel-w: 330px; } .app-rail { width: 196px; } }
 @media (max-width: 370px) { .calendar-controls .segmented button { padding: 0 11px; } .narrow .tab-title h1 { font-size: 21px; } }
 @container (max-width: 760px) { .project-workspace .document-viewport { padding-right: 8px; padding-left: 8px; } }

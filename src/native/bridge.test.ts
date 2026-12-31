@@ -26,3 +26,12 @@ it('passes event end times to iOS so only events in progress are selected', () =
   const items = nativeItems([], [{ id: 'class', title: 'Clase', start, end, color: 'green' }]);
   expect(items[0]).toMatchObject({ id: 'event:class', kind: 'event', due: new Date(start).getTime() / 1000, end: new Date(end).getTime() / 1000 });
 });
+
+it('tells iOS when to notify ahead of an event, and nothing when it is at the start', () => {
+  const event = { id: 'class', title: 'Clase', start: '2026-10-25T10:00:00+01:00', end: '2026-10-25T11:00:00+01:00', color: 'green' as const };
+  const start = new Date(event.start).getTime() / 1000, notify = (alert?: number) => nativeItems([], [{ ...event, alert }])[0].notify;
+  expect(notify()).toBeUndefined();
+  expect(notify(10)).toBe(start - 600);
+  const before = new Date(event.start); before.setDate(before.getDate() - 1);
+  expect(notify(1440)).toBe(before.getTime() / 1000);
+});
