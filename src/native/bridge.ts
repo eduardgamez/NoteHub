@@ -1,11 +1,11 @@
 import { t, type Language } from '../i18n';
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
-import { isAllDayReminder, reminderDate } from '../lib/reminderTime';
+import { eventNotice, isAllDayReminder, reminderDate } from '../lib/reminderTime';
 import type { CalendarEvent, ChecklistEntry, Task } from '../types';
 import type { NativeWorkout } from './workout';
 
 export const isNativeIOS = () => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios';
-export interface NativeItem { id: string; title: string; kind: 'task' | 'event'; due: number; end?: number; checklist: ChecklistEntry[] }
+export interface NativeItem { id: string; title: string; kind: 'task' | 'event'; due: number; end?: number; notify?: number; checklist: ChecklistEntry[] }
 export interface NativeAction { id: string; targetId: string; kind: 'delete' | 'check'; itemId?: string; done?: boolean; at?: number }
 export interface NativeNavigation { id: string; targetId: string }
 interface NativeBridge {
@@ -39,7 +39,7 @@ export function nativeItems(tasks: Task[], events: CalendarEvent[]): NativeItem[
     }),
     ...events.map((event): NativeItem => {
       const end = new Date(event.end).getTime() / 1000;
-      return { id: `event:${event.id}`, title: String(event.title ?? ''), kind: 'event', due: new Date(event.start).getTime() / 1000, ...(Number.isFinite(end) ? { end } : {}), checklist: nativeChecklist(event.checklist) };
+      return { id: `event:${event.id}`, title: String(event.title ?? ''), kind: 'event', due: new Date(event.start).getTime() / 1000, ...(Number.isFinite(end) ? { end } : {}), ...(event.alert ? { notify: eventNotice(event).getTime() / 1000 } : {}), checklist: nativeChecklist(event.checklist) };
     }),
   ].filter((item) => Number.isFinite(item.due));
 }
