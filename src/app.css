@@ -580,6 +580,8 @@ h1, h2, h3 { text-wrap: balance; }
 /* The person's own memory can be long: its text takes the whole width, with the buttons below. */
 .proposal.wide-text { flex-direction: column; align-items: stretch; gap: 6px; }
 .proposal.wide-text .proposal-actions { justify-content: flex-end; }
+.diff-row.memory { margin-top: 4px; color: var(--text-soft); }.diff-row.memory small { display: block; }
+.diff-row.memory mark { border-radius: 4px; background: color-mix(in srgb, var(--orange) 16%, transparent); color: var(--orange); font-weight: 600; }
 .proposal-actions { flex: none; display: flex; gap: 2px; }
 .proposal-actions button { width: 40px; height: 40px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--text-soft); }
 .proposal-actions .primary { background: var(--accent-soft); color: var(--on-soft); }

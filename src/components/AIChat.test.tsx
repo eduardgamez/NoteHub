@@ -18,6 +18,8 @@ vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect()
 const complete = vi.mocked(aiProvider.complete);
 const purposes = () => complete.mock.calls.map(([, , options]) => options?.purpose ?? 'chat');
 const profile = () => useWorkspace.getState().personalProfile;
+// The changed words are marked, so the text is in several pieces.
+const memoryChange = (text: string) => (_: string, element: Element | null) => Boolean(element?.matches('.diff-row.memory') && element.textContent?.endsWith(text));
 async function ask(text: string, calls: number) {
   const input = screen.getAllByRole('textbox').at(-1)!;
   fireEvent.change(input, { target: { value: text } });
@@ -41,8 +43,8 @@ describe('memory review in the chat', () => {
     expect(purposes()).toEqual(['chat', 'memory-review']);
     await screen.findByText(/He anotado que el semestre terminó/);
     expect(profile().answers).toEqual({ events: 'Mi viaje a Roma es en marzo', background: '/Terminó el semestre de otoño./' });
-    expect(screen.getByText('Mi viaje a Roma es en marzo')).toBeInTheDocument();
-    expect(screen.getByText('Mi viaje a Roma es en abril')).toBeInTheDocument();
+    expect(screen.getByText(memoryChange('Mi viaje a Roma es en marzo'))).toBeInTheDocument();
+    expect(screen.getByText(memoryChange('Mi viaje a Roma es en abril'))).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Aprobar/ }));
     expect(profile().answers.events).toBe('Mi viaje a Roma es en abril');
     await ask('¿Qué tal?', 3);
@@ -55,7 +57,7 @@ describe('memory review in the chat', () => {
     complete.mockResolvedValueOnce({ text: 'Te propongo el cambio.', proposals: [{ kind: 'profile.update', title: 'Viaje', description: '', after: '', payload: { field: 'events', line: 'Mi viaje a Roma es en marzo', value: 'Mi viaje a Roma es en mayo' } }] });
     render(<AIChat global />);
     await ask('al final voy en mayo', 1);
-    await screen.findByText('Mi viaje a Roma es en mayo');
+    await screen.findByText(memoryChange('Mi viaje a Roma es en mayo'));
     expect(profile().answers.events).toContain('en marzo');
     useWorkspace.getState().setProfileField('events', 'Otro texto');
     fireEvent.click(screen.getByRole('button', { name: /Aprobar/ }));
