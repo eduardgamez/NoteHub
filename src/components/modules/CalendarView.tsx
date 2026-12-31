@@ -63,7 +63,7 @@ function localInputValue(date: Date) { return new Date(date.getTime() - date.get
 // The saved tick wins over the draft's: it may have changed on the widget while the editor was open.
 function liveChecklist(draft: ChecklistEntry[], saved: ChecklistEntry[] = []) { return draft.map((item) => { const stored = saved.find((entry) => entry.id === item.id); return stored ? { ...item, done: stored.done } : item; }); }
 
-// What the editors open with, also to know whether something was changed.
+// What the editors open with.
 function eventForm(event: CalendarEvent) {
   return { title: event.title, start: localInputValue(new Date(event.start)), end: localInputValue(new Date(event.end)), checklist: structuredClone(event.checklist ?? []) };
 }
@@ -71,6 +71,9 @@ function reminderForm(task: Task) {
   const due = task.due && !Number.isNaN(reminderDate(task.due).getTime()) ? localInputValue(reminderDate(task.due)) : '', allDay = isAllDayReminder(task);
   return { title: task.title, date: due.slice(0, 10), time: allDay ? '09:00' : due.slice(11, 16) || '09:00', allDay, checklist: structuredClone(task.checklist) };
 }
+
+/** To know whether something was written. Ticks do not count, because they are saved at once. */
+function written(form: { checklist: ChecklistEntry[] }) { return JSON.stringify({ ...form, checklist: form.checklist.map((item) => ({ ...item, done: false })) }); }
 
 export function CalendarView() {
   const narrow = useNarrow();
@@ -97,6 +100,7 @@ export function CalendarView() {
   const [eventDraft, setEventDraft] = useState({ title: '', start: '', end: '', checklist: [] as ChecklistEntry[] });
   const [creationTasks, setCreationTasks] = useState<ChecklistEntry[]>([]);
   const [creationAllDay, setCreationAllDay] = useState(false);
+  const [opened, setOpened] = useState('');
   const taskPopoverRef = useRef<HTMLFormElement>(null);
   const creationRef = useRef<HTMLFormElement>(null);
   const [reminderDraft, setReminderDraft] = useState({ title: '', date: '', time: '09:00', allDay: false, checklist: [] as ChecklistEntry[] });
@@ -155,17 +159,6 @@ export function CalendarView() {
   }, []);
 
   useEffect(() => {
-    if (!selectedTask && !selectedEvent) return;
-    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') { setSelectedTask(null); setSelectedEvent(null); } };
-    const closeOutside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !taskPopoverRef.current?.contains(event.target)) { setSelectedTask(null); setSelectedEvent(null); }
-    };
-    window.addEventListener('keydown', close);
-    document.addEventListener('pointerdown', closeOutside, true);
-    return () => { window.removeEventListener('keydown', close); document.removeEventListener('pointerdown', closeOutside, true); };
-  }, [selectedTask, selectedEvent]);
-
-  useEffect(() => {
     if (!creating) return;
     const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setCreating(false); };
     window.addEventListener('keydown', close);
@@ -205,48 +198,17 @@ export function CalendarView() {
     return () => { observer?.disconnect(); window.clearTimeout(timer); window.removeEventListener('resize', place); window.removeEventListener('notehub-keyboard', keyboard); };
   }, [selectedTask, selectedEvent, reminderDraft.title, reminderDraft.checklist.length, eventDraft.title, eventDraft.checklist.length]);
 
-  function leaveEditor(saved: object, now: object) {
-    if (JSON.stringify(saved) !== JSON.stringify(now) && !window.confirm(t('¿Descartar los cambios?'))) return;
-    setSelectedTask(null); setSelectedEvent(null);
-  }
-
   function openTask(task: Task, element: HTMLElement) {
     setSelectedEvent(null);
-    setReminderDraft(reminderForm(task));
+    setReminderDraft(reminderForm(task)); setOpened(written(reminderForm(task)));
     setSelectedTask(popoverPosition(task.id, element, Math.min(390, window.innerWidth - 24)));
   }
 
   function openEvent(event: CalendarEvent, element: HTMLElement) {
     setSelectedTask(null);
-    setEventDraft(eventForm(event));
+    setEventDraft(eventForm(event)); setOpened(written(eventForm(event)));
     setSelectedEvent(popoverPosition(event.id, element, Math.min(390, window.innerWidth - 24)));
   }
-
-  useEffect(() => {
-    if (!notificationRequest) return;
-    let cancelled = false;
-    // The request survives navigating from another screen or starting the app cold.
-    queueMicrotask(() => {
-      if (cancelled || useNotificationNavigation.getState().request?.id !== notificationRequest.id) return;
-      const targetId = notificationRequest.targetId;
-      const task = targetId.startsWith('task:') ? tasks.find((item) => item.id === targetId.slice(5)) : undefined;
-      const calendarEvent = targetId.startsWith('event:') ? events.find((item) => item.id === targetId.slice(6)) : undefined;
-      const position = { id: task?.id ?? calendarEvent?.id ?? '', x: Math.max(12, (window.innerWidth - 360) / 2), y: Math.max(12, window.innerHeight * .2), anchorTop: 0, maxHeight: window.innerHeight * .82 };
-      setCreating(false);
-      if (task) {
-        const date = task.due ? reminderDate(task.due) : new Date();
-        setCursor(date); setMode('day'); setSelectedEvent(null);
-        setReminderDraft(reminderForm(task));
-        setSelectedTask(position);
-      } else if (calendarEvent) {
-        setCursor(new Date(calendarEvent.start)); setMode('day'); setSelectedTask(null);
-        setEventDraft(eventForm(calendarEvent));
-        setSelectedEvent(position);
-      } else { setSelectedTask(null); setSelectedEvent(null); }
-      useNotificationNavigation.setState({ request: null });
-    });
-    return () => { cancelled = true; };
-  }, [notificationRequest, tasks, events]);
 
   // Ticks are saved at once so the widget and the app always agree; the draft only holds unsaved edits.
   function toggleReminderTask(id: string, done: boolean) {
@@ -262,21 +224,75 @@ export function CalendarView() {
     updateEvent({ ...activeEvent, checklist: activeEvent.checklist.map((item) => item.id === id ? { ...item, done } : item) });
   }
 
-  function saveEvent(event: React.FormEvent) {
-    event.preventDefault();
-    if (!activeEvent || !eventDraft.title.trim() || !eventDraft.start || !eventDraft.end || new Date(eventDraft.end) <= new Date(eventDraft.start)) return;
+  function saveEvent() {
+    if (!activeEvent || !eventDraft.title.trim() || !eventDraft.start || !eventDraft.end || new Date(eventDraft.end) <= new Date(eventDraft.start)) return false;
     updateEvent({ ...activeEvent, title: eventDraft.title.trim(), start: new Date(eventDraft.start).toISOString(), end: new Date(eventDraft.end).toISOString(), checklist: liveChecklist(eventDraft.checklist, activeEvent.checklist).map((item) => ({ ...item, text: item.text.trim() })).filter((item) => item.text) });
     setSelectedEvent(null);
+    return true;
   }
 
-  function saveReminder(event: React.FormEvent) {
-    event.preventDefault();
-    if (!activeTask || !reminderDraft.title.trim()) return;
+  function saveReminder() {
+    if (!activeTask || !reminderDraft.title.trim()) return false;
     const due = reminderDraft.date ? reminderDraft.allDay ? reminderDraft.date : new Date(`${reminderDraft.date}T${reminderDraft.time || '09:00'}`).toISOString() : undefined;
     const updated = { ...activeTask, title: reminderDraft.title.trim(), due, checklist: liveChecklist(reminderDraft.checklist, activeTask.checklist).map((item) => ({ ...item, text: item.text.trim() })).filter((item) => item.text) };
     updateTask({ ...updated, done: reminderDone(updated) });
     setSelectedTask(null);
+    return true;
   }
+
+  /** Closing an editor saves what was written in it. When it cannot be saved it asks, and it may stay open. */
+  function leaveEditor() {
+    const changed = selectedEvent ? activeEvent && written(eventDraft) !== opened : activeTask && written(reminderDraft) !== opened;
+    if (changed && !(selectedEvent ? saveEvent() : saveReminder())
+      && !window.confirm(selectedEvent ? t('No se puede guardar sin título o si termina antes de empezar. ¿Descartar los cambios?') : t('No se puede guardar sin título. ¿Descartar los cambios?'))) return false;
+    setSelectedTask(null); setSelectedEvent(null);
+    return true;
+  }
+
+  useEffect(() => {
+    if (!selectedTask && !selectedEvent) return;
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') leaveEditor(); };
+    const closeOutside = (event: PointerEvent) => {
+      if (!(event.target instanceof Node) || taskPopoverRef.current?.contains(event.target) || leaveEditor()) return;
+      // It stays open, so the same touch must not open something else.
+      const swallow = (click: MouseEvent) => { click.preventDefault(); click.stopPropagation(); };
+      document.addEventListener('click', swallow, { capture: true, once: true });
+      window.setTimeout(() => document.removeEventListener('click', swallow, true), 400);
+    };
+    window.addEventListener('keydown', escape);
+    document.addEventListener('pointerdown', closeOutside, true);
+    return () => { window.removeEventListener('keydown', escape); document.removeEventListener('pointerdown', closeOutside, true); };
+  });
+
+  useEffect(() => {
+    if (!notificationRequest) return;
+    let cancelled = false;
+    // The request survives navigating from another screen or starting the app cold.
+    queueMicrotask(() => {
+      if (cancelled || useNotificationNavigation.getState().request?.id !== notificationRequest.id) return;
+      // What was being written is kept before another one opens.
+      if (!leaveEditor()) { useNotificationNavigation.setState({ request: null }); return; }
+      const { tasks, calendarEvents } = useWorkspace.getState();
+      const targetId = notificationRequest.targetId;
+      const task = targetId.startsWith('task:') ? tasks.find((item) => item.id === targetId.slice(5)) : undefined;
+      const calendarEvent = targetId.startsWith('event:') ? calendarEvents.find((item) => item.id === targetId.slice(6)) : undefined;
+      const position = { id: task?.id ?? calendarEvent?.id ?? '', x: Math.max(12, (window.innerWidth - 360) / 2), y: Math.max(12, window.innerHeight * .2), anchorTop: 0, maxHeight: window.innerHeight * .82 };
+      setCreating(false);
+      if (task) {
+        const date = task.due ? reminderDate(task.due) : new Date();
+        setCursor(date); setMode('day'); setSelectedEvent(null);
+        setReminderDraft(reminderForm(task)); setOpened(written(reminderForm(task)));
+        setSelectedTask(position);
+      } else if (calendarEvent) {
+        setCursor(new Date(calendarEvent.start)); setMode('day'); setSelectedTask(null);
+        setEventDraft(eventForm(calendarEvent)); setOpened(written(eventForm(calendarEvent)));
+        setSelectedEvent(position);
+      } else { setSelectedTask(null); setSelectedEvent(null); }
+      useNotificationNavigation.setState({ request: null });
+    });
+    return () => { cancelled = true; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- each request is followed once, with what is on screen when it comes
+  }, [notificationRequest, tasks, events]);
 
   // Another day, week or month comes from its own side.
   const step = (direction: number) => { for (const part of rootRef.current?.querySelectorAll('.agenda, .month-calendar, .week-calendar') ?? []) stepAside(part, direction); };
@@ -389,15 +405,15 @@ export function CalendarView() {
       </div>)}
     </div>}
 
-    {selectedEvent && activeEvent && <form ref={taskPopoverRef} className="reminder-popover reminder-editor event-editor" role="dialog" aria-label={t('Editar evento')} style={{ left: selectedEvent.x, top: selectedEvent.y, maxHeight: selectedEvent.maxHeight }} onSubmit={saveEvent}><SheetExit leave={() => leaveEditor(eventForm(activeEvent), { ...eventDraft, checklist: liveChecklist(eventDraft.checklist, activeEvent.checklist) })} />
-      <div className="reminder-title-line"><textarea key={activeEvent.id} aria-label={t('Título del evento')} value={eventDraft.title} onChange={(event) => setEventDraft({ ...eventDraft, title: event.target.value })} rows={1} ref={fitTextarea} onInput={(event) => fitTextarea(event.currentTarget)} required /><button type="button" className="reminder-close" aria-label={t('Cerrar evento')} onClick={() => setSelectedEvent(null)}><X size={14} /></button></div>
+    {selectedEvent && activeEvent && <form ref={taskPopoverRef} className="reminder-popover reminder-editor event-editor" role="dialog" aria-label={t('Editar evento')} style={{ left: selectedEvent.x, top: selectedEvent.y, maxHeight: selectedEvent.maxHeight }} onSubmit={(event) => { event.preventDefault(); saveEvent(); }}><SheetExit leave={leaveEditor} />
+      <div className="reminder-title-line"><textarea key={activeEvent.id} aria-label={t('Título del evento')} value={eventDraft.title} onChange={(event) => setEventDraft({ ...eventDraft, title: event.target.value })} rows={1} ref={fitTextarea} onInput={(event) => fitTextarea(event.currentTarget)} required /><button type="button" className="reminder-close" aria-label={t('Cerrar evento')} onClick={leaveEditor}><X size={14} /></button></div>
       {(['start', 'end'] as const).map((field) => <div className="reminder-moment" key={field}><span>{field === 'start' ? t('Inicio') : t('Fin')}</span><input aria-label={t`Día de ${field === 'start' ? t('inicio') : t('fin')}`} type="date" value={eventDraft[field].slice(0, 10)} onChange={(event) => setEventDraft(field === 'start' ? moveStart(eventDraft, `${event.target.value}T${eventDraft[field].slice(11, 16)}`) : { ...eventDraft, [field]: `${event.target.value}T${eventDraft[field].slice(11, 16)}` })} required /><input aria-label={t`Hora de ${field === 'start' ? t('inicio') : t('fin')}`} type="time" value={eventDraft[field].slice(11, 16)} onChange={(event) => setEventDraft(field === 'start' ? moveStart(eventDraft, `${eventDraft[field].slice(0, 10)}T${event.target.value}`) : { ...eventDraft, [field]: `${eventDraft[field].slice(0, 10)}T${event.target.value}` })} required /></div>)}
       <EditableTaskList items={liveChecklist(eventDraft.checklist, activeEvent.checklist)} onChange={(checklist) => setEventDraft({ ...eventDraft, checklist })} onToggle={toggleEventTask} />
       <div className="reminder-editor-footer"><span className="reminder-auto-status">{eventDone(activeEvent, now) ? t('Terminado') : ''}</span><button type="button" className="reminder-delete" aria-label={t('Eliminar evento')} onClick={() => { removeEvent(activeEvent.id); setSelectedEvent(null); }}><Trash2 size={16} /></button><button type="submit" className="reminder-save">{t('Guardar')}</button></div>
     </form>}
 
-    {selectedTask && activeTask && <form ref={taskPopoverRef} className="reminder-popover reminder-editor" role="dialog" aria-label={t('Editar recordatorio')} style={{ left: selectedTask.x, top: selectedTask.y, maxHeight: selectedTask.maxHeight }} onSubmit={saveReminder}><SheetExit leave={() => leaveEditor(reminderForm(activeTask), { ...reminderDraft, checklist: liveChecklist(reminderDraft.checklist, activeTask.checklist) })} />
-      <div className="reminder-title-line"><textarea key={activeTask.id} aria-label={t('Título del recordatorio')} value={reminderDraft.title} onChange={(event) => setReminderDraft({ ...reminderDraft, title: event.target.value })} rows={1} ref={fitTextarea} onInput={(event) => fitTextarea(event.currentTarget)} required /><button type="button" className="reminder-close" aria-label={t('Cerrar recordatorio')} onClick={() => setSelectedTask(null)}><X size={14} /></button></div>
+    {selectedTask && activeTask && <form ref={taskPopoverRef} className="reminder-popover reminder-editor" role="dialog" aria-label={t('Editar recordatorio')} style={{ left: selectedTask.x, top: selectedTask.y, maxHeight: selectedTask.maxHeight }} onSubmit={(event) => { event.preventDefault(); saveReminder(); }}><SheetExit leave={leaveEditor} />
+      <div className="reminder-title-line"><textarea key={activeTask.id} aria-label={t('Título del recordatorio')} value={reminderDraft.title} onChange={(event) => setReminderDraft({ ...reminderDraft, title: event.target.value })} rows={1} ref={fitTextarea} onInput={(event) => fitTextarea(event.currentTarget)} required /><button type="button" className="reminder-close" aria-label={t('Cerrar recordatorio')} onClick={leaveEditor}><X size={14} /></button></div>
       <div className="reminder-moment"><span>{t('Momento')}</span><input aria-label={t('Día del recordatorio')} type="date" value={reminderDraft.date} onChange={(event) => setReminderDraft({ ...reminderDraft, date: event.target.value })} /><div className={`reminder-time-field ${reminderDraft.allDay ? 'without-time' : ''}`}><input aria-label={t('Hora del recordatorio')} className={reminderDraft.allDay ? 'without-time' : ''} type={reminderDraft.allDay ? 'text' : 'time'} value={reminderDraft.time} disabled={reminderDraft.allDay} onChange={(event) => setReminderDraft({ ...reminderDraft, time: event.target.value })} /></div><button type="button" className={`reminder-time-toggle ${reminderDraft.allDay ? 'off' : ''}`} aria-label={reminderDraft.allDay ? t('Activar hora') : t('Quitar hora')} aria-pressed={reminderDraft.allDay} title={reminderDraft.allDay ? t('Recordatorio de todo el día. Activar hora') : t('Convertir en recordatorio de todo el día')} onClick={() => setReminderDraft({ ...reminderDraft, allDay: !reminderDraft.allDay })}><X size={15} /></button></div>
       <EditableTaskList items={liveChecklist(reminderDraft.checklist, activeTask.checklist)} onChange={(checklist) => setReminderDraft({ ...reminderDraft, checklist })} onToggle={toggleReminderTask} />
       <div className="reminder-editor-footer"><span className="reminder-auto-status">{reminderDone(activeTask, now) ? t('Terminado') : ''}</span><button type="button" className="reminder-delete" aria-label={t('Eliminar recordatorio')} onClick={() => { removeTask(activeTask.id); setSelectedTask(null); }}><Trash2 size={16} /></button><button type="submit" className="reminder-save">{t('Guardar')}</button></div>

@@ -449,6 +449,8 @@ export const en: Record<string, string> = {
   "Duración (min)": "Duration (min)",
   "La fecha no puede ser futura.": "The date can’t be in the future.",
   "¿Descartar los cambios?": "Discard the changes?",
+  "No se puede guardar sin título o si termina antes de empezar. ¿Descartar los cambios?": "It can't be saved without a title or if it ends before it starts. Discard the changes?",
+  "No se puede guardar sin título. ¿Descartar los cambios?": "It can't be saved without a title. Discard the changes?",
   "Añadir serie": "Add set",
   "Añadir ejercicio": "Add exercise",
   "Notas del entrenamiento": "Workout notes",

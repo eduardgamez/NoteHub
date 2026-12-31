@@ -110,9 +110,17 @@ try {
   const open = async () => { await page.locator('.calendar-event, .agenda-slot button').filter({ hasText: 'Cita' }).first().tap(); await page.waitForTimeout(400); return (await popover.boundingBox()).y; };
   await pull(100, await open() + 12); assert.equal(await popover.count(), 0); assert.equal(asked.length, asks);
   const y = await open(); await page.screenshot({ path: join(shots, 'evento-panel.png') });
-  await popover.getByLabel('Título del evento').fill('Otra'); await pull(100, y + 12);
+  // Closing keeps what was written, however it is closed.
+  const title = () => page.evaluate(async () => (await import('/src/store/useWorkspace.ts')).useWorkspace.getState().calendarEvents[0].title);
+  const name = popover.getByLabel('Título del evento');
+  await name.fill('Cita dos'); await pull(100, y + 12); assert.equal(await popover.count(), 0); assert.equal(await title(), 'Cita dos');
+  await open(); await name.fill('Cita tres'); await page.getByRole('button', { name: 'Cerrar evento' }).tap(); await page.waitForTimeout(400); assert.equal(await title(), 'Cita tres');
+  await open(); await name.fill('Cita cuatro'); await page.touchscreen.tap(200, 60); await page.waitForTimeout(400); assert.equal(await popover.count(), 0); assert.equal(await title(), 'Cita cuatro');
+  assert.equal(asked.length, asks);
+  // Without a title it cannot be saved: it asks, and stays.
+  const last = await open(); await name.fill(''); await page.touchscreen.tap(200, 60); await page.waitForTimeout(500);
   assert.equal(await popover.count(), 1); assert.equal(asked.length, asks + 1);
-  accept = true; await pull(100, y + 12); assert.equal(await popover.count(), 0);
+  accept = true; await pull(100, last + 12); assert.equal(await popover.count(), 0); assert.equal(await title(), 'Cita cuatro');
   await page.evaluate(async () => (await import('/src/store/useWorkspace.ts')).useWorkspace.setState({ activeView: 'gym' })); await page.waitForTimeout(500);
 
   // The same in a workout, where exercises are taller.
