@@ -2,12 +2,13 @@ import { SlidingSet } from '../SlidingSet';
 import { useSwipeRows } from '../../gym/swipeRow';
 import { TabHeader } from '../PageHeader';
 import { movePage, SheetExit, stepAside } from '../../lib/pageMotion';
+import { useSmoothList } from '../../lib/smoothList';
 import { useSwipeBack } from '../../lib/swipeBack';
 import { monday } from '../../lib/dates';
 import { followWebKeyboard, keepAboveKeyboard } from '../../native/keyboard';
 import { locale, t } from '../../i18n';
 import { flushSync } from 'react-dom';
-import { useEffect, useLayoutEffect, useMemo, useState, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState, useRef, type ReactNode } from 'react';
 import { ArrowUp, Check, ChevronDown, ChevronLeft, MoreHorizontal, Plus, Timer, Trophy, X } from 'lucide-react';
 import { useWorkspace } from '../../store/useWorkspace';
 import { useGymDraft } from '../../gym/draft';
@@ -144,7 +145,7 @@ export function GymView() {
 
       {!shown && active && <button type="button" className="gym-resume" onClick={() => openWorkout(() => setExpanded(true))}><span><strong>{active.title}</strong><small>{t('En curso')}</small></span><b>{t('Seguir')}</b></button>}
 
-      {!shown && tab === 'entrenar' && <>
+      {!shown && tab === 'entrenar' && <SmoothList>
         <h2>{t('Rutinas')}</h2>
         {routines.map((routine) => <div className="gym-row" key={routine.id}>
           <button className="gym-row-main" aria-label={t`Editar ${routine.name}`} onClick={() => setEditing(structuredClone(routine))}>
@@ -155,7 +156,7 @@ export function GymView() {
         </div>)}
         <button className="gym-start" onClick={newRoutine}><Plus size={18} />{t('Nueva rutina')}</button>
         {!active && <button className="gym-start" onClick={() => start(newWorkout(undefined, workouts))}><Plus size={18} />{t('Entrenamiento vacío')}</button>}
-      </>}
+      </SmoothList>}
 
       {!shown && tab === 'historial' && <History workouts={workouts} names={names} onOpen={(workout) => openWorkout(() => setCorrecting(workout))} onExercise={openExercise} />}
 
@@ -460,12 +461,19 @@ function LineChart({ values }: { values: number[] }) {
   </svg>;
 }
 
+function SmoothList({ children }: { children: ReactNode }) {
+  const list = useRef<HTMLDivElement>(null);
+  useSmoothList(list);
+  return <div ref={list}>{children}</div>;
+}
+
 function RoutineEditor({ routine, existing, exercises, names, onClose, onSave, onDuplicate, onDelete, onCreate }: {
   routine: Routine; existing: boolean; exercises: Exercise[]; names: ExerciseMap; onClose: () => void; onSave: (routine: Routine) => void;
   onDuplicate: (routine: Routine) => void; onDelete: () => void; onCreate: (name: string, category: string) => Exercise;
 }) {
   const [draft, setDraft] = useState(routine);
   const body = useSheetKeyboard();
+  useSmoothList(body);
   const [picking, setPicking] = useState(false);
   useEffect(() => { const close = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); }; window.addEventListener('keydown', close); return () => window.removeEventListener('keydown', close); }, [onClose]);
   const change = (index: number, value: Partial<Routine['exercises'][number]>) => setDraft({ ...draft, exercises: draft.exercises.map((item, i) => i === index ? { ...item, ...value } : item) });
