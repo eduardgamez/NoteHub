@@ -8,6 +8,7 @@ import { captureTextSelection } from '../ai/textSelection';
 import type { AITextSelection, BlockType, CanvasBlock, InkStroke, Point } from '../types';
 import { strokeColors } from '../lib/inkColors';
 import { makeBlock } from '../lib/blockFactory';
+import { lightPhoto } from '../lib/lightPhoto';
 import { blockRows, findBlockDrop, moveBlocks, sameArrangement, type DropTarget } from '../lib/blockLayout';
 import { BlockCard } from './BlockCard';
 import { CanvasToolbar } from './CanvasToolbar';
@@ -327,15 +328,11 @@ export function CanvasWorkspace() {
     setActiveBlockId(block.id);
   }
 
-  function addImage(file?: File) {
+  async function addImage(file?: File) {
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const block = { ...makeBlock('image', 0, 0), width: 640, height: 320, content: String(reader.result), caption: file.name };
-      insertBlockAfter(note.id, block, activeBlockId);
-      setActiveBlockId(block.id);
-    };
-    reader.readAsDataURL(file);
+    const block = { ...makeBlock('image', 0, 0), width: 640, height: 320, content: await lightPhoto(file), caption: file.name };
+    insertBlockAfter(note.id, block, activeBlockId);
+    setActiveBlockId(block.id);
   }
 
   const toPage = useCallback((clientX: number, clientY: number): Point => {
@@ -470,7 +467,7 @@ export function CanvasWorkspace() {
 
   return <main className={`canvas-shell document-mode tool-${tool} ${documentFitted ? 'document-fitted' : 'document-zoomed'} ${selection.length ? 'has-selection' : selectedStrokes.length ? 'has-ink-selection' : ''}`} data-document-scale={documentZoom}>
     <CanvasToolbar addBlock={addBlock} onImage={() => imageRef.current?.click()} />
-    <input ref={imageRef} hidden type="file" accept="image/*" onChange={(event) => { addImage(event.target.files?.[0]); event.target.value = ''; }} />
+    <input ref={imageRef} hidden type="file" accept="image/*" onChange={(event) => { void addImage(event.target.files?.[0]); event.target.value = ''; }} />
     <div ref={viewportRef} className="document-viewport" onPointerDownCapture={(event) => {
       if (!(event.target instanceof Element) || event.target.closest('.ink-selection-box')) return;
       if (event.shiftKey && event.button === 0 && event.target.closest('.document-page') && !event.target.closest('button, input, textarea, select, .resize-handle')) {

@@ -63,6 +63,29 @@ describe('event task lists', () => {
   });
 });
 
+describe('advance notice', () => {
+  it('is chosen when creating an event, changed when editing it, and starts at the beginning', () => {
+    render(<CalendarView />);
+    fireEvent.click(screen.getByRole('button', { name: 'Crear' }));
+    fireEvent.change(screen.getByLabelText('Título'), { target: { value: 'Dentist' } });
+    expect(screen.getByLabelText('Aviso')).toHaveDisplayValue('Al empezar');
+    fireEvent.change(screen.getByLabelText('Aviso'), { target: { value: '10' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Crear evento' }));
+    expect(useWorkspace.getState().calendarEvents.at(-1)).toMatchObject({ title: 'Dentist', alert: 10 });
+    fireEvent.click(screen.getByRole('button', { name: 'Evento: Study session' }));
+    fireEvent.change(screen.getByLabelText('Aviso'), { target: { value: '1440' } });
+    // Closing the editor saves it, like any other change.
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar evento' }));
+    expect(useWorkspace.getState().calendarEvents[0].alert).toBe(1440);
+  });
+  it('is not offered for reminders', () => {
+    render(<CalendarView />);
+    fireEvent.click(screen.getByRole('button', { name: 'Crear' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Recordatorio' }));
+    expect(screen.queryByLabelText('Aviso')).toBeNull();
+  });
+});
+
 describe('reminder clock placement', () => {
   it('aligns equal times across days, respects minutes and separates simultaneous bells horizontally', () => {
     const monday = new Date(); monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7); monday.setHours(9, 15, 0, 0);
