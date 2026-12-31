@@ -54,7 +54,7 @@ export function NativeRuntime() {
     const visible = () => { if (!document.hidden) void refresh(); };
     const foreground = () => { syncedAt = 0; forgetWorkoutSync(); visible(); };
     const unsubscribe = useWorkspace.subscribe((state, previous) => { if (state.tasks !== previous.tasks || state.calendarEvents !== previous.calendarEvents || state.personalProfile.assistant?.gymOffAt !== previous.personalProfile.assistant?.gymOffAt) void refresh(); });
-    const unsubscribeWorkout = useGymDraft.subscribe((state, previous) => { if (state.workout !== previous.workout || state.restUntil !== previous.restUntil) void refresh(); });
+    const unsubscribeWorkout = useGymDraft.subscribe((state, previous) => { if (state.workout !== previous.workout || state.restUntil !== previous.restUntil || state.restSound !== previous.restSound) void refresh(); });
     document.addEventListener('visibilitychange', foreground);
     window.addEventListener('focus', foreground);
     const navigationListener = nativeBridge.addListener('notificationOpened', () => { void refresh(); });

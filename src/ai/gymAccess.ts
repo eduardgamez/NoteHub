@@ -110,7 +110,8 @@ function runQuery(data: GymData, query: Fields): { text: string; workoutIds: str
     return answer('date | exercise | top kg | est. 1RM | volume kg | sets', rows.map((row) => { const total = summary([row]); return `${localDay(row.workout.startedAt)} | ${nameOf(exercises, row.id)} | ${num(total.top)} | ${num(total.max)} | ${num(total.volume)} | ${row.sets.map(setLine).join(', ')}`; }));
   }
   if (view === 'records') {
-    const best = (items: typeof rows, value: (set: WorkoutSet) => number) => items.flatMap((row) => row.sets.filter((set) => set.type !== 'warmup').map((set) => ({ set, day: localDay(row.workout.startedAt), value: value(set) }))).reduce<{ set: WorkoutSet; day: string; value: number } | null>((top, item) => !top || item.value >= top.value ? item : top, null);
+    // Of the sets with the most weight, the one with the most repetitions.
+    const best = (items: typeof rows, value: (set: WorkoutSet) => number) => items.flatMap((row) => row.sets.filter((set) => set.type !== 'warmup').map((set) => ({ set, day: localDay(row.workout.startedAt), value: value(set) }))).reduce<{ set: WorkoutSet; day: string; value: number } | null>((top, item) => !top || item.value > top.value || item.value === top.value && item.set.reps >= top.set.reps ? item : top, null);
     return answer('exercise | heaviest set | best est. 1RM', grouped((row) => row.id).flatMap(([id, items]) => { const weight = best(items, (set) => set.weight), max = best(items, oneRepMax); return weight && max ? [`${nameOf(exercises, id)} | ${setLine(weight.set)} (${weight.day}) | ${num(max.value)} from ${setLine(max.set)} (${max.day})`] : []; }));
   }
   const names = new Map(data.routines.map((routine) => [routine.id, routine.name]));
