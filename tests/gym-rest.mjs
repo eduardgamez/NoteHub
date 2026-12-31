@@ -52,12 +52,10 @@ try {
  await tick(0, 2).click();
  assert.equal((await marks(0)).length, 1);
  await tick(0, 2).click();
- // Unticking an earlier one keeps the later ones, and it can be ticked again.
- await tick(0, 1).click();
- assert.equal(await tick(0, 2).getAttribute('aria-checked'), 'true');
- assert.equal(await tick(0, 3).getAttribute('aria-disabled'), 'true');
+ // Only the last one done can be unticked, so no gap is left.
+ await tick(0, 1).click({ force: true });
+ assert.equal(await tick(0, 1).getAttribute('aria-checked'), 'true');
  await page.clock.runFor(1000);
- await tick(0, 1).click();
  assert.equal(await tick(0, 3).getAttribute('aria-disabled'), null);
  await page.clock.runFor(95_000);
  await tick(1, 0).click();
