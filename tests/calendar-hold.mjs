@@ -91,6 +91,17 @@ try {
   // Week: an event by two hours, and a reminder to the row of the whole day.
   await seed(); await mode('Semana'); await page.waitForTimeout(100);
   await shoot('semana');
+  // The arrow of tasks is in the week too, for events and reminders.
+  await page.evaluate(async () => { const { useWorkspace } = await import('/src/store/useWorkspace.ts'); useWorkspace.setState((state) => ({ tasks: state.tasks.map((task) => ({ ...task, checklist: [{ id: 'x', text: `Paso de ${task.title}`, done: false }] })) })); });
+  for (const [name, item] of [['Clase de Física', 'Repasar el tema 3'], ['Entregar práctica', 'Paso de Entregar práctica'], ['Regar', 'Paso de Regar']]) {
+    await page.getByRole('button', { name: new RegExp(`^${name}: `) }).tap();
+    const box = page.getByRole('checkbox', { name: item });
+    await box.tap();
+    assert.equal(await box.getAttribute('aria-checked'), 'true');
+    assert.equal(await page.getByRole('dialog').count(), 0);
+    await shoot(`tareas-${name.split(' ')[0]}`);
+  }
+  await seed();
   const [ex, ey] = await centre(page.locator('[data-cal="event:e3"]'));
   await drag(page.locator('[data-cal="event:e3"]'), [ex, ey + 116], 'arrastrar-semana');
   assert.deepEqual(await read('e3'), ['2026-10-15 12:00:00', '2026-10-15 14:00:00']);
@@ -122,6 +133,12 @@ try {
     assert.equal(await page.getByRole('menu').count() + await page.getByRole('dialog').count(), 0);
     await shoot(`zoom-${name}`);
     await pinch(450, 260, 100);
+    // Far away, titles are the last thing left.
+    await pinch(450, 300, 100);
+    const boxes = await page.locator('.calendar-event').evaluateAll((all) => all.map((box) => { const outer = box.getBoundingClientRect(), title = box.querySelector('strong').getBoundingClientRect(), hour = box.querySelector('span').getBoundingClientRect(); return { title: title.height >= 16 && title.bottom <= outer.bottom + 1, hour: hour.top >= outer.bottom || hour.left >= outer.right || (hour.bottom <= outer.bottom + 1 && hour.right <= outer.right) }; }));
+    assert.ok(boxes.length && boxes.every((box) => box.title && box.hour), JSON.stringify({ name, boxes }));
+    await shoot(`lejos-${name}`);
+    await pinch(450, 100, 200);
   }
 
   // With a mouse: dragging without waiting, and the right button.

@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { ArrowLeft, Brain, ChevronDown, ChevronRight, Copy, FilePlus2, FileText, Folder, FolderPlus, MoreHorizontal, Pencil, Trash2, X } from 'lucide-react';
 import { useWorkspace } from '../store/useWorkspace';
 import { navigate } from '../lib/navigate';
+import { movePage } from '../lib/pageMotion';
 import type { Folder as FolderRecord, Note } from '../types';
 
 type MenuState = { kind: 'blank' | 'folder' | 'note'; id?: string; x: number; y: number };
@@ -110,7 +111,7 @@ export function Sidebar({ page = false, behind = false, closing = false }: { pag
     event.preventDefault();
     showMenu('blank', undefined, event.clientX + 6, event.clientY);
   }}>
-    <div className="project-sidebar-heading"><button type="button" aria-label={t('Volver a proyectos')} onClick={() => navigate('projects')}><ArrowLeft size={21} /></button><strong>{project?.title ?? t('Proyecto')}</strong><button type="button" aria-label={t('Nueva carpeta')} title={t('Nueva carpeta')} onClick={() => startCreate('folder')}><FolderPlus size={19} /></button><button type="button" aria-label={t('Nuevo documento')} title={t('Nuevo documento')} onClick={() => startCreate('note')}><FilePlus2 size={19} /></button>{!page && <button type="button" className="project-sidebar-close" aria-label={t('Cerrar documentos')} title={t('Cerrar documentos')} onClick={() => setSidebarOpen(false)}><X size={20} /></button>}</div>
+    <div className="project-sidebar-heading"><button type="button" aria-label={t('Volver a proyectos')} onClick={() => movePage('pop', () => navigate('projects'))}><ArrowLeft size={21} /></button><strong>{project?.title ?? t('Proyecto')}</strong><button type="button" aria-label={t('Nueva carpeta')} title={t('Nueva carpeta')} onClick={() => startCreate('folder')}><FolderPlus size={19} /></button><button type="button" aria-label={t('Nuevo documento')} title={t('Nuevo documento')} onClick={() => startCreate('note')}><FilePlus2 size={19} /></button>{!page && <button type="button" className="project-sidebar-close" aria-label={t('Cerrar documentos')} title={t('Cerrar documentos')} onClick={() => setSidebarOpen(false)}><X size={20} /></button>}</div>
     {project ? <div className="project-tree">
       {page && <h1>{project.title}</h1>}
       <div className="project-tree-children">{folders.filter((folder) => !folder.parentId || !folders.some((parent) => parent.id === folder.parentId)).map(folderRow)}{notes.filter((note) => !note.folderId || !folders.some((folder) => folder.id === note.folderId)).map(noteRow)}{newItem()}</div>
