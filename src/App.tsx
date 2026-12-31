@@ -12,7 +12,6 @@ import { PWAStatus } from './components/PWAStatus';
 import { SearchView } from './components/SearchView';
 import { Sidebar } from './components/Sidebar';
 import { CalendarView } from './components/modules/CalendarView';
-import { ContextView } from './components/modules/ContextView';
 import { GymView } from './components/modules/GymView';
 import { ProfileView } from './components/modules/ProfileView';
 import { SettingsView } from './components/modules/SettingsView';
@@ -24,15 +23,21 @@ import { isProjectView, navigate } from './lib/navigate';
 import { watchOutsideTapBlur } from './lib/outsideTapBlur';
 import { watchPanelDismiss } from './lib/panelDismiss';
 import { useNarrow, usePresence } from './lib/responsive';
+import { usePageSwipe, type TabView } from './lib/pageSwipe';
 import { NativeRuntime } from './native/NativeRuntime';
 import { useWorkspace, workspaceDataFrom } from './store/useWorkspace';
 import { syncEngine } from './sync/syncEngine';
+import type { AppView } from './types';
 
 /** Back to the project's folders. What was being written is saved as its field loses the focus, which also lowers the keyboard. */
 function backToProject() {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   navigate('project');
 }
+
+const TABS: readonly TabView[] = ['calendar', 'projects', 'gym'], TABS_WITHOUT_GYM = TABS.slice(0, 2);
+const pageOf = (view: AppView) => view === 'calendar' ? <CalendarView /> : view === 'projects' ? <ProjectsView /> : view === 'gym' ? <GymView />
+  : view === 'profile' ? <ProfileView /> : view === 'settings' ? <SettingsView /> : view === 'search' ? <SearchView /> : null;
 
 export function App() {
   const hydrate = useWorkspace((state) => state.hydrate);
@@ -70,6 +75,7 @@ export function App() {
     return () => window.removeEventListener('resize', fitPanels);
   }, [aiOpen, sidebarOpen]);
 
+  const beside = usePageSwipe(narrow, gymOn ? TABS : TABS_WITHOUT_GYM);
   const projectView = isProjectView(activeView);
   // On phones the project itself is a page with its folders. It stays under the open document, so going back finds it as it was.
   const projectStack = narrow && projectView;
@@ -92,24 +98,19 @@ export function App() {
     <div className={`project-layout ${sidebarOpen ? '' : 'sidebar-collapsed'} ${aiOpen ? '' : 'ai-collapsed'}`} style={savedPanelWidths()}>
       {showSidebar && <Sidebar closing={sidebar.closing} />}
       {showSidebar && !sidebar.closing && <PanelResizer panel="sidebar" />}
-      <section className="project-workspace" key={projectView ? 'project' : activeView}>
-        {activeView === 'calendar' ? <CalendarView />
-          : activeView === 'projects' ? <ProjectsView />
-          : activeView === 'gym' ? gymOn && <GymView />
-          : activeView === 'profile' ? <ProfileView />
-          : activeView === 'settings' ? <SettingsView />
-          : activeView === 'search' ? <SearchView />
-          : null}
+      <section className="project-workspace" key={projectView ? 'project' : activeView} data-view={activeView}>
+        {activeView === 'gym' && !gymOn ? null : pageOf(activeView)}
         {projectStack && <Sidebar key={activeProjectId} page behind={!projectPage} />}
         {projectView && (!projectPage || noteLayer.closing) && <div className="project-layer" data-enters={slidesIn || undefined} data-closing={projectPage || undefined} inert={projectPage}>
-          {activeView === 'context' ? <ContextView key={activeProjectId} />
-          : hasActiveDocument ? <CanvasWorkspace /> : <div className="project-empty"><h1>{t('Proyecto vacío')}</h1><p>{t('Crea la primera nota con el botón de documento.')}</p></div>}
-          {narrow && activeView !== 'context' && <button type="button" className="project-sidebar-toggle" onClick={backToProject} aria-label={t('Volver al proyecto')} title={t('Volver al proyecto')}><ArrowLeft size={22} /></button>}
+          {hasActiveDocument ? <CanvasWorkspace /> : <div className="project-empty"><h1>{t('Proyecto vacío')}</h1><p>{t('Crea la primera nota con el botón de documento.')}</p></div>}
+          {narrow && <button type="button" className="project-sidebar-toggle" onClick={backToProject} aria-label={t('Volver al proyecto')} title={t('Volver al proyecto')}><ArrowLeft size={22} /></button>}
           {!narrow && !sidebarOpen && <button type="button" className="project-sidebar-toggle" onClick={() => setSidebarOpen(true)} aria-label={t('Abrir documentos')} title={t('Abrir documentos')}><Files size={20} /></button>}
-          {!aiOpen && !(narrow && activeView === 'context') && aiOpener}
+          {!aiOpen && aiOpener}
         </div>}
         {!aiOpen && !narrow && !projectView && aiOpener}
       </section>
+      {/* The same key as when it is the open one, so the page the finger brings in is not drawn again on arrival. */}
+      {beside && beside !== activeView && <section className="project-workspace" key={beside} data-view={beside} data-beside inert>{pageOf(beside)}</section>}
       {narrow && ai.mounted && <div className="panel-shade" data-closing={!aiOpen || undefined} />}
       {ai.mounted && <AIPanel closing={ai.closing} />}
       {aiOpen && <PanelResizer panel="ai" />}

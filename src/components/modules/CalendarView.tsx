@@ -30,11 +30,13 @@ const modes: Array<[CalendarMode, string]> = [['day', t('Día')], ['week', t('Se
 /** The whole day in the day view. The week goes from eight to ten, stretched when something, or the current time, falls outside. */
 function hourRange(events: CalendarEvent[], tasks: Task[], days: Date[], nowHour: number) {
   if (days.length === 1) return Array.from({ length: 24 }, (_, hour) => hour);
-  let first = 8, last = 22;
-  if (days.some((day) => sameDay(day, new Date()))) { first = Math.min(first, nowHour); last = Math.max(last, nowHour + 1); }
-  const include = (date: Date, end = false) => { first = Math.min(first, date.getHours()); last = Math.max(last, Math.min(24, date.getHours() + (end && !date.getMinutes() ? 0 : 1))); };
+  // From six to midnight, and earlier when there is something earlier.
+  let first = 6;
+  const last = 24;
+  if (days.some((day) => sameDay(day, new Date()))) first = Math.min(first, nowHour);
+  const include = (date: Date) => { first = Math.min(first, date.getHours()); };
   for (const day of days) {
-    for (const event of events) if (sameDay(new Date(event.start), day)) { include(new Date(event.start)); if (sameDay(new Date(event.end), day)) include(new Date(event.end), true); else last = 24; }
+    for (const event of events) if (sameDay(new Date(event.start), day)) include(new Date(event.start));
     for (const task of tasks) if (!isAllDayReminder(task) && sameDay(reminderDate(task.due!), day)) include(reminderDate(task.due!));
   }
   return Array.from({ length: last - first }, (_, index) => index + first);
@@ -350,7 +352,7 @@ export function CalendarView() {
       {days.map((day) => <div className="calendar-prehour calendar-prehour-day" data-day={day.getTime()} data-all-day="1" key={`pre-${day.toDateString()}`}>
         {datedTasks.filter((task) => isAllDayReminder(task) && sameDay(reminderDate(task.due!), day)).map((task) => <div key={task.id} data-cal={`task:${task.id}`} className={slot('task', task.id)}><button type="button" className={`calendar-reminder calendar-all-day ${reminderDone(task, now) ? 'done' : ''} ${task.checklist.length ? 'with-tasks' : ''}`} title={t`${task.title} · Todo el día`} aria-label={t`Recordatorio: ${task.title}`} onClick={(event) => openTask(task, event.currentTarget)}><Bell size={13} /><span>{task.title}</span></button>{taskDrop(task)}</div>)}
       </div>)}
-      <div className="time-column">{hours.map((hour, index) => <span key={hour} data-hour={hour} style={{ top: `${index / hours.length * 100}%` }}>{hour}</span>)}{hourHeight >= 100 && hours.map((hour, index) => <span key={`${hour}:30`} className="half" style={{ top: `${(index + .5) / hours.length * 100}%` }}>{hour}:30</span>)}</div>
+      <div className="time-column">{hours.map((hour, index) => <span key={hour} data-hour={hour} style={{ top: `${index / hours.length * 100}%` }}>{hour}</span>)}{hourHeight >= 100 && hours.map((hour, index) => <span key={`${hour}:30`} className="half" style={{ top: `${(index + .5) / hours.length * 100}%` }}>{hour}:30</span>)}{mode !== 'day' && <span className="midnight">24</span>}</div>
       {days.map((day) => <div data-day={day.getTime()} data-first={hours[0]} data-count={hours.length} className={`day-column ${hourHeight >= 100 ? 'halves' : ''} ${sameDay(day, cursor) ? 'current' : ''}`} key={day.toDateString()} onClick={(event) => { if (!(event.target as Element).closest('.agenda-slot')) setOpenTasks(null); const box = event.currentTarget.getBoundingClientRect(); tap(event, atHour(day, hours[0] + (event.clientY - box.top) / box.height * hours.length)); }}>
         {day.toDateString() === today && nowTop >= 0 && nowTop <= 100 && <div className="calendar-now" style={{ top: `${nowTop}%` }} />}
         {events.filter((event) => sameDay(new Date(event.start), day)).map((event) => {

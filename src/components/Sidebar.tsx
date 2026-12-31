@@ -1,7 +1,7 @@
 import { t } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, Brain, ChevronDown, ChevronRight, Copy, FilePlus2, FileText, Folder, FolderPlus, MoreHorizontal, Pencil, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronRight, Copy, FilePlus2, FileText, Folder, FolderPlus, MoreHorizontal, Pencil, Trash2, X } from 'lucide-react';
 import { useWorkspace } from '../store/useWorkspace';
 import { navigate } from '../lib/navigate';
 import { movePage } from '../lib/pageMotion';
@@ -21,7 +21,6 @@ export function Sidebar({ page = false, behind = false, closing = false }: { pag
   const activeNoteId = useWorkspace((state) => state.activeNoteId);
   const activeView = useWorkspace((state) => state.activeView);
   const setActiveNote = useWorkspace((state) => state.setActiveNote);
-  const setActiveView = useWorkspace((state) => state.setActiveView);
   const setSidebarOpen = useWorkspace((state) => state.setSidebarOpen);
   const addFolder = useWorkspace((state) => state.addFolder);
   const updateFolder = useWorkspace((state) => state.updateFolder);
@@ -116,10 +115,9 @@ export function Sidebar({ page = false, behind = false, closing = false }: { pag
       {page && <h1>{project.title}</h1>}
       <div className="project-tree-children">{folders.filter((folder) => !folder.parentId || !folders.some((parent) => parent.id === folder.parentId)).map(folderRow)}{notes.filter((note) => !note.folderId || !folders.some((folder) => folder.id === note.folderId)).map(noteRow)}{newItem()}</div>
       {!folders.length && !notes.length && !editing && <p className="empty-note">{t('Todavía no hay notas.')}</p>}
-      <button type="button" className={`project-memory-link ${activeView === 'context' ? 'active' : ''}`} onClick={() => { setActiveView('context'); if (window.innerWidth <= 820) setSidebarOpen(false); }}><Brain size={18} /><span>{t('Lo que la IA sabe de este proyecto')}</span><small>{project.context.length || ''}</small></button>
     </div> : <p className="project-tree-empty">{t('No se encuentra el proyecto.')}</p>}
     {menu && createPortal(<div ref={menuRef} className="project-context-menu" role="menu" aria-label={t('Opciones')} style={{ left: menu.x, top: menu.y }}>
-      {(menu.kind === 'blank' || targetFolder) && <><button role="menuitem" onClick={() => startCreate('folder', targetFolder?.id)}><FolderPlus size={15} />{t('Nueva carpeta')}</button><button role="menuitem" onClick={() => startCreate('note', targetFolder?.id)}><FilePlus2 size={15} />{t('Nuevo documento')}</button></>}
+      {(menu.kind === 'blank' || targetFolder) && <><button role="menuitem" onClick={() => startCreate('folder', targetFolder?.id)}><FolderPlus size={15} />{targetFolder ? t('Nueva subcarpeta') : t('Nueva carpeta')}</button><button role="menuitem" onClick={() => startCreate('note', targetFolder?.id)}><FilePlus2 size={15} />{t('Nuevo documento')}</button></>}
       {(targetFolder || targetNote) && <div className="project-context-divider" />}
       {targetFolder && <><button role="menuitem" onClick={() => { setEditing({ kind: 'folder', id: targetFolder.id, parentId: targetFolder.parentId, value: targetFolder.title }); setMenu(null); }}><Pencil size={15} />{t('Cambiar nombre')}</button><button role="menuitem" onClick={() => { duplicateFolder(targetFolder.id); setMenu(null); }}><Copy size={15} />{t('Duplicar')}</button><button role="menuitem" className="danger" onClick={() => { setMenu(null); if (window.confirm(t`¿Eliminar «${targetFolder.title}» y todo lo que contiene?`)) removeFolder(targetFolder.id); }}><Trash2 size={15} />{t('Eliminar')}</button></>}
       {targetNote && <><button role="menuitem" onClick={() => { setEditing({ kind: 'note', id: targetNote.id, parentId: targetNote.folderId, value: targetNote.title }); setMenu(null); }}><Pencil size={15} />{t('Cambiar nombre')}</button><button role="menuitem" onClick={() => { duplicateNote(targetNote.id); setMenu(null); }}><Copy size={15} />{t('Duplicar')}</button><button role="menuitem" className="danger" onClick={() => { setMenu(null); if (window.confirm(t`¿Eliminar «${targetNote.title}»?`)) removeNote(targetNote.id); }}><Trash2 size={15} />{t('Eliminar')}</button></>}
