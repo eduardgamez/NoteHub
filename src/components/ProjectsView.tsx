@@ -2,6 +2,7 @@ import { t } from '../i18n';
 import { useState } from 'react';
 import { ChevronRight, FileText, Pencil, Trash2 } from 'lucide-react';
 import { useWorkspace } from '../store/useWorkspace';
+import { movePage } from '../lib/pageMotion';
 import type { Project } from '../types';
 import { TabHeader } from './PageHeader';
 
@@ -32,7 +33,7 @@ export function ProjectsView() {
         <input className="project-emoji-input" aria-label={t`Símbolo de ${project.title}`} defaultValue={project.emoji} maxLength={8} onFocus={(event) => event.target.select()} onBlur={(event) => save(project, { emoji: event.target.value.trim() || project.emoji })} />
         <input aria-label={t`Nombre de ${project.title}`} defaultValue={project.title} maxLength={80} onBlur={(event) => save(project, { title: event.target.value.trim() || project.title })} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
         <button type="button" className="round-button danger" aria-label={t`Eliminar ${project.title}`} onClick={() => { if (window.confirm(t`¿Eliminar «${project.title}» y todas sus notas?`)) removeProject(project.id); }}><Trash2 size={19} /></button>
-      </div> : <button type="button" className="project-item" key={project.id} aria-label={t`Abrir ${project.title}`} onClick={() => openProject(project.id)}>
+      </div> : <button type="button" className="project-item" key={project.id} aria-label={t`Abrir ${project.title}`} onClick={() => movePage('push', () => openProject(project.id))}>
         <span className="project-emoji">{project.emoji}</span><strong>{project.title}</strong><small>{count(project.id) || ''}</small><ChevronRight size={19} />
       </button>)}
       {adding && <form className="project-item editing" onSubmit={(event) => {
@@ -47,6 +48,6 @@ export function ProjectsView() {
       </form>}
       {!projects.length && !adding && <p className="empty-note">{t('Aún no hay proyectos.')}</p>}
     </div>
-    {latest && !editing && <section className="continue-note"><h2>{t('Seguir con')}</h2><button type="button" onClick={() => setActiveNote(latest.id)}><FileText size={20} /><span><strong>{latest.title}</strong><small>{projects.find((project) => project.id === latest.projectId)?.title}</small></span><ChevronRight size={19} /></button></section>}
+    {latest && !editing && <section className="continue-note"><h2>{t('Seguir con')}</h2><button type="button" onClick={() => movePage('push', () => setActiveNote(latest.id))}><FileText size={20} /><span><strong>{latest.title}</strong><small>{projects.find((project) => project.id === latest.projectId)?.title}</small></span><ChevronRight size={19} /></button></section>}
   </div></main>;
 }
