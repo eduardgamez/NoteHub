@@ -190,8 +190,6 @@ export const en: Record<string, string> = {
   "Seleccionar varios": "Select several",
   "Duplicar": "Duplicate",
   "Eliminar": "Delete",
-  "Mover": "Move",
-  "Toca dónde poner «{0}»": "Tap where to put “{0}”",
   "Mover bloque": "Move block",
   "Editar texto seleccionado": "Edit selected text",
   "Enviar selección a la IA": "Send selection to the AI",

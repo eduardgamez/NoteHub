@@ -264,7 +264,9 @@ describe('hours of the day view', () => {
     const scroller = container.querySelector<HTMLElement>('.agenda-hours')!;
     expect(scroller.querySelectorAll('[data-hour]')).toHaveLength(25);
     expect(scroller.querySelectorAll('.agenda-now')).toHaveLength(1);
-    expect(within(scroller.querySelector<HTMLElement>('[data-hour="10"]')!).getByText('Study session')).toBeInTheDocument();
+    const box = within(scroller).getByRole('button', { name: 'Evento: Study session' }).parentElement!;
+    expect(box.style.top).toContain('* 10)');
+    expect(box.style.height).toContain('* 1)');
     expect(within(scroller).queryByText('Birthday')).toBeNull();
     expect(screen.getByText('Birthday')).toBeInTheDocument();
     rerender(<DayAgenda {...props} events={[]} tasks={[]} />);
