@@ -46,7 +46,7 @@ When signed in, the client:
 - stores offline operations in IndexedDB and flushes them when a session reconnects;
 - upserts a complete bootstrap snapshot after the workspace content changes. Receipts must not be pruned: older clients still replay the full log against them.
 
-Postgres row-level-security policies scope both tables to `auth.uid()`. Image blocks currently travel as data URLs inside persisted JSON; a production deployment with many large images should move blobs to Supabase Storage and retain references in operations.
+Postgres row-level-security policies scope both tables to `auth.uid()`. Image blocks currently travel as data URLs inside persisted JSON; new pictures are made lighter when added (`lib/lightPhoto.ts`), and ones already stored are left as they are; a production deployment with many large images should move blobs to Supabase Storage and retain references in operations.
 
 Conflict behavior is operation deduplication plus arrival-order replacement at entity level. Independent entities and strokes merge without loss. Simultaneous edits to the same rich-text block are not a character-level CRDT and the later delivered block wins; Yjs/Automerge or revision preconditions are the appropriate next step for true concurrent text editing.
 
