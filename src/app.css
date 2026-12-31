@@ -228,6 +228,11 @@ h1, h2, h3 { text-wrap: balance; }
 [data-theme='dark'] :is(.calendar-event, .month-event, .agenda-event).blue { --ev: #20344d; --ev-ink: #c3dbf8; }
 .calendar-event { position: absolute; z-index: 1; left: 3px; right: 4px; padding: 5px 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; overflow: hidden; border: 0; border-radius: 8px; box-shadow: 0 0 0 1.5px var(--panel); font-size: 13px; line-height: 1.25; text-align: left; }
 .calendar-event strong { max-width: 100%; overflow: hidden; font-size: 14px; font-weight: 600; overflow-wrap: break-word; }
+/* The title is the last thing to go: what does not fit whole after it wraps out of sight. */
+.calendar-event { flex-wrap: wrap; column-gap: 60px; }
+.calendar-event strong { flex: none; width: 100%; max-height: 100%; }
+.calendar-event.short { padding-block: 2px; }
+.calendar-event.short strong { line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .calendar-event > span { white-space: nowrap; opacity: .85; }
 :is(.calendar-event, .month-event, .calendar-reminder, .month-reminder).done { opacity: .5; }
 .event-checklist-progress { display: inline-flex; align-items: center; gap: 4px; }
@@ -360,8 +365,9 @@ h1, h2, h3 { text-wrap: balance; }
 .agenda-drop.right { left: auto; right: 0; }
 .agenda-track .calendar-event { padding: 3px 10px; }
 .agenda-track .calendar-event strong { font-size: 15.5px; white-space: nowrap; text-overflow: ellipsis; }
-.agenda-track .calendar-event.short { padding-block: 0; flex-direction: row; align-items: center; gap: 8px; }
-.agenda-track .calendar-event.short strong { flex: 0 1 auto; min-width: 0; }
+.agenda-track .calendar-event.short { padding-block: 0; flex-direction: row; align-content: flex-start; gap: 0 8px; }
+.agenda-track .calendar-event.short strong { width: auto; }
+.agenda-track .calendar-event.short > span { line-height: 20px; }
 .agenda-track .calendar-reminder { font-size: 15px; }
 .agenda-hour[data-hour='24'] { height: 0; }
 .agenda-hour-label { height: 8px; display: flex; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
