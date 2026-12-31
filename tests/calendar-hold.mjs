@@ -1,8 +1,8 @@
-// Holding an event or a reminder: its menu, dragging it with a finger, and choosing a new place with «Mover».
+// Holding an event or a reminder: its menu, and moving it by dragging.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';
-const server = spawn('npx', ['vite', '--host', '127.0.0.1', '--port', '5197', '--strictPort'], { stdio: 'ignore' });
+const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5197', '--strictPort'], { stdio: 'ignore' });
 const shots = process.env.SHOTS;
 let browser;
 try {
@@ -22,7 +22,7 @@ try {
     const event = (id, title, day, from, to, color, checklist = []) => ({ id, title, start: at(day, from), end: at(day, to), color, checklist });
     const task = (id, title, due) => ({ id, title, due, reminder: true, done: false, checklist: [] });
     useWorkspace.setState({ activeView: 'calendar', aiOpen: false,
-      calendarEvents: [event('e1', 'Clase de Física', 14, 9, 11, 'blue'), event('e2', 'Comida con Ana', 14, 13, 14, 'amber'), event('e3', 'Estudiar', 15, 10, 12, 'purple'), event('e4', 'Gimnasio', 16, 11, 12, 'green')],
+      calendarEvents: [event('e1', 'Clase de Física', 14, 9, 11, 'blue', [{ id: 'a', text: 'Llevar calculadora', done: true }, { id: 'b', text: 'Repasar el tema 3', done: false }]), event('e2', 'Comida con Ana', 14, 13, 14, 'amber'), event('e3', 'Estudiar', 15, 10, 12, 'purple'), event('e4', 'Gimnasio', 16, 11, 12, 'green')],
       tasks: [task('r1', 'Llamar al banco', at(14, 12)), task('r2', 'Entregar práctica', at(15, 11)), task('r3', 'Regar', '2026-10-14')] });
   });
   await seed();
@@ -44,9 +44,26 @@ try {
   // Day: lifting the finger leaves the menu open, without the editor.
   await mode('Día');
   await shoot('dia');
+  // An event starts and ends at its own height among the hours, which are all the same.
+  await page.evaluate(async () => { const { useWorkspace } = await import('/src/store/useWorkspace.ts'); const at = (hour, minute) => new Date(2026, 9, 14, hour, minute).toISOString(); useWorkspace.setState((state) => ({ calendarEvents: [...state.calendarEvents, { id: 'exact', title: 'Exacto', start: at(12, 37), end: at(13, 37), color: 'green', checklist: [] }, { id: 'brief', title: 'Breve', start: at(15, 0), end: at(15, 30), color: 'green' }] })); });
+  await page.locator('[data-cal="event:exact"]').waitFor();
+  const scale = await page.evaluate(() => { const y = (hour) => document.querySelector(`[data-hour="${hour}"]`).getBoundingClientRect().top, box = document.querySelector('[data-cal="event:exact"]').getBoundingClientRect(), hours = (value) => (value - y(0)) / (y(24) - y(0)) * 24; return { from: hours(box.top), to: hours(box.bottom), step: y(13) - y(12) }; });
+  assert.ok(Math.abs(scale.from - (12 + 37 / 60)) < .03 && Math.abs(scale.to - (13 + 37 / 60)) < .03 && Math.abs(scale.step - 46) < .5, JSON.stringify(scale));
+  await shoot('dia-exacto');
+  // The task list opens over the next hours without pushing them.
+  const five = () => page.locator('[data-hour="15"]').evaluate((element) => element.offsetTop);
+  const still = await five();
+  await page.getByRole('button', { name: /^Clase de Física: / }).tap();
+  await page.getByRole('checkbox', { name: 'Repasar el tema 3' }).tap();
+  assert.equal(await page.getByRole('checkbox', { name: 'Repasar el tema 3' }).getAttribute('aria-checked'), 'true');
+  assert.equal(await five(), still);
+  await shoot('tareas');
+  await page.locator('[data-hour="7"]').tap({ position: { x: 200, y: 20 } });
+  assert.equal(await page.locator('.agenda-drop').count(), 0);
+  await seed();
   const exam = page.locator('[data-cal="event:e2"]');
   await hold(exam); await touch('touchEnd'); await page.waitForTimeout(120);
-  assert.equal(await page.getByRole('menuitem').count(), 3);
+  assert.equal(await page.getByRole('menuitem').count(), 2);
   assert.equal(await page.getByRole('dialog').count(), 0);
   await shoot('menu');
   await page.getByRole('menuitem', { name: 'Editar' }).click();
@@ -54,13 +71,18 @@ try {
   await page.getByRole('button', { name: 'Cerrar evento' }).click();
   await page.locator('.reminder-popover').waitFor({ state: 'detached' });
 
-  // «Mover» and then a tap on 16:00.
-  await hold(exam); await touch('touchEnd');
-  await page.getByRole('menuitem', { name: 'Mover' }).click();
+  // With the menu open: «Arrastra para mover», and what it belongs to, drag without holding again.
   await page.locator('.agenda-hours').evaluate((element) => { element.scrollTop += 200; });
-  const four = await page.locator('[data-hour="16"]').boundingBox();
-  await page.touchscreen.tap(200, four.y + 1);
-  assert.deepEqual(await read('e2'), ['2026-10-14 16:00:00', '2026-10-14 17:00:00']);
+  const slide = async ([x, y], [toX, toY]) => { await touch('touchStart', x, y); for (let step = 1; step <= 8; step++) { await touch('touchMove', x + (toX - x) * step / 8, y + (toY - y) * step / 8); await page.waitForTimeout(16); } await touch('touchEnd'); await page.locator('.calendar-ghost').waitFor({ state: 'detached' }); };
+  await hold(exam); await touch('touchEnd');
+  const three = await page.locator('[data-hour="15"]').boundingBox();
+  await slide(await centre(page.locator('.calendar-menu-move')), [200, three.y + 20]);
+  assert.deepEqual(await read('e2'), ['2026-10-14 15:00:00', '2026-10-14 16:00:00']);
+  assert.equal(await page.getByRole('menu').count(), 0);
+  const [px, py] = await hold(exam); await touch('touchEnd');
+  await slide([px, py], [px, py - 46]);
+  assert.deepEqual(await read('e2'), ['2026-10-14 14:00:00', '2026-10-14 15:00:00']);
+  assert.equal(await page.getByRole('dialog').count(), 0);
 
   // Dragging to another day of the strip keeps the time.
   await drag(page.locator('[data-cal="task:r1"]'), await centre(page.locator('.week-strip button').nth(4)), 'arrastrar-dia');
@@ -87,6 +109,21 @@ try {
   await drag(page.locator('[data-cal="event:e1"]'), await centre(page.locator('.month-day').nth(24)));
   assert.equal((await read('e1'))[0], '2026-10-22 09:00:00');
 
+  // Two fingers make the hours taller, with the time between them still under them; the size is kept.
+  await seed();
+  const pinch = async (y, from, to) => { const points = (gap) => [{ x: 200, y: y - gap / 2, id: 1 }, { x: 200, y: y + gap / 2, id: 2 }]; const send = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints }); await send('touchStart', points(from)); for (let step = 1; step <= 6; step++) { await send('touchMove', points(from + (to - from) * step / 6)); await page.waitForTimeout(20); } await send('touchEnd', []); await page.waitForTimeout(60); };
+  for (const [name, grid, normal] of [['Día', '.agenda-grid', 46], ['Semana', '.time-column', 58]]) {
+    await mode(name); await page.waitForTimeout(150);
+    const state = () => page.locator(grid).evaluate((element) => { const box = element.getBoundingClientRect(), hours = element.querySelectorAll('[data-hour]').length; return { hour: box.height / (hours === 25 ? 24 : hours), at: (450 - box.top) / box.height }; });
+    const before = await state();
+    await pinch(450, 100, 260);
+    const after = await state();
+    assert.ok(Math.abs(before.hour - normal) < 1 && Math.abs(after.hour / normal - 2.6) < .1 && Math.abs(before.at - after.at) < .01, JSON.stringify({ name, before, after }));
+    assert.equal(await page.getByRole('menu').count() + await page.getByRole('dialog').count(), 0);
+    await shoot(`zoom-${name}`);
+    await pinch(450, 260, 100);
+  }
+
   // With a mouse: dragging without waiting, and the right button.
   await seed();
   await page.setViewportSize({ width: 1280, height: 860 }); await mode('Semana'); await page.waitForTimeout(150);
@@ -99,7 +136,7 @@ try {
   await page.getByRole('menuitem', { name: 'Eliminar' }).click();
   assert.equal(await page.locator('[data-cal="event:e4"]').count(), 0);
   await mode('Mes'); await shoot('mes-ordenador');
-  console.log('Calendar hold menu, touch and mouse dragging, and choosing a new place passed.');
+  console.log('Calendar hold menu, true size, zoom, touch and mouse dragging passed.');
 } finally {
   await browser?.close(); server.kill('SIGTERM');
 }

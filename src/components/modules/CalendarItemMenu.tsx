@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useRef, useState, type RefObject, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Move, Pencil, Trash2, X } from 'lucide-react';
+import { GripVertical, Pencil, Trash2 } from 'lucide-react';
 import { t } from '../../i18n';
 import { format, time } from '../../lib/dates';
 import { atHour, hourAt } from '../../lib/doubleTap';
 import { isAllDayReminder, reminderDate, reminderDone } from '../../lib/reminderTime';
 import type { CalendarEvent, Task } from '../../types';
 
-const HOLD_MS = 420, MENU = { width: 200, height: 138 };
+const HOLD_MS = 420, MENU = { width: 210, height: 138 };
 
 export type CalendarItem = { kind: 'event'; event: CalendarEvent } | { kind: 'task'; task: Task };
 /** Where something lands: a day, and a time in it when the place has hours. */
@@ -42,16 +42,15 @@ function dropAt(x: number, y: number, top = y): CalendarDrop | null {
 }
 
 interface Options {
+  root: RefObject<HTMLElement | null>;
   events: CalendarEvent[]; tasks: Task[];
   onEdit: (item: CalendarItem, element: HTMLElement) => void; onRemove: (item: CalendarItem) => void; onMove: (item: CalendarItem, to: CalendarDrop) => void;
 }
 
-/** Holding something in the calendar opens its menu; without lifting the finger it can be dragged. A mouse drags at once and has the right button. */
-export function useCalendarItemMenu({ events, tasks, onEdit, onRemove, onMove }: Options) {
+/** Holding something in the calendar opens its menu; it is moved by dragging it, without lifting the finger or afterwards. A mouse drags at once and has the right button. */
+export function useCalendarItemMenu({ root, events, tasks, onEdit, onRemove, onMove }: Options) {
   const [menu, setMenu] = useState<{ item: CalendarItem; element: HTMLElement; x: number; y: number } | null>(null);
   const [drag, setDrag] = useState<{ item: CalendarItem; x: number; y: number; width: number; drop: CalendarDrop | null } | null>(null);
-  const [placing, setPlacing] = useState<CalendarItem | null>(null);
-  const root = useRef<HTMLElement>(null);
   const holding = useRef(false), swallowClick = useRef(false), armed = useRef(false);
   const stop = useRef<(() => void) | null>(null);
   const move = useRef(onMove);
@@ -63,15 +62,16 @@ export function useCalendarItemMenu({ events, tasks, onEdit, onRemove, onMove }:
     const keepStill = (event: TouchEvent) => { if (holding.current && event.cancelable) event.preventDefault(); };
     element?.addEventListener('touchmove', keepStill, { passive: false });
     return () => { element?.removeEventListener('touchmove', keepStill); stop.current?.(); };
-  }, []);
+  }, [root]);
   useEffect(() => {
-    if (!menu && !placing) return;
-    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') { setMenu(null); setPlacing(null); } };
+    if (!menu) return;
+    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setMenu(null); };
     window.addEventListener('keydown', close);
     return () => window.removeEventListener('keydown', close);
-  }, [menu, placing]);
+  }, [menu]);
 
   const find = (target: EventTarget): { item: CalendarItem; element: HTMLElement } | null => {
+    if ((target as Element).closest('.agenda-drop')) return null;
     const element = (target as Element).closest<HTMLElement>('[data-cal]');
     const [kind, id] = element?.dataset.cal?.split(/:(.*)/s) ?? [];
     const event = kind === 'event' && events.find((entry) => entry.id === id), task = kind === 'task' && tasks.find((entry) => entry.id === id);
@@ -86,12 +86,17 @@ export function useCalendarItemMenu({ events, tasks, onEdit, onRemove, onMove }:
   const onPointerDown = (down: ReactPointerEvent<HTMLElement>) => {
     swallowClick.current = false;
     stop.current?.();
-    const found = !placing && down.button === 0 && down.isPrimary !== false ? find(down.target) : null;
+    if (down.button !== 0 || down.isPrimary === false) return;
+    // With the menu open, what it belongs to and its «Arrastra para mover» are dragged without holding again.
+    const target = down.target as Element, handle = Boolean(target.closest('.calendar-menu-move'));
+    const area = menu?.element.getBoundingClientRect();
+    const again = Boolean(menu && area && (handle || (target.closest('.calendar-menu-backdrop') && down.clientX >= area.left && down.clientX <= area.right && down.clientY >= area.top && down.clientY <= area.bottom)));
+    const found = again && menu ? menu : find(target);
     if (!found) return;
-    const { item, element } = found, box = element.getBoundingClientRect(), mouse = down.pointerType === 'mouse';
-    const width = Math.min(box.width, 220), dx = Math.min(down.clientX - box.left, width - 12), dy = down.clientY - box.top;
+    const { item, element } = found, box = element.getBoundingClientRect(), atOnce = again || down.pointerType === 'mouse';
+    const width = Math.min(box.width, 220), dx = handle ? 24 : Math.min(down.clientX - box.left, width - 12), dy = handle ? Math.min(20, box.height / 2) : down.clientY - box.top;
     // A reminder among the hours is centred on its time; everything else starts at it.
-    const offset = dy - (element.matches('.calendar-reminder:not(.calendar-all-day)') ? box.height / 2 : 0);
+    const offset = dy - (element.matches('.calendar-reminder:not(.calendar-all-day), .bell-slot') ? handle ? dy : box.height / 2 : 0);
     const start = { x: down.clientX, y: down.clientY };
     let x = start.x, y = start.y, dragging = false, frame = 0;
     const scroller = root.current?.querySelector<HTMLElement>('.agenda-hours, .week-calendar') ?? root.current;
@@ -108,17 +113,19 @@ export function useCalendarItemMenu({ events, tasks, onEdit, onRemove, onMove }:
     };
     const beginDrag = () => {
       dragging = true; holding.current = true; swallowClick.current = true;
-      setMenu(null);
+      // The finger may be on the menu: removing it would cut the touch short, so it only hides until the end.
+      if (!again) setMenu(null);
       if (scroller) scroller.style.scrollSnapType = 'none';
       frame = requestAnimationFrame(scrollAtEdges);
     };
-    const timer = window.setTimeout(() => { holding.current = true; swallowClick.current = true; showMenu(item, element, x - 20, Math.min(box.bottom, y + 40) + 8); }, HOLD_MS);
+    const timer = again ? 0 : window.setTimeout(() => { holding.current = true; swallowClick.current = true; showMenu(item, element, x - 20, Math.min(box.bottom, y + 40) + 8); }, HOLD_MS);
     const end = () => {
       window.clearTimeout(timer); cancelAnimationFrame(frame);
       window.removeEventListener('pointermove', moved); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', end); window.removeEventListener('keydown', escape);
       if (scroller) scroller.style.scrollSnapType = '';
       holding.current = false; stop.current = null;
       setDrag(null);
+      if (again && dragging) setMenu(null);
       // The click of this same press, if there is one, comes right after it.
       window.setTimeout(() => { if (!stop.current) swallowClick.current = false; }, 350);
     };
@@ -127,7 +134,7 @@ export function useCalendarItemMenu({ events, tasks, onEdit, onRemove, onMove }:
       x = event.clientX; y = event.clientY;
       if (!dragging) {
         if (Math.hypot(x - start.x, y - start.y) < 8) return;
-        if (!holding.current && !mouse) { end(); return; }
+        if (!holding.current && !atOnce) { end(); return; }
         window.clearTimeout(timer);
         beginDrag();
       }
@@ -155,15 +162,8 @@ export function useCalendarItemMenu({ events, tasks, onEdit, onRemove, onMove }:
   };
 
   const onClickCapture = (event: ReactMouseEvent<HTMLElement>) => {
-    if (swallowClick.current) { swallowClick.current = false; event.stopPropagation(); event.preventDefault(); return; }
-    // The strip of days still changes the day, to choose the time there.
-    const place = placing && (event.target as Element).closest('[data-day]');
-    if (!place || place.closest('.week-strip')) return;
-    event.stopPropagation(); event.preventDefault();
-    const drop = dropAt(event.clientX, event.clientY);
-    if (drop) { onMove(placing, drop); setPlacing(null); }
+    if (swallowClick.current) { swallowClick.current = false; event.stopPropagation(); event.preventDefault(); }
   };
-  const setRoot = useCallback((element: HTMLElement | null) => { root.current = element; }, []);
 
   const titleOf = (item: CalendarItem) => item.kind === 'event' ? item.event.title : item.task.title;
   const dropLabel = (item: CalendarItem, drop: CalendarDrop) => {
@@ -177,19 +177,18 @@ export function useCalendarItemMenu({ events, tasks, onEdit, onRemove, onMove }:
   const layer = createPortal(<>
     {menu && <>
       {/* Only a new press closes it: lifting the finger that opened it does not. */}
-      <div className="calendar-menu-backdrop" onPointerDown={() => { armed.current = true; }} onClick={() => { if (armed.current) setMenu(null); }} onContextMenu={(event) => { event.preventDefault(); }} />
-      <div className="project-context-menu calendar-item-menu" role="menu" aria-label={titleOf(menu.item)} style={{ left: menu.x, top: menu.y }}>
+      <div className={`calendar-menu-backdrop ${drag ? 'dragging' : ''}`} onPointerDown={() => { armed.current = true; }} onClick={() => { if (armed.current) setMenu(null); }} onContextMenu={(event) => { event.preventDefault(); }} />
+      <div className={`project-context-menu calendar-item-menu ${drag ? 'dragging' : ''}`} role="menu" aria-label={titleOf(menu.item)} style={{ left: menu.x, top: menu.y }}>
         <button type="button" role="menuitem" onClick={choose(() => onEdit(menu.item, menu.element))}><Pencil size={16} />{t('Editar')}</button>
-        <button type="button" role="menuitem" onClick={choose(() => setPlacing(menu.item))}><Move size={16} />{t('Mover')}</button>
+        <div className="calendar-menu-move"><GripVertical size={16} />{t('Arrastra para mover')}</div>
         <button type="button" role="menuitem" className="danger" onClick={choose(() => onRemove(menu.item))}><Trash2 size={16} />{t('Eliminar')}</button>
       </div>
     </>}
     {drag && <div className={`calendar-ghost ${drag.item.kind === 'event' ? `calendar-event ${drag.item.event.color}` : 'reminder'}`} style={{ left: drag.x, top: drag.y, width: drag.width }}>
       <strong>{titleOf(drag.item)}</strong>{drag.drop && <small>{dropLabel(drag.item, drag.drop)}</small>}
     </div>}
-    {placing && <div className="calendar-placing" role="status"><span>{t`Toca dónde poner «${titleOf(placing)}»`}</span><button type="button" aria-label={t('Cancelar')} onClick={() => setPlacing(null)}><X size={18} /></button></div>}
   </>, document.body);
 
-  const lifted = drag?.item ?? placing;
-  return { handlers: { ref: setRoot, onPointerDown, onContextMenu, onClickCapture }, layer, lifted: lifted ? `${lifted.kind}:${lifted.kind === 'event' ? lifted.event.id : lifted.task.id}` : undefined };
+  const lifted = drag?.item;
+  return { handlers: { onPointerDown, onContextMenu, onClickCapture }, layer, lifted: lifted ? `${lifted.kind}:${lifted.kind === 'event' ? lifted.event.id : lifted.task.id}` : undefined };
 }
