@@ -91,6 +91,17 @@ try {
   // Week: an event by two hours, and a reminder to the row of the whole day.
   await seed(); await mode('Semana'); await page.waitForTimeout(100);
   await shoot('semana');
+  // The arrow of tasks is in the week too, for events and reminders.
+  await page.evaluate(async () => { const { useWorkspace } = await import('/src/store/useWorkspace.ts'); useWorkspace.setState((state) => ({ tasks: state.tasks.map((task) => ({ ...task, checklist: [{ id: 'x', text: `Paso de ${task.title}`, done: false }] })) })); });
+  for (const [name, item] of [['Clase de Física', 'Repasar el tema 3'], ['Entregar práctica', 'Paso de Entregar práctica'], ['Regar', 'Paso de Regar']]) {
+    await page.getByRole('button', { name: new RegExp(`^${name}: `) }).tap();
+    const box = page.getByRole('checkbox', { name: item });
+    await box.tap();
+    assert.equal(await box.getAttribute('aria-checked'), 'true');
+    assert.equal(await page.getByRole('dialog').count(), 0);
+    await shoot(`tareas-${name.split(' ')[0]}`);
+  }
+  await seed();
   const [ex, ey] = await centre(page.locator('[data-cal="event:e3"]'));
   await drag(page.locator('[data-cal="event:e3"]'), [ex, ey + 116], 'arrastrar-semana');
   assert.deepEqual(await read('e3'), ['2026-10-15 12:00:00', '2026-10-15 14:00:00']);
