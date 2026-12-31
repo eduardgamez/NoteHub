@@ -217,24 +217,31 @@ h1, h2, h3 { text-wrap: balance; }
 .day-column { position: relative; background: repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px calc(100% / var(--hours))); }
 .calendar-now { position: absolute; z-index: 3; left: 0; right: 0; height: 2px; margin-top: -1px; background: var(--red); pointer-events: none; }
 .calendar-now::before { content: ''; position: absolute; top: -4px; left: -5px; width: 10px; height: 10px; border-radius: 50%; background: var(--red); }
-.calendar-event, .month-event { --ev: #dcebe6; --ev-ink: #164a3e; background: var(--ev); color: var(--ev-ink); }
-.calendar-event.amber, .month-event.amber { --ev: #fbe3cf; --ev-ink: #7a3f10; }
-.calendar-event.purple, .month-event.purple { --ev: #e6e2f6; --ev-ink: #463a80; }
-.calendar-event.blue, .month-event.blue { --ev: #dbe7f6; --ev-ink: #1f4373; }
-[data-theme='dark'] :is(.calendar-event, .month-event) { --ev: #21382f; --ev-ink: #c0ebde; }
-[data-theme='dark'] :is(.calendar-event, .month-event).amber { --ev: #46301d; --ev-ink: #fbd4b1; }
-[data-theme='dark'] :is(.calendar-event, .month-event).purple { --ev: #322d4d; --ev-ink: #d9d2fb; }
-[data-theme='dark'] :is(.calendar-event, .month-event).blue { --ev: #20344d; --ev-ink: #c3dbf8; }
+.calendar-event, .month-event, .agenda-event { --ev: #dcebe6; --ev-ink: #164a3e; }
+.calendar-event, .month-event, .agenda-event > div { background: var(--ev); color: var(--ev-ink); }
+.calendar-event.amber, .month-event.amber, .agenda-event.amber { --ev: #fbe3cf; --ev-ink: #7a3f10; }
+.calendar-event.purple, .month-event.purple, .agenda-event.purple { --ev: #e6e2f6; --ev-ink: #463a80; }
+.calendar-event.blue, .month-event.blue, .agenda-event.blue { --ev: #dbe7f6; --ev-ink: #1f4373; }
+[data-theme='dark'] :is(.calendar-event, .month-event, .agenda-event) { --ev: #21382f; --ev-ink: #c0ebde; }
+[data-theme='dark'] :is(.calendar-event, .month-event, .agenda-event).amber { --ev: #46301d; --ev-ink: #fbd4b1; }
+[data-theme='dark'] :is(.calendar-event, .month-event, .agenda-event).purple { --ev: #322d4d; --ev-ink: #d9d2fb; }
+[data-theme='dark'] :is(.calendar-event, .month-event, .agenda-event).blue { --ev: #20344d; --ev-ink: #c3dbf8; }
 .calendar-event { position: absolute; z-index: 1; left: 3px; right: 4px; padding: 5px 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; overflow: hidden; border: 0; border-radius: 8px; box-shadow: 0 0 0 1.5px var(--panel); font-size: 13px; line-height: 1.25; text-align: left; }
 .calendar-event strong { max-width: 100%; overflow: hidden; font-size: 14px; font-weight: 600; overflow-wrap: break-word; }
 .calendar-event > span { white-space: nowrap; opacity: .85; }
 :is(.calendar-event, .month-event, .calendar-reminder, .month-reminder).done { opacity: .5; }
 .event-checklist-progress { display: inline-flex; align-items: center; gap: 4px; }
-.calendar-reminder, .month-reminder { min-width: 0; display: flex; align-items: center; gap: 5px; border: 1.5px solid var(--line-strong); border-radius: 8px; background: var(--panel); color: var(--text); font-size: 13px; font-weight: 500; text-align: left; }
-.calendar-reminder { position: absolute; z-index: 2; right: 4px; height: 26px; padding: 0 7px; }
+.calendar-reminder, .month-reminder { min-width: 0; display: flex; align-items: center; gap: 5px; border: 0; background: transparent; color: var(--text); font-size: 13px; font-weight: 500; text-align: left; }
+/* A reminder takes no time: a line at its hour and a bell, over whatever is there. */
+.calendar-reminder { position: absolute; z-index: 2; height: 26px; padding: 0; flex-direction: row-reverse; justify-content: space-between; }
+.calendar-reminder:not(.compact) { left: 0; }
+.calendar-reminder:not(.calendar-all-day) svg { width: 22px; height: 22px; padding: 3px; border: 1.5px solid var(--orange); border-radius: 50%; background: var(--panel); }
+.calendar-reminder:not(.calendar-all-day) span { padding: 0 5px; background: var(--panel); }
+.calendar-reminder.compact span { display: none; }
+.calendar-reminder-line { position: absolute; z-index: 2; left: 0; right: 4px; margin-top: -1px; border-top: 1.5px dashed var(--orange); pointer-events: none; }
 .calendar-reminder svg, .month-reminder svg { flex: none; color: var(--orange); }
 .calendar-reminder span, .month-reminder span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.calendar-all-day { flex: none; position: static; width: 100%; }
+.calendar-all-day { flex: none; position: static; width: 100%; padding: 0 5px; flex-direction: row; justify-content: flex-start; }
 
 .month-calendar { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto; grid-auto-rows: minmax(104px, 1fr); overflow: auto; }
 .month-weekday { padding: 6px 8px 8px; color: var(--muted); font-size: 14px; }
@@ -251,14 +258,17 @@ h1, h2, h3 { text-wrap: balance; }
 .week-strip .today strong { color: var(--accent); font-weight: 700; }
 .week-strip [data-on] strong { color: var(--on-accent); }
 .week-strip > .sliding-thumb { background: var(--accent); box-shadow: none; }
-.week-strip i { width: 5px; height: 5px; border-radius: 50%; }
-.week-strip i.busy { background: var(--line-strong); }
+.week-strip i { width: 16px; height: 5px; display: grid; place-items: center; border-radius: 2px; color: var(--orange); }
+.week-strip i svg { flex: none; }
+.week-strip i.event { background: var(--accent); opacity: .55; }
 .agenda { animation: fade .16s ease-out; }
 .agenda-item { padding: 14px 0; display: flex; align-items: flex-start; gap: 12px; border-bottom: 1px solid var(--line); }
 .agenda-item > div { flex: 1; min-width: 0; }
 .agenda-time { flex: none; width: 46px; padding-top: 2px; color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; }
-.agenda-dot { flex: none; width: 10px; height: 10px; margin: 7px 3px 0; border-radius: 50%; background: var(--accent); }
-.agenda-dot.amber { background: #dd8a3f; }.agenda-dot.purple { background: #8576d6; }.agenda-dot.blue { background: #5b8fd0; }
+.agenda-event > div { margin: -7px 0; padding: 7px 12px 8px; border-radius: 10px; }
+.agenda-event .agenda-open, .agenda-event .agenda-open small, .agenda-event .agenda-progress { color: inherit; }
+.agenda-event .agenda-open small { opacity: .8; }
+.agenda-event.done > div { opacity: .55; }
 .agenda-bell { flex: none; margin-top: 4px; color: var(--orange); }
 .agenda-open { width: 100%; padding: 0; display: block; border: 0; background: transparent; color: var(--text); text-align: left; }
 .agenda-open strong { display: block; font-size: 17px; font-weight: 550; line-height: 1.35; letter-spacing: -.01em; }
@@ -294,9 +304,10 @@ h1, h2, h3 { text-wrap: balance; }
 .narrow .month-day > strong { width: 32px; height: 32px; font-size: 16px; }
 .narrow .month-day.today > strong { background: transparent; color: var(--accent); font-weight: 700; }
 .narrow .month-day.active > strong { background: var(--accent); color: var(--on-accent); }
-.month-day > span { height: 5px; display: flex; gap: 3px; }
-.month-day > span i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
-.month-day > span .amber, .month-day > span .reminder { background: #dd8a3f; }.month-day > span .purple { background: #8576d6; }.month-day > span .blue { background: #5b8fd0; }
+.month-day > span { width: 100%; height: 7px; padding: 0 4px; display: flex; align-items: center; justify-content: center; gap: 2px; }
+.month-day > span svg { flex: none; color: var(--orange); }
+.month-day > span i { flex: 1; max-width: 24px; height: 7px; border-radius: 2px; background: var(--accent); }
+.month-day > span .amber { background: #dd8a3f; }.month-day > span .purple { background: #8576d6; }.month-day > span .blue { background: #5b8fd0; }
 .agenda-all-day { flex: none; max-height: 30%; overflow-y: auto; border-bottom: 1px solid var(--line); }
 .agenda-all-day .agenda-item { padding: 8px 0; border: 0; }
 /* The day view keeps its header still: only the hours scroll, with the usual bounce. */
@@ -306,7 +317,19 @@ h1, h2, h3 { text-wrap: balance; }
 /* A workout in progress makes the dock taller. */
 .app-frame:has(.app-dock-workout) :is(.agenda-hours, .week-calendar) { padding-bottom: calc(198px + var(--safe-b)); }
 /* A double tap creates something there, so it must neither zoom nor select text. */
-:is(.agenda-hours, .week-calendar, .month-calendar) { touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+:is(.agenda, .week-strip, .week-calendar, .month-calendar) { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.calendar-view [data-cal] { transition: opacity .14s; }
+.calendar-view [data-cal].held { opacity: .4; }
+.calendar-menu-backdrop { position: fixed; z-index: 319; inset: 0; }
+.calendar-item-menu { width: 200px; user-select: none; -webkit-user-select: none; }
+.calendar-ghost { position: fixed; z-index: 321; min-height: 40px; padding: 6px 10px; display: flex; flex-direction: column; border-radius: 10px; box-shadow: var(--shadow); font-size: 14px; line-height: 1.25; pointer-events: none; }
+.calendar-ghost.reminder { border-top: 1.5px dashed var(--orange); border-radius: 0 0 10px 10px; background: var(--panel-raised); color: var(--text); }
+.calendar-ghost strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.calendar-ghost small { position: absolute; bottom: calc(100% + 6px); left: 0; padding: 4px 10px; border-radius: 12px; background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.calendar-ghost.calendar-event { overflow: visible; }
+.calendar-placing { position: fixed; z-index: 300; left: 50%; bottom: calc(96px + var(--safe-b)); max-width: calc(100vw - 24px); padding: 6px 6px 6px 18px; display: flex; align-items: center; gap: 8px; transform: translateX(-50%); border-radius: 24px; background: var(--panel-raised); box-shadow: var(--shadow); color: var(--text); font-size: 15px; }
+.calendar-placing span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.calendar-placing button { flex: none; width: 36px; height: 36px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--hover); color: inherit; cursor: pointer; }
 .agenda-hour { position: relative; min-height: 46px; }
 .agenda-hour:last-child { min-height: 0; }
 .agenda-hour.filled { display: flow-root; padding-bottom: 20px; }
