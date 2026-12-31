@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ChevronRight, FileText, Pencil, Trash2 } from 'lucide-react';
 import { useWorkspace } from '../store/useWorkspace';
 import { movePage } from '../lib/pageMotion';
+import { useHold } from '../lib/useHold';
 import type { Project } from '../types';
 import { TabHeader } from './PageHeader';
 
@@ -16,6 +17,7 @@ export function ProjectsView() {
   const setActiveNote = useWorkspace((state) => state.setActiveNote);
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
+  const hold = useHold('button.project-item', () => { setEditing(true); setAdding(false); });
   // The gym is a section of its own, so it is not listed with the document projects.
   const projects = allProjects.filter((project) => project.id !== 'gym');
   const documents = Object.values(notes).filter((note) => projects.some((project) => project.id === note.projectId));
@@ -28,7 +30,7 @@ export function ProjectsView() {
     <TabHeader title={t('Proyectos')} subtitle={documents.length === 1 ? t('1 documento') : t`${documents.length} documentos`} addLabel={t('Nuevo proyecto')} onAdd={() => { setAdding(true); setEditing(false); }}>
       <button type="button" className={`round-button ${editing ? 'active' : ''}`} aria-label={editing ? t('Terminar de editar') : t('Editar proyectos')} aria-pressed={editing} onClick={() => { setEditing(!editing); setAdding(false); }}>{editing ? <strong>{t('Listo')}</strong> : <Pencil size={20} />}</button>
     </TabHeader>
-    <div className="project-list">
+    <div className="project-list" {...hold} onContextMenu={(event) => { if ((event.nativeEvent as globalThis.PointerEvent).pointerType === 'touch') event.preventDefault(); }}>
       {projects.map((project) => editing ? <div className="project-item editing" key={project.id}>
         <input className="project-emoji-input" aria-label={t`Símbolo de ${project.title}`} defaultValue={project.emoji} maxLength={8} onFocus={(event) => event.target.select()} onBlur={(event) => save(project, { emoji: event.target.value.trim() || project.emoji })} />
         <input aria-label={t`Nombre de ${project.title}`} defaultValue={project.title} maxLength={80} onBlur={(event) => save(project, { title: event.target.value.trim() || project.title })} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
