@@ -135,8 +135,8 @@ try {
     await pinch(450, 260, 100);
     // Far away, titles are the last thing left.
     await pinch(450, 300, 100);
-    const boxes = await page.locator('.calendar-event').evaluateAll((all) => all.map((box) => { const outer = box.getBoundingClientRect(), title = box.querySelector('strong').getBoundingClientRect(), hour = box.querySelector('span').getBoundingClientRect(); return { title: title.height >= 16 && title.bottom <= outer.bottom + 1, hour: hour.top >= outer.bottom || hour.left >= outer.right || (hour.bottom <= outer.bottom + 1 && hour.right <= outer.right) }; }));
-    assert.ok(boxes.length && boxes.every((box) => box.title && box.hour), JSON.stringify({ name, boxes }));
+    const boxes = await page.locator('.calendar-event').evaluateAll((all) => all.map((box) => { const outer = box.getBoundingClientRect(), title = box.querySelector('strong').getBoundingClientRect(), hour = box.querySelector('span').getBoundingClientRect(); const alone = hour.top >= outer.bottom || hour.left >= outer.right; return { middle: !alone || Math.abs((title.top + title.bottom - outer.top - outer.bottom) / 2) < 2, title: title.height >= 16 && title.bottom <= outer.bottom + 1, hour: hour.top >= outer.bottom || hour.left >= outer.right || (hour.bottom <= outer.bottom + 1 && hour.right <= outer.right) }; }));
+    assert.ok(boxes.length && boxes.every((box) => box.title && box.hour && box.middle), JSON.stringify({ name, boxes }));
     await shoot(`lejos-${name}`);
     await pinch(450, 100, 200);
   }

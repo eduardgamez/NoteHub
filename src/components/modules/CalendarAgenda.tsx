@@ -75,14 +75,14 @@ export function DayAgenda({ hourHeight = 46, lifted, day, now, events, tasks, on
     <div ref={scroller} data-day={day.getTime()} className="agenda agenda-hours" onClick={(event) => { if (open && !(event.target as Element).closest('.agenda-slot')) setOpen(null); onTap?.(event, atHour(day, hourAt(event.currentTarget, event.clientY))); }} role="region" aria-label={timed.length ? t('Día') : nothing}>
       <div className="agenda-grid" style={{ '--hour-h': `${hourHeight}px` } as CSSProperties}>
         {Array.from({ length: 25 }, (_, hour) => <div key={hour} data-hour={hour} className="agenda-hour">
-          <div className="agenda-hour-label" aria-hidden="true"><span className={minutes >= 0 && Math.abs(minutes - hour * 60) < span(17) ? 'covered' : ''}>{String(hour).padStart(2, '0')}:00</span></div>
-          {hourHeight >= 90 && hour < 24 && <div className="agenda-hour-label half" aria-hidden="true"><span className={minutes >= 0 && Math.abs(minutes - hour * 60 - 30) < span(17) ? 'covered' : ''}>{String(hour).padStart(2, '0')}:30</span></div>}
+          <div className="agenda-hour-label" aria-hidden="true"><span>{String(hour).padStart(2, '0')}:00</span></div>
+          {hourHeight >= 90 && hour < 24 && <div className="agenda-hour-label half" aria-hidden="true"><span>{String(hour).padStart(2, '0')}:30</span></div>}
         </div>)}
         {minutes >= 0 && <div className="agenda-now to-scale" aria-hidden="true" style={{ top: top(minutes) }}><span>{time(now)}</span></div>}
         <div className="agenda-track">
           {boxes.map(({ item, from, to }, index) => <div key={item.id} data-cal={`event:${item.id}`} className={slot(item)}
-            style={{ top: top(from), height: `max(20px, ${top(to - from)})`, left: `${lanes[index].lane / lanes[index].of * 100}%`, width: `calc(${100 / lanes[index].of}% - 3px)` }}>
-            <button type="button" className={`calendar-event ${item.event.color} ${to - from < span(38) ? 'short' : ''} ${item.checklist.length ? 'with-tasks' : ''} ${item.done ? 'done' : ''}`} aria-label={t`Evento: ${item.title}`} onClick={(click) => onOpenEvent(item.event, click.currentTarget)}>
+            style={{ top: top(from), height: `max(20px, ${top(to - from)})`, left: `${lanes[index].lane / lanes[index].of * 100}%`, width: `calc(${100 / lanes[index].of}% - 3px)`, '--row': `${Math.max(20, (to - from) / 60 * hourHeight)}px` } as CSSProperties}>
+            <button type="button" className={`calendar-event ${item.event.color} ${to - from < span(44) ? 'short' : ''} ${item.checklist.length ? 'with-tasks' : ''} ${item.done ? 'done' : ''}`} aria-label={t`Evento: ${item.title}`} onClick={(click) => onOpenEvent(item.event, click.currentTarget)}>
               <strong>{item.title}</strong><span>{item.label} – {time(new Date(item.event.end))}</span><EventTasks items={item.checklist} room={(to - from) / 60 * hourHeight - 48} />
             </button>
             {drop(item)}

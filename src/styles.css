@@ -214,8 +214,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [contentedita
 .document-mode .rich-block th { font-size: .75em; }
 .document-mode .rich-block .formula { font-size: 1.29em; }
 .document-mode .rich-block .eyebrow { font-size: .6em !important; }
-.document-mode .title-block .rich-block { min-height: 60px; padding-top: 0; padding-bottom: 0; color: var(--text); font-family: Geist, sans-serif; font-size: 54px; font-weight: 650; letter-spacing: -.035em; line-height: 1.18; }
-.document-mode .title-block .rich-block h1 { margin: 0; color: var(--text); font-size: 54px; font-weight: 650; letter-spacing: -.035em; line-height: 1.18; }
+.document-mode .title-block .rich-block { min-height: 68px; padding-top: 0; padding-bottom: 0; color: var(--text); font-family: Geist, sans-serif; font-size: 60px; font-weight: 650; letter-spacing: -.035em; line-height: 1.18; }
+.document-mode .title-block .rich-block h1 { margin: 0; color: var(--text); font-size: 60px; font-weight: 650; letter-spacing: -.035em; line-height: 1.18; }
 .document-mode .code-block { height: auto; }
 .document-mode .code-block > pre { min-height: 110px; flex: none; overflow: visible; }
 .document-mode .code-result { max-height: none; overflow: visible; }
