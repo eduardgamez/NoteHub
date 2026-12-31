@@ -10,7 +10,8 @@ import { atHour, useDoubleTap } from '../../lib/doubleTap';
 import { keepAboveKeyboard } from '../../native/keyboard';
 import { HOME_EVENT, navigate } from '../../lib/navigate';
 import { DayAgenda, WeekStrip } from './CalendarAgenda';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { movedEvent, movedTask, useCalendarItemMenu } from './CalendarItemMenu';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Bell, Check, ChevronLeft, ChevronRight, Search, Trash2, X } from 'lucide-react';
 import { useWorkspace } from '../../store/useWorkspace';
 import type { CalendarEvent, ChecklistEntry, Task } from '../../types';
@@ -303,9 +304,19 @@ export function CalendarView() {
     : (() => { const first = monday(cursor), last = addDays(first, 6); return `${first.getDate()}${first.getMonth() === last.getMonth() ? '' : ` ${format(first, { month: 'short' })}`} – ${last.getDate()} ${narrow || first.getMonth() !== last.getMonth() ? '' : language === 'es' ? 'de ' : ''}${format(last, { month: !narrow && first.getMonth() === last.getMonth() ? 'long' : 'short' })}`; })();
   useEffect(() => { const home = () => { setCursor(new Date()); setMode(narrow ? 'day' : 'week'); }; window.addEventListener(HOME_EVENT, home); return () => window.removeEventListener(HOME_EVENT, home); }, [narrow]);
   const nowTop = ((now.getHours() + now.getMinutes() / 60) - hours[0]) / hours.length * 100;
-  const agenda = <DayAgenda onTap={tap} scroller={mode === 'day' ? weekRef : undefined} day={cursor} now={now} events={events} tasks={datedTasks} onOpenEvent={openEvent} onOpenTask={openTask} onUpdateEvent={updateEvent} onUpdateTask={updateTask} />;
+  const busy = (day: Date) => events.some((event) => sameDay(new Date(event.start), day)) ? 'event' : datedTasks.some((task) => sameDay(reminderDate(task.due!), day)) ? 'reminder' : undefined;
 
-  return <main className={`page calendar-view mode-${mode}`} aria-label={t('Calendario')}>
+  const { handlers, layer, lifted } = useCalendarItemMenu({
+    events, tasks: datedTasks,
+    onEdit: (item, element) => item.kind === 'event' ? openEvent(item.event, element) : openTask(item.task, element),
+    onRemove: (item) => item.kind === 'event' ? removeEvent(item.event.id) : removeTask(item.task.id),
+    onMove: (item, to) => item.kind === 'event' ? updateEvent(movedEvent(item.event, to)) : updateTask(movedTask(item.task, to)),
+  });
+  const held = (id: string) => lifted === id ? 'held' : '';
+  const agenda = <DayAgenda lifted={lifted} onTap={tap} scroller={mode === 'day' ? weekRef : undefined} day={cursor} now={now} events={events} tasks={datedTasks} onOpenEvent={openEvent} onOpenTask={openTask} onUpdateEvent={updateEvent} onUpdateTask={updateTask} />;
+
+  return <main {...handlers} className={`page calendar-view mode-${mode}`} aria-label={t('Calendario')}>
+    {layer}
     <TabHeader title={t('Calendario')} subtitle={title} addLabel={t('Crear')} onAdd={startCreating}>
       {narrow && <button type="button" className="round-button" aria-label={t('Buscar')} onClick={() => navigate('search')}><Search size={21} /></button>}
     </TabHeader>
@@ -314,31 +325,33 @@ export function CalendarView() {
       <button type="button" className="round-button" aria-label={t('Anterior')} onClick={() => move(-1)}><ChevronLeft size={20} /></button><button type="button" className="round-button" aria-label={t('Siguiente')} onClick={() => move(1)}><ChevronRight size={20} /></button>
     </div>
 
-    {mode === 'month' ? <><MonthGrid onTap={tapDay} narrow={narrow} cursor={cursor} onPick={setCursor} events={events} reminders={datedTasks} onOpenEvent={openEvent} onRemoveEvent={removeEvent} onOpenReminder={openTask} now={now} />{narrow && <section className="month-agenda"><h2>{capital(format(cursor, { weekday: 'long', day: 'numeric' }))}</h2>{agenda}</section>}</>
-      : mode === 'day' && narrow ? <><WeekStrip day={cursor} now={now} busy={(day) => events.some((event) => sameDay(new Date(event.start), day)) || datedTasks.some((task) => sameDay(reminderDate(task.due!), day))} onPick={setCursor} />{agenda}</>
+    {mode === 'month' ? <><MonthGrid lifted={lifted} onTap={tapDay} narrow={narrow} cursor={cursor} onPick={setCursor} events={events} reminders={datedTasks} onOpenEvent={openEvent} onRemoveEvent={removeEvent} onOpenReminder={openTask} now={now} />{narrow && <section className="month-agenda"><h2>{capital(format(cursor, { weekday: 'long', day: 'numeric' }))}</h2>{agenda}</section>}</>
+      : mode === 'day' && narrow ? <><WeekStrip day={cursor} now={now} busy={busy} onPick={setCursor} />{agenda}</>
       : <div ref={weekRef} className={`week-calendar ${mode}`} style={{ '--days': days.length, '--hours': hours.length } as React.CSSProperties}>
       <div className="calendar-corner" />
       {days.map((day) => <div key={day.toDateString()} className={`day-heading ${day.toDateString() === today ? 'today' : ''}`}><span>{format(day, { weekday: 'short' })}</span><strong>{day.getDate()}</strong></div>)}
       <div className="calendar-prehour calendar-corner" aria-hidden="true" />
-      {days.map((day) => <div className="calendar-prehour calendar-prehour-day" key={`pre-${day.toDateString()}`}>
-        {datedTasks.filter((task) => isAllDayReminder(task) && sameDay(reminderDate(task.due!), day)).map((task) => <button key={task.id} type="button" className={`calendar-reminder calendar-all-day ${reminderDone(task, now) ? 'done' : ''}`} title={t`${task.title} · Todo el día`} aria-label={t`Recordatorio: ${task.title}`} onClick={(event) => openTask(task, event.currentTarget)}><Bell size={13} /><span>{task.title}</span></button>)}
+      {days.map((day) => <div className="calendar-prehour calendar-prehour-day" data-day={day.getTime()} data-all-day="1" key={`pre-${day.toDateString()}`}>
+        {datedTasks.filter((task) => isAllDayReminder(task) && sameDay(reminderDate(task.due!), day)).map((task) => <button key={task.id} type="button" data-cal={`task:${task.id}`} className={`calendar-reminder calendar-all-day ${reminderDone(task, now) ? 'done' : ''} ${held(`task:${task.id}`)}`} title={t`${task.title} · Todo el día`} aria-label={t`Recordatorio: ${task.title}`} onClick={(event) => openTask(task, event.currentTarget)}><Bell size={13} /><span>{task.title}</span></button>)}
       </div>)}
       <div className="time-column">{hours.map((hour, index) => <span key={hour} data-hour={hour} style={{ top: `${index / hours.length * 100}%` }}>{hour}</span>)}</div>
-      {days.map((day) => <div className={`day-column ${sameDay(day, cursor) ? 'current' : ''}`} key={day.toDateString()} onClick={(event) => { const box = event.currentTarget.getBoundingClientRect(); tap(event, atHour(day, hours[0] + (event.clientY - box.top) / box.height * hours.length)); }}>
+      {days.map((day) => <div data-day={day.getTime()} data-first={hours[0]} data-count={hours.length} className={`day-column ${sameDay(day, cursor) ? 'current' : ''}`} key={day.toDateString()} onClick={(event) => { const box = event.currentTarget.getBoundingClientRect(); tap(event, atHour(day, hours[0] + (event.clientY - box.top) / box.height * hours.length)); }}>
         {day.toDateString() === today && nowTop >= 0 && nowTop <= 100 && <div className="calendar-now" style={{ top: `${nowTop}%` }} />}
         {events.filter((event) => sameDay(new Date(event.start), day)).map((event) => {
           const eventStart = new Date(event.start), eventEnd = new Date(event.end);
           const top = `${((eventStart.getHours() + eventStart.getMinutes() / 60) - hours[0]) / hours.length * 100}%`;
           const height = `max(24px, ${(eventEnd.getTime() - eventStart.getTime()) / 3600000 / hours.length * 100}%)`;
-          return <button key={event.id} type="button" className={`calendar-event ${event.color} ${eventDone(event, now) ? 'done' : ''}`} style={{ top, height, maxHeight: `calc(100% - ${top})` }} onClick={(click) => openEvent(event, click.currentTarget)} onDoubleClick={() => { removeEvent(event.id); setSelectedEvent(null); }} aria-label={t`Evento: ${event.title}`}><strong>{event.title}</strong><span>{time(eventStart)}</span><EventProgress event={event} /></button>;
+          return <button key={event.id} type="button" data-cal={`event:${event.id}`} className={`calendar-event ${event.color} ${eventDone(event, now) ? 'done' : ''} ${held(`event:${event.id}`)}`} style={{ top, height, maxHeight: `calc(100% - ${top})` }} onClick={(click) => openEvent(event, click.currentTarget)} onDoubleClick={() => { removeEvent(event.id); setSelectedEvent(null); }} aria-label={t`Evento: ${event.title}`}><strong>{event.title}</strong><span>{time(eventStart)}</span><EventProgress event={event} /></button>;
         })}
         {datedTasks.filter((task) => !isAllDayReminder(task) && sameDay(reminderDate(task.due!), day)).map((task, index, dayTasks) => {
           const date = reminderDate(task.due!);
           const minute = date.getHours() * 60 + date.getMinutes();
           const lane = dayTasks.slice(0, index).filter((item) => { const due = new Date(item.due!); return due.getHours() * 60 + due.getMinutes() === minute; }).length;
-          const top = `clamp(2px, calc(${((minute / 60 - hours[0]) / hours.length) * 100}% - 13px), calc(100% - 28px))`;
-          const left = `${3 + lane * 24}px`;
-          return <button key={task.id} type="button" className={`calendar-reminder ${reminderDone(task, now) ? 'done' : ''}`} style={{ top, left }} title={task.title} onClick={(event) => openTask(task, event.currentTarget)} aria-label={t`Recordatorio: ${task.title}`}><Bell size={13} /><span>{task.title}</span></button>;
+          const line = `clamp(15px, ${((minute / 60 - hours[0]) / hours.length) * 100}%, calc(100% - 15px))`;
+          // Over an event, or beside another at the same time, only the bell: the event's text stays readable.
+          const compact = lane > 0 || events.some((event) => sameDay(new Date(event.start), day) && new Date(event.start).getTime() < date.getTime() + 15 * 60000 && Math.max(new Date(event.end).getTime(), new Date(event.start).getTime() + 30 * 60000) > date.getTime() - 15 * 60000);
+          const done = reminderDone(task, now) ? 'done' : '';
+          return <Fragment key={task.id}><i className={`calendar-reminder-line ${done}`} style={{ top: line }} /><button type="button" data-cal={`task:${task.id}`} className={`calendar-reminder ${compact ? 'compact' : ''} ${done} ${held(`task:${task.id}`)}`} style={{ top: `calc(${line} - 13px)`, right: 4 + lane * 24 }} title={task.title} onClick={(event) => openTask(task, event.currentTarget)} aria-label={t`Recordatorio: ${task.title}`}><Bell size={13} /><span>{task.title}</span></button></Fragment>;
         })}
       </div>)}
     </div>}
@@ -371,16 +384,16 @@ export function CalendarView() {
   </main>;
 }
 
-function MonthGrid({ onTap, narrow, cursor, onPick, events, reminders, onOpenEvent, onRemoveEvent, onOpenReminder, now }: { onTap: (event: React.MouseEvent<HTMLElement>, day: Date) => boolean; narrow: boolean; now: Date; cursor: Date; onPick: (day: Date) => void; events: CalendarEvent[]; reminders: Task[]; onOpenEvent: (event: CalendarEvent, element: HTMLElement) => void; onRemoveEvent: (id: string) => void; onOpenReminder: (task: Task, element: HTMLElement) => void }) {
+function MonthGrid({ lifted, onTap, narrow, cursor, onPick, events, reminders, onOpenEvent, onRemoveEvent, onOpenReminder, now }: { lifted?: string; onTap: (event: React.MouseEvent<HTMLElement>, day: Date) => boolean; narrow: boolean; now: Date; cursor: Date; onPick: (day: Date) => void; events: CalendarEvent[]; reminders: Task[]; onOpenEvent: (event: CalendarEvent, element: HTMLElement) => void; onRemoveEvent: (id: string) => void; onOpenReminder: (task: Task, element: HTMLElement) => void }) {
   return <div className="month-calendar">
     {weekdays.map((day, index) => <div className="month-weekday" key={index}>{day}</div>)}
     {monthDays(cursor).filter((_, index, days) => index < 35 || days[35].getMonth() === cursor.getMonth()).map((day) => {
       const dayEvents = events.filter((event) => sameDay(new Date(event.start), day)), dayReminders = reminders.filter((task) => sameDay(reminderDate(task.due!), day));
       const className = `month-day ${day.getMonth() !== cursor.getMonth() ? 'outside' : ''} ${sameDay(day, now) ? 'today' : ''}`;
-      if (narrow) return <button type="button" className={`${className} ${sameDay(day, cursor) ? 'active' : ''}`} key={day.toDateString()} aria-pressed={sameDay(day, cursor)} aria-label={capital(format(day, { weekday: 'long', day: 'numeric', month: 'long' }))} onClick={(event) => { if (!onTap(event, day)) onPick(day); }}><strong>{day.getDate()}</strong><span>{[...dayEvents.map((event) => event.color), ...dayReminders.map(() => 'reminder')].slice(0, 3).map((color, index) => <i className={color} key={index} />)}</span></button>;
-      return <div className={className} key={day.toDateString()} onClick={(event) => onTap(event, day)}><strong>{day.getDate()}</strong>
-        {dayEvents.slice(0, 3).map((event) => <button type="button" className={`month-event ${event.color} ${eventDone(event, now) ? 'done' : ''}`} key={event.id} aria-label={t`Evento: ${event.title}`} onClick={(click) => onOpenEvent(event, click.currentTarget)} onDoubleClick={() => onRemoveEvent(event.id)}>{event.title}</button>)}
-        {dayReminders.map((task) => <button type="button" className={`month-reminder ${reminderDone(task, now) ? 'done' : ''}`} key={task.id} onClick={(event) => onOpenReminder(task, event.currentTarget)} aria-label={t`Recordatorio: ${task.title}`}><Bell size={12} /><span>{task.title}</span></button>)}
+      if (narrow) return <button type="button" data-day={day.getTime()} className={`${className} ${sameDay(day, cursor) ? 'active' : ''}`} key={day.toDateString()} aria-pressed={sameDay(day, cursor)} aria-label={capital(format(day, { weekday: 'long', day: 'numeric', month: 'long' }))} onClick={(event) => { if (!onTap(event, day)) onPick(day); }}><strong>{day.getDate()}</strong><span>{dayEvents.slice(0, dayReminders.length ? 2 : 3).map((event) => <i className={event.color} key={event.id} />)}{dayReminders.length > 0 && <Bell size={10} />}</span></button>;
+      return <div data-day={day.getTime()} className={className} key={day.toDateString()} onClick={(event) => onTap(event, day)}><strong>{day.getDate()}</strong>
+        {dayEvents.slice(0, 3).map((event) => <button type="button" data-cal={`event:${event.id}`} className={`month-event ${event.color} ${eventDone(event, now) ? 'done' : ''} ${lifted === `event:${event.id}` ? 'held' : ''}`} key={event.id} aria-label={t`Evento: ${event.title}`} onClick={(click) => onOpenEvent(event, click.currentTarget)} onDoubleClick={() => onRemoveEvent(event.id)}>{event.title}</button>)}
+        {dayReminders.map((task) => <button type="button" data-cal={`task:${task.id}`} className={`month-reminder ${reminderDone(task, now) ? 'done' : ''} ${lifted === `task:${task.id}` ? 'held' : ''}`} key={task.id} onClick={(event) => onOpenReminder(task, event.currentTarget)} aria-label={t`Recordatorio: ${task.title}`}><Bell size={12} /><span>{task.title}</span></button>)}
       </div>;
     })}
   </div>;

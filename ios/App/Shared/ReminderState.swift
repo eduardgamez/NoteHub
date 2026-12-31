@@ -98,6 +98,18 @@ struct ReminderAttributes: ActivityAttributes {
         let recent = completedAt
         return item.checklist.filter { !$0.done || recent["\(item.id)|\($0.id)"].map { now - $0 < completionGrace } == true }
     }
+    /// A tap on the widget opens that event or reminder, like a tap on its notification.
+    nonisolated static func link(to id: String) -> URL? {
+        var parts = URLComponents()
+        parts.scheme = "notehub"
+        parts.host = "open"
+        parts.queryItems = [URLQueryItem(name: "id", value: id)]
+        return parts.url
+    }
+    nonisolated static func linkedItem(_ url: URL) -> String? {
+        guard url.scheme == "notehub", url.host == "open" else { return nil }
+        return URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "id" }?.value
+    }
     struct NavigationRequest: Codable { var id = UUID().uuidString; var targetId: String }
     static var navigationRequest: NavigationRequest? {
         get { decode("notificationNavigation", as: NavigationRequest.self) }
