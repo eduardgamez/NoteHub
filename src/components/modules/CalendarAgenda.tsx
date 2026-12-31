@@ -35,14 +35,13 @@ export function DayAgenda({ hourHeight = 46, lifted, day, now, events, tasks, on
     if (item.kind === 'event') onUpdateEvent({ ...item.event, checklist: checklist(item.checklist) });
     else { const next = { ...item.task, checklist: checklist(item.checklist) }; onUpdateTask({ ...next, done: reminderDone(next, now) }); }
   };
-  const taskList = (item: typeof items[number]) => <div className="agenda-tasks">{item.checklist.map((entry) => <button type="button" role="checkbox" aria-checked={entry.done} key={entry.id} onClick={() => tick(item, entry.id)}><i>{entry.done && <Check size={15} strokeWidth={2.6} />}</i><span>{entry.text}</span></button>)}</div>;
   const row = (item: typeof items[number]) => <div key={item.id} data-cal={`${item.kind}:${item.id}`} className={`agenda-item ${item.kind === 'event' ? `agenda-event ${item.event.color}` : ''} ${item.done ? 'done' : ''} ${lifted === `${item.kind}:${item.id}` ? 'held' : ''}`}>
       <span className="agenda-time">{item.label}</span>
       {item.kind === 'task' && <Bell className="agenda-bell" size={16} />}
       <div>
         <button type="button" className="agenda-open" aria-label={`${item.kind === 'event' ? t('Evento') : t('Recordatorio')}: ${item.title}`} onClick={(click) => item.kind === 'event' ? onOpenEvent(item.event, click.currentTarget) : onOpenTask(item.task, click.currentTarget)}><strong>{item.title}</strong>{item.kind === 'event' && <small>{t('hasta las')} {time(new Date(item.event.end))}</small>}</button>
         {item.checklist.length > 0 && <button type="button" className="agenda-progress" aria-expanded={open === item.id} onClick={() => setOpen(open === item.id ? null : item.id)}>{progressText(item.checklist)}<ChevronDown size={16} /></button>}
-        {open === item.id && taskList(item)}
+        {open === item.id && <TaskList items={item.checklist} onTick={(id) => tick(item, id)} />}
       </div>
     </div>;
   const nothing = `${t('Nada para')} ${sameDay(day, now) ? t('hoy') : t('este día')}`;
@@ -69,11 +68,7 @@ export function DayAgenda({ hourHeight = 46, lifted, day, now, events, tasks, on
   });
   const lanes = sideBySide(boxes), bellLanes = sideBySide(bells);
   const slot = (item: typeof items[number]) => `agenda-slot ${open === item.id ? 'open' : ''} ${lifted === `${item.kind}:${item.id}` ? 'held' : ''}`;
-  // The list opens over the hours below, which stay where they are.
-  const drop = (item: typeof items[number], right: boolean) => item.checklist.length > 0 && <>
-    <button type="button" className="agenda-toggle" aria-expanded={open === item.id} aria-label={`${item.title}: ${progressText(item.checklist)}`} onClick={() => setOpen(open === item.id ? null : item.id)}>{item.checklist.filter((entry) => entry.done).length}/{item.checklist.length}<ChevronDown size={15} /></button>
-    {open === item.id && <div className={`agenda-drop ${right ? 'right' : ''}`} onClick={(event) => event.stopPropagation()}>{taskList(item)}</div>}
-  </>;
+  const drop = (item: typeof items[number]) => <TaskDrop title={item.title} items={item.checklist} open={open === item.id} onOpen={(next) => setOpen(next ? item.id : null)} onTick={(id) => tick(item, id)} />;
   const top = (minute: number) => `calc(var(--hour-h) * ${minute / 60})`;
   return <>
     {allDay.length > 0 && <div className="agenda agenda-all-day" data-day={day.getTime()} data-all-day="1">{allDay.map(row)}</div>}
@@ -90,7 +85,7 @@ export function DayAgenda({ hourHeight = 46, lifted, day, now, events, tasks, on
             <button type="button" className={`calendar-event ${item.event.color} ${to - from < span(38) ? 'short' : ''} ${item.checklist.length ? 'with-tasks' : ''} ${item.done ? 'done' : ''}`} aria-label={t`Evento: ${item.title}`} onClick={(click) => onOpenEvent(item.event, click.currentTarget)}>
               <strong>{item.title}</strong><span>{item.label} – {time(new Date(item.event.end))}</span><EventTasks items={item.checklist} room={(to - from) / 60 * hourHeight - 48} />
             </button>
-            {drop(item, lanes[index].lane > 0)}
+            {drop(item)}
           </div>)}
           {bells.map(({ item, at, from, until }, index) => {
             // Over an event it keeps to the right half, so both can be read.
@@ -99,7 +94,7 @@ export function DayAgenda({ hourHeight = 46, lifted, day, now, events, tasks, on
             return <Fragment key={item.id}><i className={`calendar-reminder-line ${item.done ? 'done' : ''}`} style={{ top: line }} />
               <div data-cal={`task:${item.id}`} className={`${slot(item)} bell-slot`} style={{ top: `calc(${line} - 13px)`, left: `${start + bellLanes[index].lane * share}%`, width: `calc(${share}% - 4px)` }}>
                 <button type="button" className={`calendar-reminder ${item.checklist.length ? 'with-tasks' : ''} ${item.done ? 'done' : ''}`} aria-label={t`Recordatorio: ${item.title}`} onClick={(click) => onOpenTask(item.task, click.currentTarget)}><Bell size={13} /><span>{item.title}</span></button>
-                {drop(item, start > 0 || bellLanes[index].lane > 0)}
+                {drop(item)}
               </div></Fragment>;
           })}
         </div>
@@ -121,6 +116,25 @@ function sideBySide(spans: Array<{ from: number; until: number }>) {
     for (let each = first; each <= index; each++) result[each].of = ends.length;
   });
   return result;
+}
+
+function TaskList({ items, onTick }: { items: ChecklistEntry[]; onTick: (id: string) => void }) {
+  return <div className="agenda-tasks">{items.map((entry) => <button type="button" role="checkbox" aria-checked={entry.done} key={entry.id} onClick={() => onTick(entry.id)}><i>{entry.done && <Check size={15} strokeWidth={2.6} />}</i><span>{entry.text}</span></button>)}</div>;
+}
+
+/** The arrow of something in the grid of hours. Its list opens over the hours below, which stay where they are. */
+export function TaskDrop({ title, items, open, small, onOpen, onTick }: { title: string; items: ChecklistEntry[]; open: boolean; small?: boolean; onOpen: (open: boolean) => void; onTick: (id: string) => void }) {
+  const [right, setRight] = useState(false);
+  if (!items.length) return null;
+  return <>
+    <button type="button" className={`agenda-toggle ${small ? 'small' : ''}`} aria-expanded={open} aria-label={`${title}: ${progressText(items)}`} onClick={(event) => {
+      const slot = event.currentTarget.closest('.agenda-slot')?.getBoundingClientRect();
+      // Near the right edge it grows to the left.
+      if (slot) setRight(slot.left + 260 > window.innerWidth);
+      onOpen(!open);
+    }}>{!small && `${items.filter((entry) => entry.done).length}/${items.length}`}<ChevronDown size={15} /></button>
+    {open && <div className={`agenda-drop ${right ? 'right' : ''}`} onClick={(event) => event.stopPropagation()}><TaskList items={items} onTick={onTick} /></div>}
+  </>;
 }
 
 /** An event's tasks, as many as fit in the pixels it has left. */

@@ -72,14 +72,14 @@ describe('reminder clock placement', () => {
     const reminder = (id: string, due: Date) => ({ id, title: id, due: due.toISOString(), done: false, reminder: true, checklist: [] });
     useWorkspace.setState({ tasks: [reminder('earlier', earlier), reminder('Monday', monday), reminder('Tuesday', tuesday), reminder('same time', monday), reminder('later', later)] });
     render(<CalendarView />);
-    const left = screen.getByRole('button', { name: 'Recordatorio: Monday' });
-    const right = screen.getByRole('button', { name: 'Recordatorio: Tuesday' });
-    const simultaneous = screen.getByRole('button', { name: 'Recordatorio: same time' });
+    const left = screen.getByRole('button', { name: 'Recordatorio: Monday' }).parentElement!;
+    const right = screen.getByRole('button', { name: 'Recordatorio: Tuesday' }).parentElement!;
+    const simultaneous = screen.getByRole('button', { name: 'Recordatorio: same time' }).parentElement!;
     expect(left.style.top).toBeTruthy();
     expect(left.style.top).toBe(right.style.top);
     expect(left.style.top).toBe(simultaneous.style.top);
     expect(left.style.right).not.toBe(simultaneous.style.right);
-    expect(left.style.top).not.toBe(screen.getByRole('button', { name: 'Recordatorio: later' }).style.top);
+    expect(left.style.top).not.toBe(screen.getByRole('button', { name: 'Recordatorio: later' }).parentElement!.style.top);
   });
 });
 
