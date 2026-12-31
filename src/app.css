@@ -789,6 +789,7 @@ h1, h2, h3 { text-wrap: balance; }
 .gym-chips button, .context-scopes button { flex: none; min-height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: transparent; color: var(--muted); font-size: 15px; font-weight: 500; }
 .gym-chips button.active, .context-scopes [aria-pressed='true'] { background: var(--accent-soft); color: var(--on-soft); font-weight: 600; }
 .gym-list-row { width: 100%; padding: 8px 0; display: flex; align-items: center; justify-content: space-between; gap: 14px; border-bottom: 1px solid var(--line); }
+.gym-list-row > svg { flex: none; }
 .gym-list-row > .gym-figure + span { flex: 1; min-width: 0; }
 .gym-list-row em { flex: none; color: var(--muted); font-size: 14.5px; font-style: normal; }
 .gym-list-row.chosen strong { color: var(--accent); }
