@@ -59,10 +59,11 @@ export function documentSideCrop(availableWidth: number, scale: number): number 
   return availableWidth > 0 && availableWidth < PHONE_DOCUMENT_WIDTH ? Math.max(0, DOCUMENT_PADDING * scale - PHONE_EDGE) : 0;
 }
 
-export function fitDocumentScale(availableWidth: number): number {
+/** The scale at which a page of `pageWidth` fits. Pages with three or more columns use the standard width and scroll sideways. */
+export function fitDocumentScale(availableWidth: number, pageWidth = DOCUMENT_WIDTH): number {
   if (availableWidth <= 0) return 1;
-  if (availableWidth < PHONE_DOCUMENT_WIDTH) return Math.min(1, (availableWidth - 2 * PHONE_EDGE) / DOCUMENT_CONTENT_WIDTH);
-  return Math.min(1, availableWidth / DOCUMENT_WIDTH);
+  if (availableWidth < PHONE_DOCUMENT_WIDTH) return Math.min(1, (availableWidth - 2 * PHONE_EDGE) / (pageWidth - 2 * DOCUMENT_PADDING));
+  return Math.min(1, availableWidth / pageWidth);
 }
 
 export function readDocumentScale(page: HTMLElement): number {

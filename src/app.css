@@ -854,7 +854,7 @@ h1, h2, h3 { text-wrap: balance; }
 .narrow .page-header:not(.tab-header) h1 { font-size: 25px; }
 .narrow .gym-top { margin-bottom: 14px; display: block; }.narrow .gym-nav { width: 100%; }.narrow .gym-nav button { flex: 1; padding: 0; }
 .narrow .theme-setting { width: 100%; }.narrow .theme-setting button { flex: 1; justify-content: center; padding: 0; }
-.narrow .project-workspace .document-viewport { padding-top: 70px; }
+.narrow .project-workspace .document-viewport { padding-top: 70px; padding-bottom: calc(56px + var(--safe-b)); }
 /* Under 16px, iOS zooms the page when a field gets the focus. */
 @media (pointer: coarse) { .reminder-moment input, .gym-note, .gym-app .gym-note, .gym-actions select, .ink-options-row select { font-size: 16px; } }
 @media (min-width: 821px) and (max-width: 1100px) { .project-layout { --project-sidebar-w: 260px; --ai-panel-w: 330px; } .app-rail { width: 196px; } }

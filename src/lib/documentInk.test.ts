@@ -8,6 +8,8 @@ describe('uniform document scaling', () => {
     expect(fitDocumentScale(700)).toBe(700 / 850);
     expect(fitDocumentScale(1200)).toBe(1);
     expect(fitDocumentScale(0)).toBe(1);
+    expect(fitDocumentScale(340, 1000)).toBeCloseTo(336 / 884);
+    expect(fitDocumentScale(700, 1000)).toBe(.7);
   });
 
   it('trims the page margins off screen on a phone', () => {

@@ -72,7 +72,8 @@ export function CanvasWorkspace() {
   const pageWidth = inkRight > blocksWidth + 40 ? Math.ceil(inkRight) : blocksWidth;
   const inkHeight = inkArea ? Math.ceil(inkArea.y + inkArea.height + 60) : undefined;
   const selectedStrokes = placedStrokes.filter((stroke) => selectedStrokeIds.includes(stroke.id));
-  const documentZoom = fitDocumentScale(availableWidth);
+  // Only three or more columns scroll sideways; a wide table or a drawing past the edge shrinks the page to fit.
+  const documentZoom = fitDocumentScale(availableWidth, rows.some((row) => row.columns.length > 2) ? undefined : pageWidth);
   const sideCrop = documentSideCrop(availableWidth, documentZoom);
   const frameWidth = pageWidth * documentZoom - 2 * sideCrop;
   const documentFitted = frameWidth <= availableWidth + 1;
@@ -152,7 +153,14 @@ export function CanvasWorkspace() {
     const lock = (next: boolean) => { if (!next) { release?.(); release = undefined; } else release ??= holdPage(); };
     const setRoom = (next: number) => { room = next; viewport.style.setProperty('--keyboard-room', `${next}px`); };
     // Extra room is removed only once it is out of sight, so the scroll position never has to jump.
-    const dropRoom = () => { if (room && !keyboard && viewport.scrollTop + viewport.clientHeight <= viewport.scrollHeight - room) setRoom(0); };
+    const dropRoom = () => { if (room && !keyboard && viewport.scrollTop + viewport.clientHeight <= viewport.scrollHeight - room + 1) setRoom(0); };
+    // With the keyboard gone, slide back to where the document really ends.
+    const leaveRoom = () => {
+      const end = Math.max(0, viewport.scrollHeight - room - viewport.clientHeight);
+      if (!room || keyboard || touching || viewport.scrollTop <= end) return;
+      ownUntil = performance.now() + 700;
+      viewport.scrollTo({ top: end, behavior: 'smooth' });
+    };
     const hold = () => { holdUntil = performance.now() + 700; };
     const reveal = () => {
       cancelAnimationFrame(frame);
@@ -178,6 +186,7 @@ export function CanvasWorkspace() {
       liftToolbar(viewport, covered);
       if (covered > room) setRoom(covered);
       dropRoom();
+      leaveRoom();
       reveal();
     };
     const pointerDown = (event: PointerEvent) => {
