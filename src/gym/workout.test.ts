@@ -29,6 +29,17 @@ describe('workout summaries and session creation', () => {
     expect(saved.exercises.map((log) => [log.exerciseId, log.sets.length])).toEqual([['press', 2]]);
     expect(routineFromWorkout(next, 'routine').exercises.map((item) => [item.exerciseId, item.targetSets, item.restSeconds])).toEqual([['press', 3, 120], ['row', 1, undefined]]);
   });
+  it('keeps each appearance of a repeated exercise on its own', () => {
+    const log = (weight: number) => ({ exerciseId: 'press', sets: [{ id: `s${weight}`, reps: 8, weight, completed: true }] });
+    const day = (id: string, exercises: ReturnType<typeof log>[]): Workout => ({ id, title: id, startedAt: `2026-12-0${id}T10:00:00Z`, exercises });
+    const workouts = [day('1', [log(50)]), day('2', [log(60), log(40)])];
+    const routine = routineFromWorkout(workouts[1]);
+    const next = newWorkout({ ...routine, exercises: [...routine.exercises, routine.exercises[0]] }, workouts);
+    expect(next.exercises.map((item) => item.sets[0].weight)).toEqual([60, 40, 40]);
+    expect(new Set(next.exercises.map((item) => item.id)).size).toBe(3);
+    expect(recordCounts([workouts[0], day('2', [log(60), log(70)])]).get('2')).toBe(1);
+    expect(exerciseHistory('press', workouts)).toHaveLength(2);
+  });
   it('ticks sets in order, unticks from the last one and lets warm-ups be skipped', () => {
     const sets = (marks: string) => [...marks].map((mark, index) => ({ id: String(index), reps: 8, weight: 20, completed: mark === mark.toUpperCase(), ...(mark.toLowerCase() === 'w' ? { type: 'warmup' as const } : {}) }));
     const first = (marks: string) => sets(marks).map((_, index) => setInTheWay(sets(marks), index)?.id ?? '-').join('');

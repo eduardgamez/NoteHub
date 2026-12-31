@@ -38,18 +38,25 @@ export function workoutMinutes(workout: Workout, now = Date.now()) {
 // Epley estimate; a single rep is the lift itself.
 export function oneRepMax(set: Pick<WorkoutSet, 'weight' | 'reps'>) { return set.reps > 1 ? set.weight * (1 + set.reps / 30) : set.weight; }
 
-/** Completed sets of the most recent session that included the exercise. */
-export function previousSets(exerciseId: string, workouts: Workout[]): WorkoutSet[] {
-  return newestFirst(workouts).flatMap((workout) => workout.exercises).find((log) => log.exerciseId === exerciseId && log.sets.some((set) => set.completed))?.sets.filter((set) => set.completed) ?? [];
+/** How many times the exercise at `index` appears before it: 0 for the first, 1 when it is repeated. */
+export function turnOf(items: Array<{ exerciseId: string }>, index: number) { return items.slice(0, index).filter((item) => item.exerciseId === items[index].exerciseId).length; }
+
+/** Completed sets of the most recent session that included the exercise. A repeated one looks at the same turn, or at the last there was. */
+export function previousSets(exerciseId: string, workouts: Workout[], turn = 0): WorkoutSet[] {
+  for (const workout of newestFirst(workouts)) {
+    const done = workout.exercises.filter((log) => log.exerciseId === exerciseId).map((log) => log.sets.filter((set) => set.completed)).filter((sets) => sets.length);
+    if (done.length) return done[Math.min(turn, done.length - 1)];
+  }
+  return [];
 }
 
-export function exerciseLog(exerciseId: string, sets: number, repRange: string, workouts: Workout[], restSeconds?: number): WorkoutExerciseLog {
-  const last = previousSets(exerciseId, workouts);
-  return { exerciseId, ...(restSeconds != null ? { restSeconds } : {}), sets: Array.from({ length: Math.min(20, Math.max(1, sets)) }, (_, index) => ({ id: crypto.randomUUID(), weight: last[index]?.weight ?? last.at(-1)?.weight ?? 0, reps: last[index]?.reps || (Number.parseInt(repRange) || 8), rir: last[index]?.rir ?? 2, completed: false, ...(last[index]?.type ? { type: last[index].type } : {}) })) };
+export function exerciseLog(exerciseId: string, sets: number, repRange: string, workouts: Workout[], restSeconds?: number, turn = 0): WorkoutExerciseLog {
+  const last = previousSets(exerciseId, workouts, turn);
+  return { id: crypto.randomUUID(), exerciseId, ...(restSeconds != null ? { restSeconds } : {}), sets: Array.from({ length: Math.min(20, Math.max(1, sets)) }, (_, index) => ({ id: crypto.randomUUID(), weight: last[index]?.weight ?? last.at(-1)?.weight ?? 0, reps: last[index]?.reps || (Number.parseInt(repRange) || 8), rir: last[index]?.rir ?? 2, completed: false, ...(last[index]?.type ? { type: last[index].type } : {}) })) };
 }
 export function newWorkout(routine: Routine | undefined, workouts: Workout[]): Workout {
   const bodyweight = lastBodyweight(workouts);
-  return { id: crypto.randomUUID(), title: routine?.name ?? t('Entrenamiento libre'), routineId: routine?.id, startedAt: new Date().toISOString(), ...(bodyweight ? { bodyweight } : {}), exercises: routine?.exercises.map((item) => exerciseLog(item.exerciseId, item.targetSets, item.repRange, workouts, item.restSeconds)) ?? [] };
+  return { id: crypto.randomUUID(), title: routine?.name ?? t('Entrenamiento libre'), routineId: routine?.id, startedAt: new Date().toISOString(), ...(bodyweight ? { bodyweight } : {}), exercises: routine?.exercises.map((item, index) => exerciseLog(item.exerciseId, item.targetSets, item.repRange, workouts, item.restSeconds, turnOf(routine.exercises, index))) ?? [] };
 }
 export function personalRecords(exercises: Exercise[], workouts: Workout[]) {
   const best = bestWeights(workouts);
@@ -81,11 +88,12 @@ export function recordCounts(workouts: Workout[]) {
   const counts = new Map<string, number>();
   for (const workout of newestFirst(workouts).reverse()) {
     let count = 0;
-    for (const log of workout.exercises) {
-      const top = Math.max(0, ...log.sets.filter((set) => set.completed && set.type !== 'warmup').map((set) => set.weight));
-      const before = best.get(log.exerciseId);
+    // A repeated exercise can only give one record.
+    for (const exerciseId of new Set(workout.exercises.map((log) => log.exerciseId))) {
+      const top = Math.max(0, ...workout.exercises.filter((log) => log.exerciseId === exerciseId).flatMap((log) => log.sets).filter((set) => set.completed && set.type !== 'warmup').map((set) => set.weight));
+      const before = best.get(exerciseId);
       if (before != null && top > before) count++;
-      if (top > (before ?? 0)) best.set(log.exerciseId, top);
+      if (top > (before ?? 0)) best.set(exerciseId, top);
     }
     counts.set(workout.id, count);
   }
@@ -122,19 +130,7 @@ export function routineFromWorkout(workout: Workout, id: string = crypto.randomU
   return { id, name, exercises: workout.exercises.filter((log) => log.sets.length).map((log) => ({ exerciseId: log.exerciseId, targetSets: log.sets.length, repRange: String(log.sets[0].reps || 8), ...(log.restSeconds != null ? { restSeconds: log.restSeconds } : {}) })) };
 }
 
-/** A workout holds each exercise once, so the sets of a repeated one join the first. */
-export function joinLogs(logs: WorkoutExerciseLog[]): WorkoutExerciseLog[] {
-  const joined = new Map<string, WorkoutExerciseLog>();
-  for (const log of logs) {
-    const first = joined.get(log.exerciseId);
-    if (!first) { joined.set(log.exerciseId, log); continue; }
-    const notes = !log.notes || first.notes?.includes(log.notes) ? first.notes : first.notes ? `${first.notes} · ${log.notes}` : log.notes;
-    joined.set(log.exerciseId, { ...first, ...(notes ? { notes } : {}), sets: [...first.sets, ...log.sets] });
-  }
-  return [...joined.values()];
-}
-
 /** The same workout with the sets of one exercise under another; `swap` also sends those of the other back. */
 export function moveExercise(workout: Workout, from: string, to: string, swap = false): Workout {
-  return { ...workout, exercises: joinLogs(workout.exercises.map((log) => log.exerciseId === from ? { ...log, exerciseId: to } : swap && log.exerciseId === to ? { ...log, exerciseId: from } : log)) };
+  return { ...workout, exercises: workout.exercises.map((log) => log.exerciseId === from ? { ...log, exerciseId: to } : swap && log.exerciseId === to ? { ...log, exerciseId: from } : log) };
 }

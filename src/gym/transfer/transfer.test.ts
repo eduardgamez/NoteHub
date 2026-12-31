@@ -28,13 +28,19 @@ describe('Hevy file', () => {
       { title: 'libre', notes: undefined, startedAt: new Date(2026, 0, 1, 9, 0).toISOString(), endedAt: undefined },
     ]);
     expect(workouts[0].exercises.map((log) => ({ ...log, sets: log.sets.map((set) => ({ ...set, id: '' })) }))).toEqual([
-      { exerciseId: 'x-press-de-banca', superset: 0, notes: 'Agarre medio · Otra vez', sets: [
-        { id: '', weight: 20, reps: 12, completed: true, type: 'warmup' }, { id: '', weight: 62.5, reps: 8, rir: 1.5, completed: true }, { id: '', weight: 50, reps: 10, rir: 0, completed: true, type: 'failure' }] },
+      { exerciseId: 'x-press-de-banca', superset: 0, notes: 'Agarre medio', sets: [
+        { id: '', weight: 20, reps: 12, completed: true, type: 'warmup' }, { id: '', weight: 62.5, reps: 8, rir: 1.5, completed: true }] },
       { exerciseId: 'x-remo-marciano-cable', superset: 0, sets: [{ id: '', weight: 30, reps: 12, completed: true, type: 'drop' }] },
       { exerciseId: 'x-plancha', sets: [{ id: '', weight: 0, reps: 0, completed: true, metrics: { duration_seconds: 60 } }] },
+      // Repeated later in the workout, on its own.
+      { exerciseId: 'x-press-de-banca', notes: 'Otra vez', sets: [{ id: '', weight: 50, reps: 10, rir: 0, completed: true, type: 'failure' }] },
     ]);
     const ids = workouts.flatMap((workout) => workout.exercises.flatMap((log) => log.sets.map((set) => set.id)));
     expect(new Set(ids).size).toBe(ids.length);
+  });
+  it('keeps apart an exercise repeated right after itself', () => {
+    const row = (index: number, weight: number) => `"x","3 dic 2026, 18:05","","","Plancha",,"",${index},"normal",${weight},8,,,`;
+    expect(read([header, row(0, 1), row(1, 2), row(0, 3)].join('\n')).workouts[0].exercises.map((log) => log.sets.map((set) => set.weight))).toEqual([[1, 2], [3]]);
   });
   it('skips rows without data and says how many', () => expect(read().skipped).toBe(1));
   it('refuses other files', () => { expect(readWorkouts('a,b\n1,2')).toBeUndefined(); expect(readWorkouts('')).toBeUndefined(); });
@@ -96,7 +102,7 @@ it('writes the same rows it read', () => {
   const { workouts, exercises } = run();
   const lines = hevyCsv(workouts, allExercises(exercises)).split('\n');
   expect(lines[0]).toBe(header);
-  expect(hevyCsv(workouts, allExercises(exercises))).toContain('"Con prisa, ""casi"" entero\nfin","Press de banca",0,"Agarre medio · Otra vez",1,"normal",62.5,8,,,8.5');
+  expect(hevyCsv(workouts, allExercises(exercises))).toContain('"Con prisa, ""casi"" entero\nfin","Press de banca",0,"Agarre medio",1,"normal",62.5,8,,,8.5');
   expect(lines.at(-2)).toBe('"libre","1 ene 2026, 09:00","1 ene 2026, 09:00","","Dominadas de bíceps",,"",0,"normal",,9,,,');
   const again = applyPlan(planImport(readWorkouts(hevyCsv(workouts, allExercises(exercises)))!, [], allExercises(exercises)), new Map(), allExercises(exercises));
   const values = (items: Workout[]) => JSON.parse(JSON.stringify(items, (key, value) => key === 'sets' ? value.map((set: object) => ({ ...set, id: '' })) : value));

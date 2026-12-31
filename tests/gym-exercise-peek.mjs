@@ -47,11 +47,13 @@ try {
     await page.locator('[data-picture]').waitFor({ state: 'detached' });
     assert.equal(await section.getByLabel('Peso serie 2', { exact: true }).inputValue(), '72.5');
     assert.equal(await section.getByLabel('Notas del ejercicio').inputValue(), 'Bajar más');
-    // The three dots still open their own options.
-    await section.getByRole('button', { name: 'Opciones del ejercicio' }).tap();
+    // The clock still opens the rest. A finished workout has none, only the way to remove the exercise.
+    const clock = section.getByRole('button', { name: 'Descanso', exact: true });
+    if (!await clock.count()) { await section.getByRole('button', { name: /^Quitar/ }).waitFor(); return; }
+    await clock.tap();
     assert.equal(await back.count(), 0);
     assert.equal(await section.locator('.gym-actions').count(), 1);
-    await section.getByRole('button', { name: 'Opciones del ejercicio' }).tap();
+    await clock.tap();
   };
 
   // Swiping to the right goes back too; a short or vertical drag does not.
