@@ -384,8 +384,8 @@ h1, h2, h3 { text-wrap: balance; }
 .agenda-hour-label { height: 8px; display: flex; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .agenda-hour-label::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 .agenda-hour-label span { width: 46px; margin-top: -8px; }
-/* Only as tall as its digits, so the grey hour behind shows as much as it can. */
-.agenda-now.to-scale span { top: -7px; padding-block: 0; line-height: 14px; }
+/* Solid only behind its digits, then it fades: the grey hour behind melts away instead of being cut. */
+.agenda-now.to-scale span { top: -12px; padding-block: 0; line-height: 24px; background: linear-gradient(transparent, var(--panel) 7px, var(--panel) 17px, transparent); }
 .agenda-now.to-scale { position: absolute; z-index: 3; left: 0; right: 0; pointer-events: none; }
 .month-agenda h2 { margin: 18px 0 2px; }
 
