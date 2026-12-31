@@ -891,6 +891,15 @@ h1, h2, h3 { text-wrap: balance; }
 .narrow .gym-top { margin-bottom: 14px; display: block; }.narrow .gym-nav { width: 100%; }.narrow .gym-nav button { flex: 1; padding: 0; }
 .narrow .theme-setting { width: 100%; }.narrow .theme-setting button { flex: 1; justify-content: center; padding: 0; }
 .narrow .project-workspace .document-viewport { padding-top: 70px; padding-bottom: calc(56px + var(--safe-b)); }
+/* The header of the three main tabs, with its section picker, stays in view. It takes the page's own margin so nothing shows above it. */
+.page:is(.projects-view, .gym-app), .narrow .page:is(.projects-view, .gym-app, .mode-month) { padding-top: 0; }
+.projects-view .tab-header, .gym-top { position: sticky; z-index: 7; top: 0; padding-top: 26px; background: var(--panel); }
+.projects-view .tab-header { margin-bottom: 10px; padding-bottom: 12px; }
+.gym-top { margin-bottom: 10px; padding-bottom: 10px; }
+.narrow :is(.projects-view .tab-header, .gym-top) { margin: 0 -16px 4px; padding: 12px 16px 10px; }
+.narrow .gym-top .tab-header { margin-bottom: 12px; }
+.narrow .mode-month > .tab-header { position: sticky; z-index: 7; top: 0; flex: none; height: 70px; margin: 0 -16px; padding: 12px 16px; background: var(--panel); }
+.narrow .mode-month > .calendar-controls { position: sticky; z-index: 7; top: 70px; margin: 0 -16px 12px; padding: 0 16px 8px; background: var(--panel); }
 /* Under 16px, iOS zooms the page when a field gets the focus. */
 @media (pointer: coarse) { .reminder-moment input, .gym-note, .gym-app .gym-note, .gym-actions select, .ink-options-row select { font-size: 16px; } }
 @media (min-width: 821px) and (max-width: 1100px) { .project-layout { --project-sidebar-w: 260px; --ai-panel-w: 330px; } .app-rail { width: 196px; } }
