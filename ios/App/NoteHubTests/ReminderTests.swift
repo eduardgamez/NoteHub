@@ -50,6 +50,23 @@ final class ReminderTests: XCTestCase {
         XCTAssertEqual(content.userInfo["due"] as? Double, ReminderStore.items[0].due)
         XCTAssertNotNil(content.sound)
     }
+    @MainActor func testAdvanceNoticeComesOnceAndFallsBackToTheStart() {
+        seed(); defer { clean(); ReminderStore.advanceNotices = [:] }
+        let now = Date().timeIntervalSince1970, due = now + 1800
+        ReminderStore.advanceNotices = [:]
+        ReminderStore.items = [ReminderItem(id: "event:qa", title: "Clase", kind: "event", due: due, checklist: [], end: due + 3600, notify: due - 600)]
+        XCTAssertEqual(ReminderStore.planNotices(now: now).map(\.at), [due - 600])
+        // Already given: opening the app afterwards does not add another at the start.
+        XCTAssertTrue(ReminderStore.planNotices(now: due - 300).isEmpty)
+        XCTAssertTrue(ReminderStore.planNotices(now: due - 200).isEmpty)
+        // Created with less time left than the notice needs.
+        ReminderStore.advanceNotices = [:]
+        XCTAssertEqual(ReminderStore.planNotices(now: due - 300).map(\.at), [due])
+        let content = ReminderStore.notificationContent(for: ReminderStore.items[0], at: due - 600)
+        XCTAssertFalse(content.subtitle.isEmpty)
+        XCTAssertEqual(content.body, "")
+        XCTAssertEqual(ReminderStore.notificationContent(for: ReminderStore.items[0], at: due).subtitle, "")
+    }
     @MainActor func testTickIntentPersistsAbsoluteState() async throws {
         seed(); defer { clean() }
         _ = try await CheckReminderIntent(reminderId: "task:qa", taskId: "one", done: true).perform()

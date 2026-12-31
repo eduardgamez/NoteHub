@@ -89,7 +89,7 @@ try {
   await button('Guardar clave').click();
   await page.getByText('Clave cifrada y guardada en este dispositivo.', { exact: true }).waitFor();
   await button('Buscar').click();
-  await page.getByLabel('Buscar en las notas').fill('Cache memory');
+  await page.getByLabel('Buscar en todo').fill('Cache memory');
   await page.locator('.search-results').getByRole('button', { name: /Cache memory/ }).first().click();
   await page.locator('.title-block h1', { hasText: 'Cache memory' }).waitFor();
 
