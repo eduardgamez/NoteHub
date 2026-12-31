@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bestWeights, completedSets, exerciseHistory, exerciseLog, finishedWorkout, lastSetAt, newWorkout, personalRecords, recordCounts, restsBefore, routineFromWorkout, setInTheWay, tickSet, usualSets, weeklyTotals, workoutVolume } from './workout';
+import { beats, bestSets, completedSets, exerciseHistory, exerciseLog, finishedWorkout, lastSetAt, newWorkout, personalRecords, recordCounts, restsBefore, routineFromWorkout, setInTheWay, tickSet, usualSets, weeklyTotals, workoutVolume } from './workout';
 import { lastBodyweight } from './bodyweight';
 import type { Workout } from '../types';
 const past: Workout = { id: 'past', title: 'Sesión', startedAt: '2026-09-01T10:00:00Z', exercises: [{ exerciseId: 'press', sets: [{ id: 'valid', reps: 8, weight: 20, rir: 2, completed: true }, { id: 'draft', reps: 10, weight: 100, completed: false }] }] };
@@ -24,10 +24,19 @@ describe('workout summaries and session creation', () => {
       { exerciseId: 'row', sets: [{ id: 'c', reps: 10, weight: 10, completed: false }] },
     ] };
     expect([...recordCounts([next, past])]).toEqual([['past', 0], ['next', 1]]);
-    expect(bestWeights([past, next]).get('press')).toBe(22.5);
+    expect(bestSets([past, next]).get('press')?.weight).toBe(22.5);
     const saved = finishedWorkout(next, '2026-11-09T11:00:00Z');
     expect(saved.exercises.map((log) => [log.exerciseId, log.sets.length])).toEqual([['press', 2]]);
     expect(routineFromWorkout(next, 'routine').exercises.map((item) => [item.exerciseId, item.targetSets, item.restSeconds])).toEqual([['press', 3, 120], ['row', 1, undefined]]);
+  });
+  it('counts more repetitions as a record: with the best weight, or without added weight where the body is the load', () => {
+    const day = (id: string, exerciseId: string, weight: number, reps: number): Workout => ({ id, title: id, startedAt: `2026-12-0${id}T10:00:00Z`, exercises: [{ exerciseId, sets: [{ id, weight, reps, completed: true }] }] });
+    const counts = (exerciseId: string, sets: number[][]) => [...recordCounts(sets.map(([weight, reps], index) => day(String(index + 1), exerciseId, weight, reps))).values()];
+    expect(counts('press', [[50, 8], [50, 9], [50, 9], [45, 12], [52.5, 5]])).toEqual([0, 1, 0, 0, 1]);
+    expect(counts('x-dominadas', [[0, 8], [0, 10], [5, 6], [0, 12]])).toEqual([0, 1, 1, 0]);
+    // A weight left empty elsewhere is no record.
+    expect(counts('press', [[0, 8], [0, 10], [40, 8]])).toEqual([0, 0, 0]);
+    expect(beats('press', { id: 'w', weight: 60, reps: 8, completed: true, type: 'warmup' }, { weight: 50, reps: 8 })).toBe(false);
   });
   it('keeps each appearance of a repeated exercise on its own', () => {
     const log = (weight: number) => ({ exerciseId: 'press', sets: [{ id: `s${weight}`, reps: 8, weight, completed: true }] });

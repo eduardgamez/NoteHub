@@ -7,7 +7,7 @@ import type { Exercise, Workout } from '../types';
 import { nativeBridge, type NativeAction } from './bridge';
 
 export interface NativeSet { id: string; exerciseId: string; exercise: string; number: number; total: number; weight: number; reps: number; rest: number; figure?: string }
-export interface NativeWorkout { id: string; title: string; startedAt: number; restUntil?: number; sets: NativeSet[] }
+export interface NativeWorkout { id: string; title: string; startedAt: number; restUntil?: number; restSound: boolean; sets: NativeSet[] }
 
 /** Sets still to do, in order. The widget needs all of them to move on by itself with the app asleep. */
 export function pendingSets(workout: Workout, exercises: Exercise[]): NativeSet[] {
@@ -34,10 +34,10 @@ export function applyWorkoutAction(action: NativeAction, now = Date.now()) {
 
 let sent = '';
 export async function syncWorkout(exercises: Exercise[], shown = true) {
-  const { workout, restUntil } = useGymDraft.getState();
+  const { workout, restUntil, restSound } = useGymDraft.getState();
   let next: NativeWorkout | undefined;
   if (workout && shown) {
-    next = { id: workout.id, title: workout.title, startedAt: new Date(workout.startedAt).getTime() / 1000, ...(restUntil > Date.now() ? { restUntil: restUntil / 1000 } : {}), sets: pendingSets(workout, exercises) };
+    next = { id: workout.id, title: workout.title, startedAt: new Date(workout.startedAt).getTime() / 1000, ...(restUntil > Date.now() ? { restUntil: restUntil / 1000 } : {}), restSound, sets: pendingSets(workout, exercises) };
   }
   const key = JSON.stringify(next ?? null);
   if (key === sent) return;
