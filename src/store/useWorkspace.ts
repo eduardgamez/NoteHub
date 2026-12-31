@@ -105,6 +105,7 @@ interface WorkspaceStore extends WorkspaceStateData {
   removeRoutine: (id: string) => void;
   removeWorkout: (id: string) => void;
   removeUnansweredChatMessages: (threadId: string, messageIds: string[]) => boolean;
+  removeChatMessages: (threadId: string, messageIds: string[]) => void;
   appendChatMessage: (threadId: string, message: ChatMessageRecord) => void;
   createChatSession: (scope: string) => string;
   selectChatSession: (scope: string, sessionId: string) => void;
@@ -676,6 +677,19 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     set((state) => ({ chatThreads: { ...state.chatThreads, [threadId]: messages.filter((message) => !ids.has(message.id)) } }));
     persist(get()); syncEngine.publish({ kind: 'chat.messages.remove', threadId, messageIds: [...ids] });
     return true;
+  },
+  removeChatMessages(threadId, messageIds) {
+    const messages = get().chatThreads[threadId] ?? [], session = get().chatSessions[threadId];
+    const ids = messages.filter((message) => messageIds.includes(message.id)).map((message) => message.id);
+    if (!session || !ids.length) return;
+    const rest = messages.filter((message) => !ids.includes(message.id));
+    // The summary of the older part would still tell what a removed message said.
+    const summarized = messages.slice(0, messages.findIndex((message) => message.id === session.summaryUntil) + 1).some((message) => ids.includes(message.id));
+    const updated = { ...session, ...(summarized ? { summary: undefined, summaryUntil: undefined } : {}), ...(rest.length ? {} : { title: 'New chat' }) };
+    set((state) => ({ chatThreads: { ...state.chatThreads, [threadId]: rest }, chatSessions: { ...state.chatSessions, [threadId]: updated } }));
+    persist(get());
+    syncEngine.publish({ kind: 'chat.messages.remove', threadId, messageIds: ids });
+    if (summarized || !rest.length) syncEngine.publish({ kind: 'chat.session.upsert', session: updated });
   },
   appendChatMessage(threadId, message) {
     const session = get().chatSessions[threadId];

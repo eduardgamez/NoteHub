@@ -530,6 +530,13 @@ h1, h2, h3 { text-wrap: balance; }
 .message-markdown .katex-display { overflow: auto hidden; }
 .message-sources { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); font-size: 14px; }.message-sources a { color: var(--accent); }
 .chat-message-actions { flex: none; display: flex; }
+@media (pointer: coarse) { .message:not(.selecting) .message-body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } }
+.message.editing .message-body { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.chat-message-menu { user-select: none; -webkit-user-select: none; }
+.chat-message-menu button:disabled { opacity: .4; pointer-events: none; }
+.chat-editing { height: 34px; padding: 0 2px 4px 12px; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
+.chat-editing span { flex: 1; }
+.chat-editing button { width: 34px; height: 34px; padding: 0; display: grid; place-items: center; border: 0; background: transparent; color: var(--muted); }
 .chat-message-actions button { width: 34px; height: 40px; padding: 0; display: grid; place-items: center; border: 0; background: transparent; color: var(--muted); }
 .chat-message-attachments { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }.chat-message-attachments > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }.chat-message-attachments img { max-width: 100%; max-height: 180px; border-radius: 12px; }
 .chat-progress { font-size: 14px; }
@@ -555,6 +562,9 @@ h1, h2, h3 { text-wrap: balance; }
 .proposal-text strong { font-size: 15.5px; font-weight: 550; line-height: 1.35; }
 .diff-row { font-size: 14.5px; line-height: 1.4; white-space: pre-wrap; }
 .diff-row.removed { color: var(--muted); text-decoration: line-through; }.diff-row.added { color: var(--accent); }
+/* The person's own memory can be long: its text takes the whole width, with the buttons below. */
+.proposal.wide-text { flex-direction: column; align-items: stretch; gap: 6px; }
+.proposal.wide-text .proposal-actions { justify-content: flex-end; }
 .proposal-actions { flex: none; display: flex; gap: 2px; }
 .proposal-actions button { width: 40px; height: 40px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--text-soft); }
 .proposal-actions .primary { background: var(--accent-soft); color: var(--on-soft); }

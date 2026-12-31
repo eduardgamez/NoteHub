@@ -5,6 +5,7 @@ import { useChatRuns, chatRunSignal, startChatRun, stopChatRun, chatProgress, se
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUp, Check, CheckCheck, ChevronDown, CircleCheck, Clock3, FileText, Lightbulb, Paperclip, Pencil, Plus, RotateCcw, Settings, Square, Trash2, X } from 'lucide-react';
 import { AIMark } from './AIMark';
+import { useChatMessageMenu } from './ChatMessageMenu';
 import { AIConfigurationError, AIQuotaError, AIUnavailableError, aiProvider, getActiveProvider, getCodexModels, getGeminiModels, getProviderStatus, isSubscriptionProvider } from '../ai/provider';
 import { ATTACHMENT_ACCEPT, MAX_ATTACHMENT_BYTES, attachmentContext, attachmentSize, prepareAttachment } from '../ai/attachments';
 import { hasProviderKey } from '../ai/keyVault';
@@ -84,6 +85,8 @@ export function AIChat({ global = false, compact = false }: AIChatProps) {
   const contextHelpRef = useRef<HTMLButtonElement>(null);
   const runs = useChatRuns((state) => state.runs);
   const [historyOpen, setHistoryOpen] = useState(false);
+  // The message being edited, and what was being written before, which comes back on cancelling.
+  const [editing, setEditing] = useState<{ id: string; draft: string } | null>(null);
   const touch = useTouch();
   const [contextTipOpen, setContextTipOpen] = useState(false);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
@@ -105,9 +108,10 @@ export function AIChat({ global = false, compact = false }: AIChatProps) {
   useEffect(() => {
     setHistoryOpen(false);
     setModelMenuOpen(false);
+    setEditing(null);
     if (inputRef.current) { inputRef.current.value = ''; inputRef.current.style.height = ''; }
   }, [scope, threadId]);
-  const draftKey = `${scope}:${threadId}`;
+  const draftKey = editing ? `edit:${editing.id}` : `${scope}:${threadId}`;
   const draftAttachments = attachments[draftKey] ?? [];
   const session = state.chatSessions[threadId];
   const messages = state.chatThreads[threadId] ?? [];
@@ -250,11 +254,22 @@ export function AIChat({ global = false, compact = false }: AIChatProps) {
   const data = useMemo(() => gymOn ? allData : withoutGym(allData), [gymOn, allData]);
 
   async function send(prefill?: string, retry = false) {
-    const sendingMessages = useWorkspace.getState().chatThreads[threadId] ?? [];
+    let sendingMessages = useWorkspace.getState().chatThreads[threadId] ?? [];
     const content = (prefill ?? inputRef.current?.value ?? '').trim() || (!retry && draftAttachments.length ? t('Lee los archivos adjuntos.') : '');
     if (preparing) return;
     const greetingOnly = /^(?:hola+|hello|hi|hey|buenas|buenos d[ií]as|buenas tardes|buenas noches)[!¡?.\s]*$/i.test(content) && !state.aiTextSelection && !draftAttachments.length && !(retry && sendingMessages.at(-1)?.attachments?.length);
     if (!content || (threadId && useChatRuns.getState().runs[threadId]?.running)) return;
+    if (editing && !retry) {
+      // The conversation starts again from the edited message: what came after it goes, with the proposals still waiting.
+      const index = sendingMessages.findIndex((message) => message.id === editing.id);
+      if (index >= 0) {
+        const since = sendingMessages[index].createdAt;
+        state.removeChatMessages(threadId, sendingMessages.slice(index).map((message) => message.id));
+        useWorkspace.getState().pendingProposals.filter((proposal) => proposal.threadId === threadId && proposal.status === 'pending' && proposal.createdAt >= since).forEach((proposal) => state.resolveProposal(proposal.id, 'rejected'));
+        sendingMessages = sendingMessages.slice(0, index);
+      }
+      setEditing(null);
+    }
     const reuseLastMessage = retry && sendingMessages.at(-1)?.role === 'user' && sendingMessages.at(-1)?.content === content;
     if (!retry && inputRef.current) { inputRef.current.value = ''; resizeComposer(); }
     const sendingThreadId = threadId || state.createChatSession(scope);
@@ -488,8 +503,37 @@ export function AIChat({ global = false, compact = false }: AIChatProps) {
     if (state.removeUnansweredChatMessages(threadId, [messageId])) setError(null);
   }
 
+  function writeComposer(text: string) {
+    const input = inputRef.current;
+    if (!input) return;
+    input.value = text; resizeComposer();
+    input.focus(); input.setSelectionRange(text.length, text.length);
+  }
+
+  function editMessage(message: ChatMessageRecord) {
+    setAttachments((current) => ({ ...current, [`edit:${message.id}`]: message.attachments ?? [] }));
+    setAttachmentError('');
+    setEditing({ id: message.id, draft: editing?.draft ?? inputRef.current?.value ?? '' });
+    writeComposer(message.content);
+  }
+
+  function cancelEditing() {
+    if (!editing) return;
+    setEditing(null); setAttachmentError('');
+    writeComposer(editing.draft);
+  }
+
+  function removeMessage(message: ChatMessageRecord) {
+    if (useChatRuns.getState().runs[threadId]?.running) return;
+    if (editing?.id === message.id) cancelEditing();
+    state.removeChatMessages(threadId, [message.id]);
+    setError(null);
+  }
+  const messageMenu = useChatMessageMenu({ messages, busy: thinking, onEdit: editMessage, onRemove: removeMessage });
+
   function retryMessage(messageId: string) {
     if (useChatRuns.getState().runs[threadId]?.running) return;
+    if (editing) cancelEditing();
     const current = useWorkspace.getState().chatThreads[threadId] ?? [];
     const index = current.findIndex((message) => message.id === messageId);
     if (index < 0 || current[index].role !== 'user' || current.slice(index + 1).some((message) => message.role !== 'user')) return;
@@ -580,16 +624,16 @@ export function AIChat({ global = false, compact = false }: AIChatProps) {
         </div>)}
       </div>}
     </div>}
-    <div className="ai-thread" ref={threadRef}><div className="ai-thread-content">
+    {messageMenu.layer}<div className="ai-thread" ref={threadRef} {...messageMenu.handlers}><div className="ai-thread-content">
       {compact && messages.length === 0 && providerConnected !== null && <div className="provider-empty">{providerConnected ? <><strong>{global ? t('¿En qué te ayudo?') : state.activeView === 'note' ? t('Pregunta sobre esta nota') : t('Pregunta sobre el proyecto')}</strong>{(global ? [t('¿Qué me queda hoy?'), ...(gymOn ? [t('¿Qué entrené la última vez?')] : [])] : state.activeView === 'note' ? [t('Resume esta nota'), t('Hazme tres preguntas')] : [t('Resume el proyecto')]).map((prompt) => <button type="button" key={prompt} onClick={() => void send(prompt)}>{prompt}</button>)}</> : <strong>{providerId === 'claude' && computerOffline ? t('Tu ordenador no está disponible') : t('La IA no está conectada')}</strong>}</div>}
-      {messages.map((message, index) => <div key={message.id} className={`message ${message.role}${message.role === 'user' && index > lastAnswerIndex ? ' unanswered' : ''}`}>{message.role === 'user' && index > lastAnswerIndex && !thinking && <div className="chat-message-actions">{unansweredCount > 1 && <button type="button" disabled={thinking} aria-label={t('Eliminar mensaje')} title={t('Eliminar este mensaje')} onClick={() => removeUnanswered(message.id)}><Trash2 size={14} /></button>}<button type="button" disabled={thinking} aria-label={t('Reintentar desde este mensaje')} title={t('Reenviar hasta este mensaje y eliminar los posteriores')} onClick={() => retryMessage(message.id)}><RotateCcw size={14} /></button></div>}{message.role === 'assistant' && !compact && <div className="ai-avatar"><AIMark size={12} /></div>}<div className="message-body">{message.role === 'assistant' ? <Suspense fallback={null}><AIMessageContent content={message.content} /></Suspense> : <>{message.content}{message.attachments?.length ? <div className="chat-message-attachments">{message.attachments.map((attachment) => <div key={attachment.id}><Paperclip size={13} /><span>{attachment.name}</span>{attachment.images[0] && <img src={attachment.images[0]} alt={attachment.name} />}</div>)}</div> : null}</>}{message.sources && message.sources.length > 0 && <div className="message-sources">{t('Fuentes:')} {message.sources.map((source, index) => <a key={`${source.url}:${index}`} href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a>)}</div>}</div></div>)}
+      {messages.map((message, index) => <div key={message.id} data-message={message.id} className={`message ${message.role}${message.role === 'user' && index > lastAnswerIndex ? ' unanswered' : ''}${messageMenu.selecting === message.id ? ' selecting' : ''}${editing?.id === message.id ? ' editing' : ''}`}>{message.role === 'user' && index > lastAnswerIndex && !thinking && <div className="chat-message-actions">{unansweredCount > 1 && <button type="button" disabled={thinking} aria-label={t('Eliminar mensaje')} title={t('Eliminar este mensaje')} onClick={() => removeUnanswered(message.id)}><Trash2 size={14} /></button>}<button type="button" disabled={thinking} aria-label={t('Reintentar desde este mensaje')} title={t('Reenviar hasta este mensaje y eliminar los posteriores')} onClick={() => retryMessage(message.id)}><RotateCcw size={14} /></button></div>}{message.role === 'assistant' && !compact && <div className="ai-avatar"><AIMark size={12} /></div>}<div className="message-body">{message.role === 'assistant' ? <Suspense fallback={null}><AIMessageContent content={message.content} /></Suspense> : <>{message.content}{message.attachments?.length ? <div className="chat-message-attachments">{message.attachments.map((attachment) => <div key={attachment.id}><Paperclip size={13} /><span>{attachment.name}</span>{attachment.images[0] && <img src={attachment.images[0]} alt={attachment.name} />}</div>)}</div> : null}</>}{message.sources && message.sources.length > 0 && <div className="message-sources">{t('Fuentes:')} {message.sources.map((source, index) => <a key={`${source.url}:${index}`} href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a>)}</div>}</div></div>)}
       {thinking && !answered && <div className="message assistant">{!compact && <div className="ai-avatar"><AIMark size={12} /></div>}<div className="chat-progress" role="status" aria-live="polite">
         <div className="chat-status"><span className="typing"><i /><i /><i /></span>{t('Pensando')}</div>
         {thought && <div className="chat-thought"><p>{t(thought)}</p></div>}
       </div></div>}
       {error?.threadId === threadId && <div className="ai-error"><Settings size={16} /><span>{error.message}</span>{CALENDAR_TARGET_KINDS.includes(state.pendingProposals.find((item) => item.id === error.proposalId)?.kind ?? '') && <button onClick={() => reviewChangedDeletion(error.proposalId!)}>{t('Revisar datos actuales')}</button>}{error.retryContent && !error.settings && <button onClick={() => void send(error.retryContent, true)}>{t('Reintentar')}</button>}{error.settings && <button onClick={() => state.setActiveView('settings')}>{t('Abrir Ajustes')}</button>}{error.quota && <>{compact && <button onClick={() => setModelMenuOpen(true)}>{t('Cambiar modelo')}</button>}<a href="https://ai.dev/rate-limit" target="_blank" rel="noopener noreferrer">{t('Ver cuota')}</a></>}</div>}
       {pending.length > 0 && <div className="proposal-queue"><p className="proposal-heading">{pending.length === 1 ? t('1 propuesta') : t`${pending.length} propuestas`}. {t('Nada cambia hasta que lo apruebes.')}</p>
-        {pending.map((proposal) => <div className="proposal" key={proposal.id}>
+        {pending.map((proposal) => <div className={`proposal ${proposal.kind === 'profile.update' ? 'wide-text' : ''}`} key={proposal.id}>
           <div className="proposal-text"><small>{proposal.description}</small><strong>{proposal.title}</strong>{proposal.before && <span className="diff-row removed">{proposal.before}</span>}{!proposal.title.startsWith(proposal.after) && <span className="diff-row added">{proposal.after}</span>}</div>
           <div className="proposal-actions"><button type="button" aria-label={t('Rechazar')} title={t('Rechazar')} onClick={() => { state.resolveProposal(proposal.id, 'rejected'); if (error?.proposalId === proposal.id) setError(null); }}><X size={19} /></button>{!['file.block.delete', ...CALENDAR_TARGET_KINDS].includes(proposal.kind) && !isGymKind(proposal.kind) && proposal.payload.value !== '' && <button type="button" aria-label={t('Modificar')} title={t('Modificar')} onClick={() => modify(proposal.id, proposal.after)}><Pencil size={17} /></button>}<button type="button" className="primary" aria-label={t('Aprobar')} title={t('Aprobar')} onClick={() => { state.resolveProposal(proposal.id, 'approved'); if ((isGymKind(proposal.kind) || [...CALENDAR_TARGET_KINDS, 'profile.update'].includes(proposal.kind)) && useWorkspace.getState().pendingProposals.find((item) => item.id === proposal.id)?.status === 'pending') setError(changedTargetError(proposal)); else if (error?.proposalId === proposal.id) setError(null); }}><Check size={19} /></button></div>
         </div>)}
@@ -598,7 +642,8 @@ export function AIChat({ global = false, compact = false }: AIChatProps) {
     </div></div>
     <div className="ai-composer-wrap">
       <input ref={attachmentInputRef} type="file" multiple accept={ATTACHMENT_ACCEPT} hidden aria-label={t('Archivos para el chat')} onChange={(event) => { void attachFiles(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = ''; resumeTyping(); }} />
+      {editing && <div className="chat-editing"><Pencil size={15} /><span>{t('Editando mensaje')}</span><button type="button" aria-label={t('Cancelar edición')} title={t('Cancelar edición')} onClick={cancelEditing}><X size={16} /></button></div>}
       {(draftAttachments.length > 0 || preparing || attachmentError) && <div className="chat-attachment-drafts">{draftAttachments.map((attachment) => <div className="chat-attachment-chip" key={attachment.id}>{attachment.images[0] ? <img src={attachment.images[0]} alt="" /> : <FileText size={15} />}<span title={attachment.name}>{attachment.name}</span><button type="button" aria-label={t`Quitar ${attachment.name}`} disabled={preparing} onClick={() => setAttachments((current) => ({ ...current, [draftKey]: (current[draftKey] ?? []).filter((item) => item.id !== attachment.id) }))}><X size={13} /></button></div>)}{preparing && <small role="status">{t('Preparando archivos…')}</small>}{attachmentError && <small role="alert">{attachmentError}</small>}</div>}
-      {!global && <div className="ai-context-tag"><span className="ai-context-text" title={textSelection?.text ?? contextLabel}>{contextLabel}</span>{textSelection && <button type="button" className="ai-context-remove" aria-label={t('Quitar texto seleccionado del contexto')} onClick={() => state.setAiTextSelection(null)}><X size={12} /></button>}<button ref={contextHelpRef} type="button" className="ai-context-help" aria-label={t('Ayuda para seleccionar bloques')} aria-expanded={contextTipOpen} onClick={() => setContextTipOpen((open) => !open)} onBlur={() => setContextTipOpen(false)}><Lightbulb size={12} /></button><span className={`ai-context-tip ${contextTipOpen ? 'open' : ''}`} role="tooltip">{touch ? <>{state.tool === 'select' ? t('Para preguntar sobre bloques concretos, toca uno en la nota, pulsa') : t('Para preguntar sobre bloques concretos, elige la flecha, toca uno en la nota, pulsa')} <CircleCheck size={15} role="img" aria-label={t('Seleccionar varios')} /> {t('y toca los demás')}</> : t('Para preguntar sobre bloques concretos, haz Mayús + clic en ellos')}{isPhone() && <span className="ai-context-tip-line">{t('Con el lápiz o la goma, desplázate con dos dedos.')}</span>}</span></div>}<div className="ai-composer"><textarea ref={inputRef} rows={1} placeholder={global ? t('Pregunta o pide algo') : t('Pregunta sobre la nota')} onPaste={(event) => { const files = Array.from(event.clipboardData.files); if (files.length) { event.preventDefault(); void attachFiles(files); } }} onInput={resizeComposer} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} /><div className="composer-actions"><button type="button" aria-label={t('Adjuntar archivos')} title={t('Adjuntar imágenes, PDF, documentos o texto')} disabled={preparing || thinking} onMouseDown={(event) => event.preventDefault()} onClick={() => { typingRef.current = document.activeElement === inputRef.current && keyboardIsUp(); attachmentInputRef.current?.click(); }}><Paperclip size={17} /></button>{thinking ? <button type="button" className="send-button" onClick={() => stopChatRun(threadId)} aria-label={t('Parar respuesta')} title={t('Parar respuesta')}><Square size={12} fill="currentColor" /></button> : <button disabled={preparing} className="send-button" onClick={() => void send()} aria-label={t('Enviar')}><ArrowUp size={17} /></button>}</div></div></div>
+      {!global && <div className="ai-context-tag"><span className="ai-context-text" title={textSelection?.text ?? contextLabel}>{contextLabel}</span>{textSelection && <button type="button" className="ai-context-remove" aria-label={t('Quitar texto seleccionado del contexto')} onClick={() => state.setAiTextSelection(null)}><X size={12} /></button>}<button ref={contextHelpRef} type="button" className="ai-context-help" aria-label={t('Ayuda para seleccionar bloques')} aria-expanded={contextTipOpen} onClick={() => setContextTipOpen((open) => !open)} onBlur={() => setContextTipOpen(false)}><Lightbulb size={12} /></button><span className={`ai-context-tip ${contextTipOpen ? 'open' : ''}`} role="tooltip">{touch ? <>{state.tool === 'select' ? t('Para preguntar sobre bloques concretos, toca uno en la nota, pulsa') : t('Para preguntar sobre bloques concretos, elige la flecha, toca uno en la nota, pulsa')} <CircleCheck size={15} role="img" aria-label={t('Seleccionar varios')} /> {t('y toca los demás')}</> : t('Para preguntar sobre bloques concretos, haz Mayús + clic en ellos')}{isPhone() && <span className="ai-context-tip-line">{t('Con el lápiz o la goma, desplázate con dos dedos.')}</span>}</span></div>}<div className="ai-composer"><textarea ref={inputRef} rows={1} placeholder={global ? t('Pregunta o pide algo') : t('Pregunta sobre la nota')} onPaste={(event) => { const files = Array.from(event.clipboardData.files); if (files.length) { event.preventDefault(); void attachFiles(files); } }} onInput={resizeComposer} onKeyDown={(event) => { if (event.key === 'Escape' && editing) { event.stopPropagation(); cancelEditing(); } if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} /><div className="composer-actions"><button type="button" aria-label={t('Adjuntar archivos')} title={t('Adjuntar imágenes, PDF, documentos o texto')} disabled={preparing || thinking} onMouseDown={(event) => event.preventDefault()} onClick={() => { typingRef.current = document.activeElement === inputRef.current && keyboardIsUp(); attachmentInputRef.current?.click(); }}><Paperclip size={17} /></button>{thinking ? <button type="button" className="send-button" onClick={() => stopChatRun(threadId)} aria-label={t('Parar respuesta')} title={t('Parar respuesta')}><Square size={12} fill="currentColor" /></button> : <button disabled={preparing} className="send-button" onClick={() => void send()} aria-label={t('Enviar')}><ArrowUp size={17} /></button>}</div></div></div>
   </div>;
 }
