@@ -16,7 +16,9 @@ try {
   const due = new Date(); due.setHours(14, 30, 0, 0);
   useWorkspace.setState({ tasks: [{ id: 'editor', title: 'Recuento de los gastos de septiembre', reminder: true, due: due.toISOString(), done: false, checklist: [{ id: 'review', text: 'Revisar los movimientos', done: true }, { id: 'split', text: 'Separar los gastos compartidos', done: false }] }] });
  });
- await page.getByRole('button', { name: 'Recordatorio: Recuento de los gastos de septiembre' }).click();
+ // On its bell: with the AI panel open the column is narrow and the middle of it is the arrow that shows its tasks.
+ const onBell = { position: { x: 12, y: 13 } };
+ await page.getByRole('button', { name: 'Recordatorio: Recuento de los gastos de septiembre' }).click(onBell);
  const dialog = page.getByRole('dialog', { name: 'Editar recordatorio' });
  const shortSize = await dialog.evaluate((element) => ({ height: element.clientHeight, content: element.scrollHeight }));
  assert.ok(shortSize.content <= shortSize.height + 1, 'Short editors should not scroll');
@@ -40,7 +42,7 @@ try {
  assert.ok((await general.getAttribute('class')).includes('calendar-all-day'));
  await page.evaluate(async () => (await import('/src/store/useWorkspace.ts')).useWorkspace.setState({ aiOpen: false }));
  await page.setViewportSize({ width: 375, height: 900 });
- await general.click();
+ await general.click(onBell);
  const box = await dialog.boundingBox();
  assert.ok(box.x >= 0 && box.x + box.width <= 375);
  await dialog.screenshot({ path: '/tmp/notehub-reminder-editor-mobile.png' });
@@ -51,7 +53,7 @@ try {
   const task = useWorkspace.getState().tasks[0];
   useWorkspace.setState({ tasks: [{ ...task, checklist: Array.from({ length: 10 }, (_, index) => ({ id: `row-${index}`, text: `Tarea ${index}`, done: false })) }] });
  });
- await general.click();
+ await general.click(onBell);
  const grown = await dialog.evaluate((element) => ({ height: element.clientHeight, content: element.scrollHeight }));
  assert.ok(grown.height > 420, 'Editors should grow beyond the previous fixed limit');
  assert.ok(grown.content <= grown.height + 1, 'Medium editors should grow without scrolling');
@@ -61,7 +63,7 @@ try {
   const task = useWorkspace.getState().tasks[0];
   useWorkspace.setState({ tasks: [{ ...task, checklist: Array.from({ length: 35 }, (_, index) => ({ id: `row-${index}`, text: `Tarea ${index}`, done: false })) }] });
  });
- await general.click();
+ await general.click(onBell);
  await page.waitForTimeout(250);
  const crowded = await dialog.evaluate((element) => ({ height: element.getBoundingClientRect().height, content: element.scrollHeight, visible: element.clientHeight, top: element.getBoundingClientRect().top }));
  assert.ok(crowded.height <= 900 * .82 + 1);
