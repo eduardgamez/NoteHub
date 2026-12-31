@@ -30,7 +30,7 @@ export function ExerciseList({ exercises, best, selected, exclude, onPick, onCre
         return <button type="button" className={`gym-row-main gym-list-row ${chosen ? 'chosen' : ''}`} aria-pressed={selected ? chosen : undefined} key={exercise.id} onClick={() => onPick(exercise)}>
           <ExerciseFigure exercise={exercise} />
           <span><strong>{exercise.name}</strong><small>{gymLabel(exercise.category)} · {gymLabel(exercise.equipment)}</small></span>
-          {chosen ? <Check size={16} /> : best?.get(exercise.id) ? <em>{bodyShare(exercise.id) == null ? '' : '+'}{num(best.get(exercise.id)!)} kg</em> : null}
+          {selected ? <Check size={16} visibility={chosen ? undefined : 'hidden'} /> : best?.get(exercise.id) ? <em>{bodyShare(exercise.id) == null ? '' : '+'}{num(best.get(exercise.id)!)} kg</em> : null}
         </button>;
       })}
       {text && !exercises.some((exercise) => exercise.name.toLowerCase() === text) && <button type="button" className="gym-text" onClick={() => { onPick(onCreate(query.trim(), group)); setQuery(''); }}><Plus size={14} />{t`Crear «${query.trim()}»`}</button>}

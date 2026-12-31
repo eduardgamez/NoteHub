@@ -16,7 +16,7 @@ export function holdPage(): () => void {
  */
 export function keepAboveKeyboard(page: HTMLElement, frame = page): () => void {
   if (!isNativeIOS()) return () => {};
-  let keyboard = 0, closing = 0;
+  let keyboard = 0, closing = 0, tapped = -Infinity, waiting = false;
   const reveal = () => {
     const field = document.activeElement;
     if (!keyboard || !(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) || !page.contains(field) || field.closest('[data-above-keyboard]')) return;
@@ -27,19 +27,24 @@ export function keepAboveKeyboard(page: HTMLElement, frame = page): () => void {
     if (hidden > 0) page.scrollBy({ top: hidden, behavior: 'smooth' });
     else if (above < 0) page.scrollBy({ top: above, behavior: 'smooth' });
   };
+  const makeRoom = () => { waiting = false; frame.style.setProperty('--keyboard-room', `${keyboard}px`); };
+  const tap = () => { tapped = performance.now(); if (waiting) { window.clearTimeout(closing); closing = window.setTimeout(makeRoom); } };
+  // A frame that changes size little by little only has all its room to scroll at the end.
+  const settled = (event: TransitionEvent) => { if (event.target === frame && event.propertyName === 'padding-bottom') reveal(); };
   const changed = (event: Event) => {
     keyboard = (event as CustomEvent<{ height: number }>).detail.height;
     window.clearTimeout(closing);
-    const makeRoom = () => frame.style.setProperty('--keyboard-room', `${keyboard}px`);
-    // The tap that closes the keyboard lands a moment later: moving the page before it would press something else.
-    if (!keyboard) { closing = window.setTimeout(makeRoom, 400); return; }
+    // The tap that closes the keyboard may land a moment later: moving the page before it would press something else.
+    if (!keyboard) { waiting = true; closing = window.setTimeout(makeRoom, performance.now() - tapped < 400 ? 0 : 400); return; }
     makeRoom();
     requestAnimationFrame(reveal);
   };
   const release = holdPage();
   window.addEventListener('notehub-keyboard', changed);
+  window.addEventListener('click', tap, true);
+  frame.addEventListener('transitionend', settled);
   page.addEventListener('focusin', reveal);
-  return () => { release(); window.clearTimeout(closing); window.removeEventListener('notehub-keyboard', changed); page.removeEventListener('focusin', reveal); frame.style.removeProperty('--keyboard-room'); };
+  return () => { release(); window.clearTimeout(closing); window.removeEventListener('notehub-keyboard', changed); window.removeEventListener('click', tap, true); frame.removeEventListener('transitionend', settled); page.removeEventListener('focusin', reveal); frame.style.removeProperty('--keyboard-room'); };
 }
 
 /** The same on the web, where the keyboard covers the page and the browser moves it up to show the field. */
