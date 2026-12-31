@@ -87,6 +87,8 @@ export interface CalendarEvent {
   projectId?: string;
   notes?: string;
   checklist?: ChecklistEntry[];
+  /** Minutes before the start to notify on the iPhone. Without it, at the start. */
+  alert?: number;
 }
 
 export interface ChecklistEntry { id: string; text: string; done: boolean }
