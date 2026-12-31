@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import { watchSheetDrag } from './sheetDrag';
 import { flushSync } from 'react-dom';
 import { NARROW } from './responsive';
 
@@ -113,9 +114,19 @@ function leaveSheet(sheet: HTMLElement) {
   });
 }
 
-/** Placed directly inside a window that comes up from the bottom, makes it go back down when it closes, however it is closed. */
-export function SheetExit() {
-  const mark = useRef<HTMLElement>(null);
+/**
+ * Placed directly inside a window that comes up from the bottom, makes it go back down when it closes, however it is closed.
+ * With `leave`, the window is also dragged down to close it; `leave` may ask first and not close it.
+ */
+export function SheetExit({ leave }: { leave?: () => void }) {
+  const mark = useRef<HTMLElement>(null), leaving = useRef(leave);
+  useEffect(() => { leaving.current = leave; });
+  const drags = Boolean(leave);
+  useEffect(() => {
+    const sheet = mark.current!.closest<HTMLElement>('.modal-backdrop, .reminder-popover');
+    const panel = sheet?.matches('.reminder-popover') ? sheet : sheet?.querySelector<HTMLElement>('.gym-sheet, .reminder-popover');
+    if (drags && panel && matches(NARROW)) return watchSheetDrag(panel, null, () => leaving.current?.());
+  }, [drags]);
   useLayoutEffect(() => {
     const sheet = mark.current!.closest<HTMLElement>('.modal-backdrop, .reminder-popover, .workout-layer');
     return () => { if (sheet) leaveSheet(sheet); };

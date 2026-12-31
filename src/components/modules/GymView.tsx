@@ -529,19 +529,21 @@ function RoutineEditor({ routine, existing, exercises, names, onClose, onSave, o
   onDuplicate: (routine: Routine) => void; onDelete: () => void; onCreate: (name: string, category: string) => Exercise;
 }) {
   const [draft, setDraft] = useState(() => ({ ...routine, exercises: routine.exercises.map((item) => ({ ...item, id: item.id ?? crypto.randomUUID() })) }));
+  const [opened] = useState(draft);
+  const close = () => { if (JSON.stringify(draft) === JSON.stringify(opened) || window.confirm(t('¿Descartar los cambios?'))) onClose(); };
   const body = useSheetKeyboard();
   const noteSeen = useSmoothList(body);
   const [resting, setResting] = useState<string | null>(null);
   const reorder = (from: number, to: number) => setDraft((now) => ({ ...now, exercises: movedItem(now.exercises, from, to) }));
   const grip = useDragRows(body, (from, to) => { noteSeen(); reorder(from, to); });
   const [picking, setPicking] = useState(false);
-  useEffect(() => { const close = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); }; window.addEventListener('keydown', close); return () => window.removeEventListener('keydown', close); }, [onClose]);
+  useEffect(() => { const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') close(); }; window.addEventListener('keydown', escape); return () => window.removeEventListener('keydown', escape); });
   const change = (index: number, value: Partial<Routine['exercises'][number]>) => setDraft({ ...draft, exercises: draft.exercises.map((item, i) => i === index ? { ...item, ...value } : item) });
   const named = { ...draft, name: draft.name.trim() };
-  return <div className="modal-backdrop gym-backdrop" onMouseDown={onClose}><SheetExit />
+  return <div className="modal-backdrop gym-backdrop" onMouseDown={close}><SheetExit leave={close} />
     <form className="gym-sheet" role="dialog" aria-label={t('Editar rutina')} onMouseDown={(event) => event.stopPropagation()} onSubmit={(event) => { event.preventDefault(); if (named.name) onSave(named); }}>
       <div className="gym-sheet-body" ref={body}>
-        <div className="gym-session-head"><input aria-label={t('Nombre de rutina')} placeholder={t('Nombre de rutina')} autoFocus required value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /><button type="button" className="gym-icon" aria-label={t('Cerrar rutina')} onClick={onClose}><X size={17} /></button></div>
+        <div className="gym-session-head"><input aria-label={t('Nombre de rutina')} placeholder={t('Nombre de rutina')} autoFocus required value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /><button type="button" className="gym-icon" aria-label={t('Cerrar rutina')} onClick={close}><X size={17} /></button></div>
         {draft.exercises.length > 0 && <div className="gym-routine-line gym-set-head"><span>{t('Ejercicio')}</span><span>{t('Series')}</span><span>{t('Reps')}</span><span /><span /></div>}
         {draft.exercises.map((entry, index) => <div data-row key={entry.id}>
           <div className="gym-routine-line">
