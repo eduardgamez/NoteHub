@@ -5,8 +5,8 @@ import { navigate, tabBehind } from './navigate';
 import type { AppView } from '../types';
 
 export type TabView = 'calendar' | 'projects' | 'gym';
-/** Drags of their own, fields, windows on top, and the pages inside the gym, where swiping back means something else. */
-const OWN_DRAG = 'input, textarea, select, .sliding-set, .reminder-popover, .modal-backdrop, .gym-session, .gym-peek, [data-picture]';
+/** Drags of their own, such as a row open to be deleted, fields, windows on top, and the pages inside the gym, where swiping back means something else. */
+const OWN_DRAG = 'input, textarea, select, .sliding-set, .reminder-popover, .modal-backdrop, .gym-session, .gym-peek, [data-swiped], [data-picture]';
 /** Where the arrow of each page opened over the tabs goes. */
 const behind = (view: AppView): AppView | undefined => view === 'profile' ? 'settings' : view === 'settings' || view === 'search' ? tabBehind() : undefined;
 const page = (view: AppView) => document.querySelector<HTMLElement>(`.project-workspace[data-view="${view}"]`);
