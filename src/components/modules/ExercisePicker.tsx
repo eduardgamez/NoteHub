@@ -15,7 +15,10 @@ export function ExerciseList({ exercises, best, selected, exclude, onPick, onCre
 }) {
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState('');
-  const groups = useMemo(() => [...new Set(exercises.map((exercise) => gymLabel(exercise.category)))], [exercises]);
+  const groups = useMemo(() => {
+    const all = [...new Set(exercises.map((exercise) => gymLabel(exercise.category)))], core = gymLabel('Core'), glutes = gymLabel('Glúteos');
+    return all.includes(core) && all.includes(glutes) ? all.filter((name) => name !== core).flatMap((name) => name === glutes ? [core, name] : [name]) : all;
+  }, [exercises]);
   const text = query.trim().toLowerCase();
   const visible = exercises.filter((exercise) => !exclude?.includes(exercise.id) && (!group || gymLabel(exercise.category) === group) && matchesExercise(exercise, text));
   return <>

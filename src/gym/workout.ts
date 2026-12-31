@@ -12,8 +12,16 @@ export function completedSets(workout: Workout) { return workout.exercises.flatM
 export function tickSet(set: WorkoutSet, completed: boolean, at = Date.now()): WorkoutSet {
   return { ...set, completed, ...(completed ? { completedAt: new Date(at).toISOString() } : {}) };
 }
-/** Sets of an exercise are done in order, so one can be ticked only after all those above it. Unticking is always possible. */
-export function canTick(sets: WorkoutSet[], index: number) { return sets.slice(0, index).every((set) => set.completed); }
+/**
+ * Sets of an exercise are done in order: the next one can be ticked and the last one done can be unticked, so no gap is left between them.
+ * Warm-ups are optional, so they hold nothing back and can be ticked or unticked at any time.
+ * Returns the set that has to change first, or nothing when this one can.
+ */
+export function setInTheWay(sets: WorkoutSet[], index: number): WorkoutSet | undefined {
+  const inOrder = (set: WorkoutSet) => set.type !== 'warmup';
+  if (!inOrder(sets[index])) return undefined;
+  return sets[index].completed ? sets.slice(index + 1).filter((set) => inOrder(set) && set.completed).at(-1) : sets.slice(0, index).find((set) => inOrder(set) && !set.completed);
+}
 const doneTimes = (workout: Workout) => completedSets(workout).flatMap((set) => set.completedAt ? [{ id: set.id, at: new Date(set.completedAt).getTime() }] : []).sort((a, b) => a.at - b.at);
 /** When the latest set was ticked, in any exercise. */
 export function lastSetAt(workout: Workout) { return doneTimes(workout).at(-1)?.at; }

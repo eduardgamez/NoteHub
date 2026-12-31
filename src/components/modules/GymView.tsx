@@ -16,8 +16,8 @@ import { WorkoutCalendar } from './WorkoutCalendar';
 import { bodyShare } from '../../gym/bodyweight';
 import { allExercises, exerciseCatalog, gymLabel } from '../../gym/catalog';
 import {
-  DEFAULT_REST, bestWeights, canTick, completedSets, exerciseHistory, exerciseLog, finishedWorkout, lastSetAt, newWorkout, previousSets,
-  recordCounts, recordList, restsBefore, routineFromWorkout, savedSet, tickSet, weeklyTotals, workoutMinutes, workoutVolume,
+  DEFAULT_REST, bestWeights, completedSets, exerciseHistory, exerciseLog, finishedWorkout, lastSetAt, newWorkout, previousSets,
+  recordCounts, recordList, restsBefore, routineFromWorkout, savedSet, setInTheWay, tickSet, weeklyTotals, workoutMinutes, workoutVolume,
 } from '../../gym/workout';
 import { useSheetKeyboard } from '../../gym/sheetKeyboard';
 import { ExerciseList, ExercisePicker } from './ExercisePicker';
@@ -120,6 +120,7 @@ export function GymView() {
     left.current = 0;
     movePage('down', () => { setWorkout(null); rest(0); setTab('historial'); });
   }
+  const newRoutine = () => setEditing({ id: crypto.randomUUID(), name: '', exercises: [] });
   const weekStart = monday(new Date()).getTime(), weekWorkouts = workouts.filter((workout) => new Date(workout.startedAt).getTime() >= weekStart).length;
   const closeCorrection = () => movePage('down', () => setCorrecting(null));
   function saveCorrection(workout: Workout) { keep(workout.exercises.map((log) => log.exerciseId)); state.updateWorkout(workout); closeCorrection(); }
@@ -133,7 +134,7 @@ export function GymView() {
         onDelete={() => { if (window.confirm(t('¿Eliminar este entrenamiento?'))) { state.removeWorkout(correcting.id); closeCorrection(); } }} />}
 
       {!shown && <div className="gym-top">
-        <TabHeader title={t('Gimnasio')} subtitle={weekWorkouts === 1 ? t('1 entreno esta semana') : weekWorkouts ? t`${weekWorkouts} entrenos esta semana` : t('Sin entrenos esta semana')} addLabel={t('Nueva rutina')} onAdd={() => setEditing({ id: crypto.randomUUID(), name: '', exercises: [] })} />
+        <TabHeader title={t('Gimnasio')} subtitle={weekWorkouts === 1 ? t('1 entreno esta semana') : weekWorkouts ? t`${weekWorkouts} entrenos esta semana` : t('Sin entrenos esta semana')} addLabel={t('Nueva rutina')} onAdd={newRoutine} />
         <SlidingSet as="nav" className="gym-nav" aria-label={t('Secciones del gimnasio')}>
           {tabs.map(([id, label]) => <button key={id} className={tab === id ? 'active' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => pickTab(id)}>{label}{id === 'entrenar' && active && <i />}</button>)}
         </SlidingSet>
@@ -152,6 +153,7 @@ export function GymView() {
           </button>
           <button className="gym-pill" aria-label={t`Empezar rutina ${routine.name}`} disabled={Boolean(active)} onClick={() => start(newWorkout(routine, workouts))}>{t('Empezar')}</button>
         </div>)}
+        <button className="gym-start" onClick={newRoutine}><Plus size={18} />{t('Nueva rutina')}</button>
         {!active && <button className="gym-start" onClick={() => start(newWorkout(undefined, workouts))}><Plus size={18} />{t('Entrenamiento vacío')}</button>}
       </>}
 
@@ -251,7 +253,12 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
   const removeSet = (exerciseIndex: number, index: number) => changeLog(exerciseIndex, (entry) => ({ ...entry, sets: entry.sets.filter((_, i) => i !== index) }));
   function toggle(exerciseIndex: number, setIndex: number) {
     const log = active.exercises[exerciseIndex], set = log.sets[setIndex];
-    if (!finished && !set.completed && !canTick(log.sets, setIndex)) return;
+    const first = finished ? undefined : setInTheWay(log.sets, setIndex);
+    if (first) {
+      // Points at the one that goes first instead of doing nothing.
+      document.getElementById(`check-${first.id}`)?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.3)' }, { transform: 'scale(1)' }], { duration: 260, iterations: 2, easing: 'ease-in-out' });
+      return;
+    }
     if (!set.completed && !set.reps && !set.metrics) { document.getElementById(`reps-${set.id}`)?.focus(); return; }
     // Neither filling in a finished workout nor ticking again a set with later ones done says when it was done.
     const next = finished || log.sets.slice(setIndex + 1).some((item) => item.completed) ? { ...set, completed: !set.completed } : tickSet(set, !set.completed);
@@ -296,7 +303,7 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
               onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { reps: Math.min(999, Math.floor(value)), edited: true }); }} />{before && before.reps !== set.reps && <small title={t('La vez anterior')}>{before.reps}</small>}</span>
             <span className="gym-cell"><input aria-label={t`RIR serie ${index + 1}`} type="number" inputMode="decimal" min="0" max="10" step=".5" value={set.rir ?? ''} onFocus={(event) => event.target.select()}
               onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { rir: event.target.value === '' ? undefined : Math.min(10, Math.round(value * 2) / 2), edited: true }); }} />{before?.rir != null && before.rir !== set.rir && <small title={t('La vez anterior')}>{before.rir}</small>}</span>
-            <button className="gym-check" role="checkbox" aria-checked={set.completed} aria-disabled={!finished && !set.completed && !canTick(log.sets, index) || undefined} aria-label={t`Completar serie ${index + 1}`} onClick={() => toggle(exerciseIndex, index)}>{isRecord ? <Trophy size={17} /> : <Check size={18} />}</button>
+            <button className="gym-check" id={`check-${set.id}`} role="checkbox" aria-checked={set.completed} aria-disabled={!finished && Boolean(setInTheWay(log.sets, index)) || undefined} aria-label={t`Completar serie ${index + 1}`} onClick={() => toggle(exerciseIndex, index)}>{isRecord ? <Trophy size={17} /> : <Check size={18} />}</button>
             {isRecord && <p className="gym-record-note">{t('Récord:')} {num(set.weight - record!)} {t('kg más que tu mejor marca')}</p>}
             <button type="button" className="swipe-action" aria-label={t`Borrar serie ${index + 1}`} onClick={() => removeSet(exerciseIndex, index)}>{t('Borrar')}</button>
             {setMenu === set.id && <>
@@ -403,7 +410,7 @@ function History({ workouts, names, onOpen, onExercise }: {
       return <button type="button" className="gym-entry" id={`workout-${workout.id}`} key={workout.id} onClick={() => onOpen(workout)}>
         <span className="gym-entry-head">
           <strong>{workout.title}</strong>
-          <small>{day(workout.startedAt)}, {hour(workout.startedAt)}{workout.endedAt ? ` · ${workoutMinutes(workout)} min` : ''} · {num(workoutVolume(workout))} kg · {setCount(completedSets(workout).length)}{prs > 0 && <span className="gym-pr"><Trophy size={11} />{prs}</span>}</small>
+          <small>{day(workout.startedAt)}, {hour(workout.startedAt)}{workout.endedAt ? ` · ${workoutMinutes(workout)} min` : ''} · {setCount(completedSets(workout).length)}{prs > 0 && <span className="gym-pr"><Trophy size={11} />{prs}</span>}</small>
         </span>
         {workout.exercises.map((log) => {
           const done = log.sets.filter((set) => set.completed).length;

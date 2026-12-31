@@ -17,6 +17,9 @@ it('gives the widget the sets still to do, with their place in the exercise', ()
 it('keeps back the sets that wait for one without repetitions', () => {
   useGymDraft.setState({ workout: { id: 'w', title: 'Empuje', startedAt: '2026-12-30T10:00:00Z', exercises: [{ exerciseId: 'bench', sets: [set('a'), set('empty', false, 0), set('b')] }, { exerciseId: 'row', sets: [set('c')] }] } });
   expect(pendingSets(useGymDraft.getState().workout!, []).map((item) => item.id)).toEqual(['a', 'c']);
+  const warmup = { ...set('warm'), type: 'warmup' as const };
+  const sets = (done: boolean) => pendingSets({ id: 'w', title: '', startedAt: '', exercises: [{ exerciseId: 'bench', sets: [warmup, set('a', done), set('b')] }] }, []).map((item) => item.id);
+  expect([sets(false), sets(true)]).toEqual([['warm', 'a', 'b'], ['b']]);
 });
 
 it('completes the set ticked on the widget once and counts the rest from that moment', () => {

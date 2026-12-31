@@ -19,7 +19,7 @@ try {
  assert.equal(await page.getByRole('button', { name: /^Empezar rutina/ }).count(), 0);
 
  // Routine built from the library; the built-in exercise joins the workspace only once saved.
- await page.getByRole('button', { name: 'Nueva rutina' }).click();
+ await page.locator('.gym-start', { hasText: 'Nueva rutina' }).click();
  const editor = page.getByRole('dialog', { name: 'Editar rutina' });
  await editor.getByLabel('Nombre de rutina').fill('Mi sesión');
  await editor.getByRole('button', { name: 'Añadir ejercicio' }).click();
@@ -130,6 +130,7 @@ try {
 
  // Exercise detail and custom exercises.
  await page.getByRole('button', { name: 'Ejercicios', exact: true }).click();
+ console.log((await page.locator('.gym-chips button').allInnerTexts()).join(', '));
  await page.getByLabel('Buscar ejercicios').fill('press de banca');
  await page.getByRole('button', { name: /^Press de banca Pecho/ }).click();
  await page.getByRole('heading', { name: 'Press de banca' }).waitFor();
@@ -142,6 +143,7 @@ try {
  assert.ok((await store()).exercises.some((exercise) => exercise.name === 'Remo raro'));
  await page.getByRole('button', { name: 'Volver a ejercicios' }).click();
  await page.getByRole('button', { name: 'Entrenar', exact: true }).click();
+ assert.match(await page.locator('.gym-start').allInnerTexts().then((all) => all.join()), /Nueva rutina,Entrenamiento vacío/);
  await page.screenshot({ path: join(shots, 'gym-mobile.png') });
  // Body weight: given once on the exercise, counted in the total and carried to the next workout.
  await page.getByRole('button', { name: 'Entrenamiento vacío' }).click();
