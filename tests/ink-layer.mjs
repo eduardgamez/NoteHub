@@ -74,8 +74,9 @@ try {
     useWorkspace.setState({ notes: { ...notes, sensitivity: { ...note, blocks, strokes } } });
     await new Promise((resolve) => setTimeout(resolve, 300));
     const view = document.querySelector('.document-viewport');
-    return [view.scrollWidth - view.clientWidth, view.scrollHeight - view.clientHeight];
+    const box = document.querySelector('.document-block-row').getBoundingClientRect();
+    return [view.scrollWidth - view.clientWidth, view.scrollHeight - view.clientHeight, Math.round(box.left - (view.clientWidth - box.right))];
   }, type);
-  for (const type of ['table', 'text']) assert.deepEqual(await sideways(type), [0, 0], `two ${type} columns stay still`);
+  for (const type of ['table', 'text']) assert.deepEqual(await sideways(type), [0, 0, 0], `two ${type} columns stay still, with equal margins`);
   console.log('Drawing layer checks passed.');
 } finally { await browser?.close(); try { process.kill(-server.pid); } catch { /* already closed */ } }

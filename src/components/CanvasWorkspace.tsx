@@ -67,13 +67,16 @@ export function CanvasWorkspace() {
   const placedStrokes = useMemo(() => note.strokes.map((stroke) => projectStroke(stroke, note.blocks, layout)).filter((stroke) => stroke !== null), [note.strokes, note.blocks, layout]);
   // The page always reaches its drawings, so removing blocks never cuts them off.
   const inkArea = useMemo(() => strokesBox(placedStrokes), [placedStrokes]);
-  const inkRight = inkArea ? inkArea.x + inkArea.width : 0;
+  // A drawing still hanging from a block would move as the page widens, so it does not count yet.
+  const inkRight = Math.max(0, ...placedStrokes.filter((stroke) => stroke.space === 'document').map(({ bounds }) => bounds.x + bounds.width));
   const blocksWidth = documentPageWidth(rows.map((row) => row.width));
   const pageWidth = inkRight > blocksWidth + 40 ? Math.ceil(inkRight) : blocksWidth;
   const inkHeight = inkArea ? Math.ceil(inkArea.y + inkArea.height + 60) : undefined;
   const selectedStrokes = placedStrokes.filter((stroke) => selectedStrokeIds.includes(stroke.id));
-  // Only three or more columns scroll sideways; a wide table or a drawing past the edge shrinks the page to fit.
-  const documentZoom = fitDocumentScale(availableWidth, rows.some((row) => row.columns.length > 2) ? undefined : pageWidth);
+  // Only three or more columns scroll sideways; a wide table or a drawing past the edge shrinks the page to fit,
+  // and every row fills it, so both margins stay the same.
+  const scrollsSideways = rows.some((row) => row.columns.length > 2);
+  const documentZoom = fitDocumentScale(availableWidth, scrollsSideways ? undefined : pageWidth);
   const sideCrop = documentSideCrop(availableWidth, documentZoom);
   const frameWidth = pageWidth * documentZoom - 2 * sideCrop;
   const documentFitted = frameWidth <= availableWidth + 1;
@@ -521,7 +524,7 @@ export function CanvasWorkspace() {
       <div className="document-page-frame" style={{ width: frameWidth, height: pageHeight ? pageHeight * documentZoom : undefined }}>
       <article ref={pageRef} className="document-page" style={{ width: pageWidth, minWidth: pageWidth, maxWidth: pageWidth, minHeight: inkHeight, marginLeft: -sideCrop, transform: `scale(${documentZoom})`, '--doc-zoom': documentZoom } as CSSProperties}>
         <div className="document-blocks">
-          {rows.map((row) => <div className="document-block-row" data-row-id={row.id} key={row.id} style={{ width: row.width }}>
+          {rows.map((row) => <div className="document-block-row" data-row-id={row.id} key={row.id} style={{ width: scrollsSideways ? row.width : '100%' }}>
             {row.columns.map((column, index) => <div className={`document-block-column ${column.blocks.some((block) => block.type === 'table') ? 'has-table' : ''}`} key={column.id} style={{ minWidth: row.minimums[index] }}>
               {column.blocks.map((block) => <BlockCard key={block.id} block={block} zoom={documentZoom} selected={selectedIds.includes(block.id)} active={activeBlockId === block.id} onAskAI={askAI} onReorderStart={startReorder} onReorderMove={moveReorder} onReorderEnd={endReorder} reorderClass={dragging?.blockIds.includes(block.id) ? 'is-reordering' : ''} />)}
             </div>)}
