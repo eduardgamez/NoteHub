@@ -190,11 +190,28 @@ final class ReminderTests: XCTestCase {
         let now = Date().timeIntervalSince1970
         ReminderStore.items = [ReminderItem(id: "event:ongoing", title: "Clase actual", kind: "event", due: now - 300, checklist: [], end: now + 3600)]
         ReminderStore.presentations = ["notehub-event": .init(targetId: "event:ongoing", due: now - 300, activityId: "swiped-while-closed")]
+        UserDefaults.standard.set(ReminderStore.installation, forKey: "notehub.installation")
         await ReminderStore.syncActivities()
         XCTAssertNil(Activity<ReminderAttributes>.activities.first { $0.attributes.id == "notehub-event" && $0.activityState == .active })
         XCTAssertEqual(ReminderStore.dismissed["event:ongoing"], now - 300)
         clean()
         await ReminderStore.updateActivities()
+    }
+    @MainActor func testActivityLostToAnInstallIsNotADismissal() {
+        seed()
+        let now = Date().timeIntervalSince1970
+        ReminderStore.items = [ReminderItem(id: "event:ongoing", title: "Clase actual", kind: "event", due: now - 300, checklist: [], end: now + 3600)]
+        ReminderStore.dismissed = [:]
+        ReminderStore.presentations = ["notehub-event": .init(targetId: "event:ongoing", due: now - 300, activityId: "lost"), "notehub-reminder": .init(targetId: "task:qa", due: now - 60, activityId: "alive")]
+        UserDefaults.standard.set("/an/earlier/installation", forKey: "notehub.installation")
+        ReminderStore.forgetActivitiesLostToInstall(live: ["alive"], now: now)
+        XCTAssertNil(ReminderStore.presentations["notehub-event"])
+        XCTAssertNotNil(ReminderStore.presentations["notehub-reminder"])
+        // The next time, nothing was installed: what is missing was swiped away.
+        ReminderStore.presentations = ["notehub-event": .init(targetId: "event:ongoing", due: now - 300, activityId: "lost")]
+        ReminderStore.forgetActivitiesLostToInstall(live: [], now: now)
+        XCTAssertNotNil(ReminderStore.presentations["notehub-event"])
+        clean()
     }
     @MainActor func testUpcomingItemIsScheduledWithoutBeingShownEarly() async throws {
         guard #available(iOS 26.0, *) else { throw XCTSkip("Scheduling requires iOS 26") }
