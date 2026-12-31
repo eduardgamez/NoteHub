@@ -39,7 +39,7 @@ export function WorkoutTransfer() {
     <button type="button" className="secondary-button" onClick={() => input.current?.click()}><Download size={14} />{t('Importar entrenos')}</button>
     {workouts.length > 0 && <button type="button" className="secondary-button" onClick={() => void saveFile(`NoteHub-${new Date().toLocaleDateString('sv')}.csv`, 'text/csv', hevyCsv(workouts, exercises))}><Upload size={14} />{t('Exportar entrenos')}</button>}
     {plan && <ImportSheet plan={plan} names={names} onClose={() => setPlan(null)}
-      pick={(onPick, onClose) => <ExercisePicker single exercises={exercises} exclude={[]} onCreate={createExercise} onClose={onClose} onAdd={([id]) => onPick(id)} />} onSave={(pairing) => {
+      pick={(onPick, onClose) => <ExercisePicker single exercises={exercises} onCreate={createExercise} onClose={onClose} onAdd={([id]) => onPick(id)} />} onSave={(pairing) => {
       const result = applyPlan(plan, pairing, exercises);
       // Library exercises join the synced workspace once they are part of something saved.
       const saved = new Set([...useWorkspace.getState().exercises, ...result.exercises].map((exercise) => exercise.id));

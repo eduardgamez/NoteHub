@@ -9,8 +9,8 @@ import { SheetExit } from '../../lib/pageMotion';
 import type { Exercise } from '../../types';
 import { ExerciseFigure } from './ExerciseFigure';
 
-export function ExerciseList({ exercises, best, selected, exclude, onPick, onCreate }: {
-  exercises: Exercise[]; best?: Map<string, number>; selected?: string[]; exclude?: string[];
+export function ExerciseList({ exercises, best, selected, onPick, onCreate }: {
+  exercises: Exercise[]; best?: Map<string, number>; selected?: string[];
   onPick: (exercise: Exercise) => void; onCreate: (name: string, category: string) => Exercise;
 }) {
   const [query, setQuery] = useState('');
@@ -20,7 +20,7 @@ export function ExerciseList({ exercises, best, selected, exclude, onPick, onCre
     return all.includes(core) && all.includes(glutes) ? all.filter((name) => name !== core).flatMap((name) => name === glutes ? [core, name] : [name]) : all;
   }, [exercises]);
   const text = query.trim().toLowerCase();
-  const visible = exercises.filter((exercise) => !exclude?.includes(exercise.id) && (!group || gymLabel(exercise.category) === group) && matchesExercise(exercise, text));
+  const visible = exercises.filter((exercise) => (!group || gymLabel(exercise.category) === group) && matchesExercise(exercise, text));
   return <>
     <label className="gym-search"><Search size={16} /><input aria-label={t('Buscar ejercicios')} placeholder={t('Buscar')} value={query} onChange={(event) => setQuery(event.target.value)} /></label>
     <div className="gym-chips">{groups.map((name) => <button type="button" key={name} className={group === name ? 'active' : ''} aria-pressed={group === name} onClick={() => setGroup(group === name ? '' : name)}>{name}</button>)}</div>
@@ -38,7 +38,7 @@ export function ExerciseList({ exercises, best, selected, exclude, onPick, onCre
   </>;
 }
 
-export function ExercisePicker({ single, exercises, exclude, onAdd, onClose, onCreate }: { /** Picking one is enough and closes the sheet. */ single?: boolean; exercises: Exercise[]; exclude: string[]; onAdd: (ids: string[]) => void; onClose: () => void; onCreate: (name: string, category: string) => Exercise }) {
+export function ExercisePicker({ single, exercises, onAdd, onClose, onCreate }: { /** Picking one is enough and closes the sheet. */ single?: boolean; exercises: Exercise[]; onAdd: (ids: string[]) => void; onClose: () => void; onCreate: (name: string, category: string) => Exercise }) {
   const [selected, setSelected] = useState<string[]>([]);
   const body = useSheetKeyboard();
   // Captured first so Escape closes only this sheet when it sits above the routine editor.
@@ -46,7 +46,7 @@ export function ExercisePicker({ single, exercises, exclude, onAdd, onClose, onC
   return <div className="modal-backdrop gym-backdrop" onMouseDown={(event) => { event.stopPropagation(); onClose(); }}><SheetExit />
     <div className="gym-sheet" role="dialog" aria-label={single ? t('Elegir ejercicio') : t('Añadir ejercicios')} onMouseDown={(event) => event.stopPropagation()}>
       <div className="gym-sheet-body" ref={body}>
-        <ExerciseList exercises={exercises} exclude={exclude} selected={selected} onCreate={onCreate} onPick={(exercise) => single ? onAdd([exercise.id]) : setSelected(selected.includes(exercise.id) ? selected.filter((id) => id !== exercise.id) : [...selected, exercise.id])} />
+        <ExerciseList exercises={exercises} selected={selected} onCreate={onCreate} onPick={(exercise) => single ? onAdd([exercise.id]) : setSelected(selected.includes(exercise.id) ? selected.filter((id) => id !== exercise.id) : [...selected, exercise.id])} />
       </div>
       <div className="gym-sheet-foot"><button type="button" className="gym-text" onClick={onClose}>{t('Cancelar')}</button>{!single && <button type="button" className="gym-pill" disabled={!selected.length} onClick={() => onAdd(selected)}>{t('Añadir')}{selected.length ? ` ${selected.length}` : ''}</button>}</div>
     </div>

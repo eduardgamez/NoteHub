@@ -2,6 +2,7 @@ import { SlidingSet } from '../SlidingSet';
 import { useSwipeRows } from '../../gym/swipeRow';
 import { TabHeader } from '../PageHeader';
 import { movePage, SheetExit, stepAside } from '../../lib/pageMotion';
+import { useDragRows } from '../../lib/dragRows';
 import { useSmoothList } from '../../lib/smoothList';
 import { useSwipeBack } from '../../lib/swipeBack';
 import { monday } from '../../lib/dates';
@@ -9,7 +10,7 @@ import { followWebKeyboard, keepAboveKeyboard } from '../../native/keyboard';
 import { locale, t } from '../../i18n';
 import { flushSync } from 'react-dom';
 import { useEffect, useLayoutEffect, useMemo, useState, useRef, type ReactNode } from 'react';
-import { ArrowUp, Check, ChevronDown, ChevronLeft, MoreHorizontal, Plus, Timer, Trophy, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, GripVertical, Plus, Timer, Trophy, X } from 'lucide-react';
 import { useWorkspace } from '../../store/useWorkspace';
 import { useGymDraft } from '../../gym/draft';
 import { clock, num } from '../../gym/format';
@@ -18,7 +19,7 @@ import { bodyShare } from '../../gym/bodyweight';
 import { allExercises, exerciseCatalog, gymLabel } from '../../gym/catalog';
 import {
   DEFAULT_REST, bestWeights, completedSets, exerciseHistory, exerciseLog, finishedWorkout, lastSetAt, newWorkout, previousSets,
-  recordCounts, recordList, restsBefore, routineFromWorkout, savedSet, setInTheWay, tickSet, weeklyTotals, workoutMinutes, workoutVolume,
+  recordCounts, recordList, restsBefore, routineFromWorkout, savedSet, setInTheWay, tickSet, turnOf, weeklyTotals, workoutMinutes, workoutVolume,
 } from '../../gym/workout';
 import { useSheetKeyboard } from '../../gym/sheetKeyboard';
 import { ExerciseList, ExercisePicker } from './ExercisePicker';
@@ -50,6 +51,8 @@ const numberFrom = (input: HTMLInputElement) => { if (/^0+\d/.test(input.value))
 const RestMark = ({ seconds }: { seconds: number }) => <span className="gym-rest" title={t('Descanso antes de esta serie')}><Timer size={11} aria-hidden />{clock(seconds)}</span>;
 // Bars, machines and exercises of unknown equipment can weigh something before they are loaded.
 const canHaveBase = (exercise?: Exercise) => Boolean(exercise && (exercise.baseWeight || bodyShare(exercise.id) == null && !['Mancuernas', 'Polea', 'Peso corporal'].includes(exercise.equipment)));
+/** Tells apart the times an exercise is repeated. Those saved before it was possible have no id. */
+const entryKey = (items: Array<{ id?: string; exerciseId: string }>, index: number) => items[index].id ?? `${items[index].exerciseId}-${turnOf(items, index)}`;
 const exerciseName = (names: ExerciseMap, id: string) => names.get(id)?.name ?? t('Ejercicio');
 
 export function GymView() {
@@ -115,12 +118,13 @@ export function GymView() {
     if (routine) {
       const shape = (items: Array<{ exerciseId: string; targetSets: number; restSeconds?: number }>) => items.map((item) => `${item.exerciseId}:${item.targetSets}:${item.restSeconds ?? DEFAULT_REST}`).join();
       const next = routineFromWorkout(active, routine.id, routine.name);
-      next.exercises = next.exercises.map((item) => ({ ...item, repRange: routine.exercises.find((old) => old.exerciseId === item.exerciseId)?.repRange ?? item.repRange }));
+      next.exercises = next.exercises.map((item, index) => ({ ...item, repRange: routine.exercises.filter((old) => old.exerciseId === item.exerciseId)[turnOf(next.exercises, index)]?.repRange ?? item.repRange }));
       if (shape(next.exercises) !== shape(routine.exercises) && window.confirm(t`¿Actualizar la rutina «${routine.name}» con los cambios?`)) state.upsertRoutine(next);
     }
     left.current = 0;
     movePage('down', () => { setWorkout(null); rest(0); setTab('historial'); });
   }
+  const swipeRoutine = useSwipeRows();
   const newRoutine = () => setEditing({ id: crypto.randomUUID(), name: '', exercises: [] });
   const weekStart = monday(new Date()).getTime(), weekWorkouts = workouts.filter((workout) => new Date(workout.startedAt).getTime() >= weekStart).length;
   const closeCorrection = () => movePage('down', () => setCorrecting(null));
@@ -147,12 +151,13 @@ export function GymView() {
 
       {!shown && tab === 'entrenar' && <SmoothList>
         <h2>{t('Rutinas')}</h2>
-        {routines.map((routine) => <div className="gym-row" key={routine.id}>
+        {routines.map((routine) => <div className="gym-row" key={routine.id} {...swipeRoutine}>
           <button className="gym-row-main" aria-label={t`Editar ${routine.name}`} onClick={() => setEditing(structuredClone(routine))}>
             <strong>{routine.name}</strong>
-            <small>{routine.exercises.map((item) => exerciseName(names, item.exerciseId)).join(', ')}</small>
+            <RoutineFigures routine={routine} names={names} />
           </button>
           <button className="gym-pill" aria-label={t`Empezar rutina ${routine.name}`} disabled={Boolean(active)} onClick={() => start(newWorkout(routine, workouts))}>{t('Empezar')}</button>
+          <button type="button" className="swipe-action" aria-label={t`Borrar ${routine.name}`} onClick={() => { if (window.confirm(t('¿Eliminar esta rutina?'))) state.removeRoutine(routine.id); }}>{t('Borrar')}</button>
         </div>)}
         <button className="gym-start" onClick={newRoutine}><Plus size={18} />{t('Nueva rutina')}</button>
         {!active && <button className="gym-start" onClick={() => start(newWorkout(undefined, workouts))}><Plus size={18} />{t('Entrenamiento vacío')}</button>}
@@ -233,7 +238,7 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
   workout: Workout; names: ExerciseMap; exercises: Exercise[]; workouts: Workout[]; best: Map<string, number>; finished?: boolean;
   onChange: (workout: Workout) => void; onExercise: (id: string) => void; onCreate: (name: string, category: string) => Exercise; onDone?: (log: WorkoutExerciseLog) => void;
 }) {
-  const [actions, setActions] = useState<string | null>(null);
+  const [resting, setResting] = useState<string | null>(null);
   const [setMenu, setSetMenu] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [weighing, setWeighing] = useState<{ set: string; exercise: string } | null>(null);
@@ -242,15 +247,14 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
   const leaveWeight = (to: EventTarget | null) => { if (!(to instanceof Element && to.closest('.gym-weight, .gym-base'))) setWeighing(null); };
   const swipe = useSwipeRows();
   const ids = active.exercises.map((log) => log.exerciseId).join();
-  const previous = useMemo(() => new Map(ids.split(',').filter(Boolean).map((id) => [id, previousSets(id, workouts)])), [ids, workouts]);
+  const previous = useMemo(() => ids.split(',').map((exerciseId, index, all) => previousSets(exerciseId, workouts, turnOf(all.map((id) => ({ exerciseId: id })), index))), [ids, workouts]);
   const rests = useMemo(() => restsBefore(active), [active]);
   const changeLog = (index: number, update: (log: WorkoutExerciseLog) => WorkoutExerciseLog) => onChange({ ...active, exercises: active.exercises.map((log, i) => i === index ? update(log) : log) });
   const changeSet = (exerciseIndex: number, setIndex: number, change: Partial<WorkoutSet>) => changeLog(exerciseIndex, (log) => ({ ...log, sets: log.sets.map((set, index) => index === setIndex ? { ...set, ...change } : set) }));
-  function move(index: number, direction: number) {
-    if (!active.exercises[index + direction]) return;
-    const logs = [...active.exercises]; [logs[index], logs[index + direction]] = [logs[index + direction], logs[index]];
-    onChange({ ...active, exercises: logs });
-  }
+  const rows = useRef<HTMLDivElement>(null);
+  const noteSeen = useSmoothList(rows);
+  const reorder = (from: number, to: number) => onChange({ ...active, exercises: movedItem(active.exercises, from, to) });
+  const grip = useDragRows(rows, (from, to) => { noteSeen(); reorder(from, to); });
   const removeSet = (exerciseIndex: number, index: number) => changeLog(exerciseIndex, (entry) => ({ ...entry, sets: entry.sets.filter((_, i) => i !== index) }));
   function toggle(exerciseIndex: number, setIndex: number) {
     const log = active.exercises[exerciseIndex], set = log.sets[setIndex];
@@ -268,23 +272,22 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
   }
 
   return <>
-    {active.exercises.map((log, exerciseIndex) => {
-      const last = previous.get(log.exerciseId) ?? [];
+    <div ref={rows}>{active.exercises.map((log, exerciseIndex) => {
+      const last = previous[exerciseIndex] ?? [];
+      const id = entryKey(active.exercises, exerciseIndex);
       const record = best.get(log.exerciseId);
       const share = bodyShare(log.exerciseId);
       const title = <><ExerciseFigure exercise={names.get(log.exerciseId)} />{exerciseName(names, log.exerciseId)}{supersetLetter(active, log) && <small className="gym-superset">{t`Superserie ${supersetLetter(active, log)}`}</small>}</>;
+      const remove = () => onChange({ ...active, exercises: active.exercises.filter((_, index) => index !== exerciseIndex) });
       let position = 0;
-      return <section className="gym-exercise" key={log.exerciseId}>
+      return <section className="gym-exercise" data-row key={id}>
         <div className="gym-exercise-head">
           <button type="button" className="gym-exercise-name" onClick={() => onExercise(log.exerciseId)}>{title}</button>
-          <button className="gym-icon" aria-label={t('Opciones del ejercicio')} aria-expanded={actions === log.exerciseId} onClick={() => setActions(actions === log.exerciseId ? null : log.exerciseId)}><MoreHorizontal size={17} /></button>
+          {finished ? <button type="button" className="gym-icon" aria-label={t`Quitar ${exerciseName(names, log.exerciseId)}`} onClick={remove}><X size={17} /></button>
+            : <RestButton seconds={log.restSeconds} open={resting === id} onToggle={() => setResting(resting === id ? null : id)} />}
+          <Grip name={exerciseName(names, log.exerciseId)} drag={grip} index={exerciseIndex} count={active.exercises.length} onMove={reorder} />
         </div>
-        {actions === log.exerciseId && <div className="gym-actions">
-          {!finished && <label>{t('Descanso')} <select aria-label={t('Descanso del ejercicio')} value={log.restSeconds ?? DEFAULT_REST} onChange={(event) => changeLog(exerciseIndex, (entry) => ({ ...entry, restSeconds: Number(event.target.value) }))}>{restOptions.map((seconds) => <option key={seconds} value={seconds}>{seconds ? clock(seconds) : t('No')}</option>)}</select></label>}
-          <button disabled={!exerciseIndex} onClick={() => move(exerciseIndex, -1)}>{t('Subir')}</button>
-          <button disabled={exerciseIndex === active.exercises.length - 1} onClick={() => move(exerciseIndex, 1)}>{t('Bajar')}</button>
-          <button className="danger" onClick={() => { onChange({ ...active, exercises: active.exercises.filter((_, index) => index !== exerciseIndex) }); setActions(null); }}>{t('Quitar')}</button>
-        </div>}
+        {!finished && resting === id && <RestPanel seconds={log.restSeconds} onChange={(restSeconds) => changeLog(exerciseIndex, (entry) => ({ ...entry, restSeconds }))} onRemove={remove} />}
         <input className="gym-note" aria-label={t('Notas del ejercicio')} placeholder={t('Notas')} value={log.notes ?? ''} onChange={(event) => changeLog(exerciseIndex, (entry) => ({ ...entry, notes: event.target.value }))} />
 
         {share ? <label className="gym-bodyweight">{t('Peso corporal')}<input aria-label={t('Peso corporal')} type="number" inputMode="decimal" min="0" max="400" step=".1" placeholder="—" value={active.bodyweight ?? ''} onFocus={(event) => event.target.select()}
@@ -318,13 +321,13 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
         })}
         <button className="gym-add-set" onClick={() => changeLog(exerciseIndex, (entry) => ({ ...entry, sets: [...entry.sets, { ...(entry.sets.at(-1) ?? { weight: 0, reps: 8, rir: 2 }), id: crypto.randomUUID(), completed: Boolean(finished), completedAt: undefined, edited: false }] }))}><Plus size={14} />{t('Añadir serie')}</button>
       </section>;
-    })}
+    })}</div>
 
     <button className="gym-start" onClick={() => setPicking(true)}><Plus size={16} />{t('Añadir ejercicio')}</button>
     <textarea className="gym-note" aria-label={t('Notas del entrenamiento')} placeholder={t('Notas del entrenamiento')} rows={1} value={active.notes ?? ''} onChange={(event) => onChange({ ...active, notes: event.target.value })} />
     {weighing && weighed && canHaveBase(weighed) && <BaseWeight exercise={weighed} onLeave={leaveWeight} onDone={() => document.getElementById(`weight-${weighing.set}`)?.focus({ preventScroll: true })} />}
-    {picking && <ExercisePicker exercises={exercises} exclude={active.exercises.map((log) => log.exerciseId)} onCreate={onCreate} onClose={() => setPicking(false)}
-      onAdd={(added) => { onChange({ ...active, exercises: [...active.exercises, ...added.map((id) => { const log = exerciseLog(id, 3, '8', workouts); return finished ? { ...log, sets: log.sets.map((set) => ({ ...set, completed: true })) } : log; })] }); setPicking(false); }} />}
+    {picking && <ExercisePicker exercises={exercises} onCreate={onCreate} onClose={() => setPicking(false)}
+      onAdd={(added) => { onChange({ ...active, exercises: [...active.exercises, ...added.map((id) => { const log = exerciseLog(id, 3, '8', workouts, undefined, active.exercises.filter((item) => item.exerciseId === id).length); return finished ? { ...log, sets: log.sets.map((set) => ({ ...set, completed: true })) } : log; })] }); setPicking(false); }} />}
   </>;
 }
 
@@ -413,9 +416,9 @@ function History({ workouts, names, onOpen, onExercise }: {
           <strong>{workout.title}</strong>
           <small>{day(workout.startedAt)}, {hour(workout.startedAt)}{workout.endedAt ? ` · ${workoutMinutes(workout)} min` : ''} · {setCount(completedSets(workout).length)}{prs > 0 && <span className="gym-pr"><Trophy size={11} />{prs}</span>}</small>
         </span>
-        {workout.exercises.map((log) => {
+        {workout.exercises.map((log, index) => {
           const done = log.sets.filter((set) => set.completed).length;
-          return done > 0 && <span className="gym-entry-line" key={log.exerciseId}><ExerciseFigure exercise={names.get(log.exerciseId)} /><span>{exerciseName(names, log.exerciseId)}</span><small>{setCount(done)}</small></span>;
+          return done > 0 && <span className="gym-entry-line" key={entryKey(workout.exercises, index)}><ExerciseFigure exercise={names.get(log.exerciseId)} /><span>{exerciseName(names, log.exerciseId)}</span><small>{setCount(done)}</small></span>;
         })}
       </button>;
     })}
@@ -461,6 +464,44 @@ function LineChart({ values }: { values: number[] }) {
   </svg>;
 }
 
+function movedItem<T>(items: T[], from: number, to: number) { const next = [...items]; next.splice(to, 0, ...next.splice(from, 1)); return next; }
+
+/** Folds and unfolds the rest of an exercise. It is coloured when one is chosen. */
+function RestButton({ seconds, open, onToggle }: { seconds?: number; open: boolean; onToggle: () => void }) {
+  return <button type="button" className={`gym-icon gym-rest-button ${seconds ? 'on' : ''}`} aria-label={t('Descanso')} title={t('Descanso')} aria-expanded={open} onClick={onToggle}><Timer size={18} /></button>;
+}
+function RestPanel({ seconds, onChange, onRemove }: { seconds?: number; onChange: (seconds: number) => void; onRemove: () => void }) {
+  return <div className="gym-actions">
+    <label>{t('Descanso')} <select aria-label={t('Descanso del ejercicio')} value={seconds ?? DEFAULT_REST} onChange={(event) => onChange(Number(event.target.value))}>{restOptions.map((option) => <option key={option} value={option}>{option ? clock(option) : t('No')}</option>)}</select></label>
+    <button type="button" className="danger" onClick={onRemove}>{t('Quitar')}</button>
+  </div>;
+}
+/** Six dots to take an exercise and drag it; the arrow keys move it too. */
+function Grip({ name, drag, index, count, onMove }: { name: string; drag: ReturnType<typeof useDragRows>; index: number; count: number; onMove: (from: number, to: number) => void }) {
+  return <button type="button" className="gym-grip" aria-label={t`Mover ${name}`} title={t('Arrastrar para cambiar el orden')} {...drag}
+    onKeyDown={(event) => { const to = event.key === 'ArrowUp' ? index - 1 : event.key === 'ArrowDown' ? index + 1 : -1; if (to >= 0 && to < count) { event.preventDefault(); onMove(index, to); } }}><GripVertical size={20} /></button>;
+}
+
+/** The exercises of a routine as small pictures: those that fit in one line and how many are left. */
+function RoutineFigures({ routine, names }: { routine: Routine; names: ExerciseMap }) {
+  const line = useRef<HTMLSpanElement>(null);
+  const [room, setRoom] = useState(5);
+  useLayoutEffect(() => {
+    // Each one takes 36 px and 6 more to the next.
+    const measure = () => { if (line.current?.clientWidth) setRoom(Math.max(1, Math.floor((line.current.clientWidth + 6) / 42))); };
+    measure();
+    if (typeof ResizeObserver !== 'function') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(line.current!);
+    return () => observer.disconnect();
+  }, []);
+  const all = routine.exercises, shown = all.length > room ? all.slice(0, room - 1) : all;
+  return <span className="gym-routine-figures" ref={line} title={all.map((item) => exerciseName(names, item.exerciseId)).join(', ')}>
+    {shown.map((item, index) => <ExerciseFigure key={entryKey(all, index)} exercise={names.get(item.exerciseId)} />)}
+    {shown.length < all.length && <span className="gym-figure">+{all.length - shown.length}</span>}
+  </span>;
+}
+
 function SmoothList({ children }: { children: ReactNode }) {
   const list = useRef<HTMLDivElement>(null);
   useSmoothList(list);
@@ -471,9 +512,12 @@ function RoutineEditor({ routine, existing, exercises, names, onClose, onSave, o
   routine: Routine; existing: boolean; exercises: Exercise[]; names: ExerciseMap; onClose: () => void; onSave: (routine: Routine) => void;
   onDuplicate: (routine: Routine) => void; onDelete: () => void; onCreate: (name: string, category: string) => Exercise;
 }) {
-  const [draft, setDraft] = useState(routine);
+  const [draft, setDraft] = useState(() => ({ ...routine, exercises: routine.exercises.map((item) => ({ ...item, id: item.id ?? crypto.randomUUID() })) }));
   const body = useSheetKeyboard();
-  useSmoothList(body);
+  const noteSeen = useSmoothList(body);
+  const [resting, setResting] = useState<string | null>(null);
+  const reorder = (from: number, to: number) => setDraft((now) => ({ ...now, exercises: movedItem(now.exercises, from, to) }));
+  const grip = useDragRows(body, (from, to) => { noteSeen(); reorder(from, to); });
   const [picking, setPicking] = useState(false);
   useEffect(() => { const close = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); }; window.addEventListener('keydown', close); return () => window.removeEventListener('keydown', close); }, [onClose]);
   const change = (index: number, value: Partial<Routine['exercises'][number]>) => setDraft({ ...draft, exercises: draft.exercises.map((item, i) => i === index ? { ...item, ...value } : item) });
@@ -483,12 +527,15 @@ function RoutineEditor({ routine, existing, exercises, names, onClose, onSave, o
       <div className="gym-sheet-body" ref={body}>
         <div className="gym-session-head"><input aria-label={t('Nombre de rutina')} placeholder={t('Nombre de rutina')} autoFocus required value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /><button type="button" className="gym-icon" aria-label={t('Cerrar rutina')} onClick={onClose}><X size={17} /></button></div>
         {draft.exercises.length > 0 && <div className="gym-routine-line gym-set-head"><span>{t('Ejercicio')}</span><span>{t('Series')}</span><span>{t('Reps')}</span><span /><span /></div>}
-        {draft.exercises.map((entry, index) => <div className="gym-routine-line" key={entry.exerciseId}>
-          <span><ExerciseFigure exercise={names.get(entry.exerciseId)} />{exerciseName(names, entry.exerciseId)}</span>
-          <input aria-label={t('Series objetivo')} type="number" inputMode="numeric" min="1" max="20" required value={entry.targetSets} onFocus={(event) => event.target.select()} onChange={(event) => change(index, { targetSets: Math.min(20, Math.max(1, numberFrom(event.target))) })} />
-          <input aria-label={t('Rango de repeticiones')} required value={entry.repRange} onFocus={(event) => event.target.select()} onChange={(event) => change(index, { repRange: event.target.value })} />
-          <button type="button" className="gym-icon" disabled={!index} aria-label={t('Subir ejercicio de rutina')} onClick={() => { const next = [...draft.exercises]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; setDraft({ ...draft, exercises: next }); }}><ArrowUp size={14} /></button>
-          <button type="button" className="gym-icon" aria-label={t('Quitar ejercicio de rutina')} onClick={() => setDraft({ ...draft, exercises: draft.exercises.filter((_, i) => i !== index) })}><X size={14} /></button>
+        {draft.exercises.map((entry, index) => <div data-row key={entry.id}>
+          <div className="gym-routine-line">
+            <span><ExerciseFigure exercise={names.get(entry.exerciseId)} />{exerciseName(names, entry.exerciseId)}</span>
+            <input aria-label={t('Series objetivo')} type="number" inputMode="numeric" min="1" max="20" required value={entry.targetSets} onFocus={(event) => event.target.select()} onChange={(event) => change(index, { targetSets: Math.min(20, Math.max(1, numberFrom(event.target))) })} />
+            <input aria-label={t('Rango de repeticiones')} required value={entry.repRange} onFocus={(event) => event.target.select()} onChange={(event) => change(index, { repRange: event.target.value })} />
+            <RestButton seconds={entry.restSeconds} open={resting === entry.id} onToggle={() => setResting(resting === entry.id ? null : entry.id)} />
+            <Grip name={exerciseName(names, entry.exerciseId)} drag={grip} index={index} count={draft.exercises.length} onMove={reorder} />
+          </div>
+          {resting === entry.id && <RestPanel seconds={entry.restSeconds} onChange={(restSeconds) => change(index, { restSeconds })} onRemove={() => setDraft({ ...draft, exercises: draft.exercises.filter((_, i) => i !== index) })} />}
         </div>)}
         <button type="button" className="gym-start" onClick={() => setPicking(true)}><Plus size={16} />{t('Añadir ejercicio')}</button>
       </div>
@@ -497,7 +544,7 @@ function RoutineEditor({ routine, existing, exercises, names, onClose, onSave, o
         <button className="gym-pill" type="submit">{t('Guardar')}</button>
       </div>
     </form>
-    {picking && <ExercisePicker exercises={exercises} exclude={draft.exercises.map((item) => item.exerciseId)} onCreate={onCreate} onClose={() => setPicking(false)}
-      onAdd={(ids) => { setDraft({ ...draft, exercises: [...draft.exercises, ...ids.map((exerciseId) => ({ exerciseId, targetSets: 3, repRange: '8-12' }))] }); setPicking(false); }} />}
+    {picking && <ExercisePicker exercises={exercises} onCreate={onCreate} onClose={() => setPicking(false)}
+      onAdd={(ids) => { setDraft({ ...draft, exercises: [...draft.exercises, ...ids.map((exerciseId) => ({ id: crypto.randomUUID(), exerciseId, targetSets: 3, repRange: '8-12' }))] }); setPicking(false); }} />}
   </div>;
 }
