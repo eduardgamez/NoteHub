@@ -19,6 +19,8 @@ struct ReminderItem: Codable, Hashable, Identifiable {
     var due: Double
     var checklist: [ReminderTask]
     var end: Double? = nil
+    /// When to notify, if it is before `due`.
+    var notify: Double? = nil
 }
 struct ReminderTask: Codable, Hashable, Identifiable { var id: String; var text: String; var done: Bool }
 struct ReminderAction: Codable { var id = UUID().uuidString; var targetId: String; var kind: String; var itemId: String?; var done: Bool?; var at: Double? = nil }
@@ -115,7 +117,34 @@ struct ReminderAttributes: ActivityAttributes {
         get { decode("notificationNavigation", as: NavigationRequest.self) }
         set { encode(newValue, key: "notificationNavigation") }
     }
-    nonisolated static func notificationContent(for item: ReminderItem) -> UNMutableNotificationContent {
+    /// The advance notices handed to iOS, by item, so one already given is not repeated when the event starts.
+    static var advanceNotices: [String: Double] {
+        get { decode("advanceNotices", as: [String: Double].self) ?? [:] }
+        set { encode(newValue, key: "advanceNotices") }
+    }
+    /// An event created too late for its advance notice still gives one at the start.
+    static func noticeTime(for item: ReminderItem, now: Double) -> Double? {
+        guard item.due > now else { return nil }
+        guard let notify = item.notify, notify < item.due else { return item.due }
+        if notify > now { return notify }
+        return advanceNotices[item.id] == notify ? nil : item.due
+    }
+    /// The next notices to schedule, soonest first. iOS keeps at most 64.
+    static func planNotices(now: Double) -> [(item: ReminderItem, at: Double)] {
+        let plan = items.compactMap { item in noticeTime(for: item, now: now).map { (item: item, at: $0) } }.sorted { $0.at < $1.at }.prefix(60)
+        var notices = advanceNotices.filter { entry in items.contains { $0.id == entry.key && $0.notify == entry.value } && entry.value <= now }
+        for entry in plan where entry.at < entry.item.due { notices[entry.item.id] = entry.at }
+        advanceNotices = notices
+        return Array(plan)
+    }
+    nonisolated static func startText(_ due: Double, from notice: Double) -> String {
+        let start = Date(timeIntervalSince1970: due), formatter = DateFormatter()
+        formatter.locale = Locale(identifier: Interface.text("es_ES", "en_GB"))
+        formatter.dateFormat = "HH:mm"
+        let today = Calendar.current.isDate(start, inSameDayAs: Date(timeIntervalSince1970: notice))
+        return "\(today ? Interface.text("Hoy", "Today") : Interface.text("Mañana", "Tomorrow")), \(formatter.string(from: start))"
+    }
+    nonisolated static func notificationContent(for item: ReminderItem, at notice: Double? = nil) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         // iOS does not show a notice with neither title nor body.
         let title = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -125,6 +154,7 @@ struct ReminderAttributes: ActivityAttributes {
         if item.kind == "event" {
             content.body = item.checklist.filter { !$0.done }.prefix(3).map(\.text).joined(separator: " · ")
             if content.body.isEmpty { content.body = Interface.text("Tu evento empieza ahora", "Your event starts now") }
+            if let notice, notice < item.due { content.subtitle = startText(item.due, from: notice); if item.checklist.allSatisfy(\.done) { content.body = "" } }
             content.categoryIdentifier = item.id
         } else {
             content.categoryIdentifier = "notehub-reminder"
