@@ -127,7 +127,9 @@ export function SettingsView() {
       ['readCurrentFile', t('La nota abierta')], ['searchFiles', t('El resto de notas')], ['readProjectContext', t('La memoria de los proyectos')], ['inspectCalendar', t('Calendario y recordatorios')], ...(gymOn ? [['inspectGym', t('Gimnasio')]] : []),
     ] as Array<[keyof AIPermissions, string]>).map(([key, label]) => <label key={key}><span>{label}</span><button className={permissions[key] ? 'enabled' : ''} onClick={() => togglePermission(key)} aria-label={label} aria-pressed={permissions[key]}><i /></button></label>)}</div></section>
     <section className="settings-section column"><div className="permission-grid"><label><span className="settings-switch"><strong>{t('Gimnasio')}</strong><small>{t('Si lo desactivas, se oculta la sección de gimnasio. Tus entrenamientos se conservan.')}</small></span><button type="button" className={gymOn ? 'enabled' : ''} aria-label={t('Mostrar el gimnasio')} aria-pressed={gymOn} onClick={() => setGymOn(!gymOn)}><i /></button></label>{gymOn && <label><span>{t('Sonido al acabar el descanso')}</span><button type="button" className={restSound ? 'enabled' : ''} aria-label={t('Sonido al acabar el descanso')} aria-pressed={restSound} onClick={() => setRestSound(!restSound)}><i /></button></label>}</div>{gymOn && <WorkoutTransfer />}</section>
-    <WorkspaceBackups /><NativeSettings onServerChange={() => { setChecking(true); setServerRevision((revision) => revision + 1); }} />
+    <WorkspaceBackups />
+    <button type="button" className="settings-link" onClick={() => movePage('push', () => navigate('trash'))}><Trash2 size={20} /><span><strong>{t('Papelera')}</strong><small>{t('Lo borrado se guarda 30 días')}</small></span><ChevronRight size={19} /></button>
+    <NativeSettings onServerChange={() => { setChecking(true); setServerRevision((revision) => revision + 1); }} />
     <section className="settings-section"><div className="settings-copy"><div><h2>{t('Contactar con el creador')}</h2><p>{t('¿Dudas, fallos o ideas? Escríbeme a')} <a href={`mailto:${creatorEmail}?subject=NoteHub`}>{creatorEmail}</a></p></div></div></section>
   </div></main>;
 }
