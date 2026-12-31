@@ -379,3 +379,32 @@ describe('late edits and AI documents', () => {
     expect(state.notes[state.activeNoteId].blocks.at(-1)?.content).toBe('<p>Uno</p><p>Dos</p>');
   });
 });
+
+describe('moving a document', () => {
+  const note = { id: 'moving', title: 'Doc', emoji: '', projectId: 'pa', updatedAt: 1, blocks: [], strokes: [] };
+  beforeEach(() => {
+    vi.mocked(syncEngine.publish).mockClear();
+    useWorkspace.setState({ projects: [{ id: 'pa', title: 'A', emoji: '', context: [] }, { id: 'pb', title: 'B', emoji: '', context: [] }], folders: [{ id: 'fb', projectId: 'pb', title: 'F', context: [] }], notes: { moving: note }, activeNoteId: 'moving', activeProjectId: 'pa', activeView: 'note', history: {}, future: {} });
+  });
+  const place = () => { const { notes, activeProjectId } = useWorkspace.getState(); return [notes.moving.projectId, notes.moving.folderId, activeProjectId]; };
+
+  it('goes to a folder of another project, sends it, and stays open', () => {
+    useWorkspace.getState().moveNote('moving', 'pb', 'fb');
+    expect(place()).toEqual(['pb', 'fb', 'pb']);
+    expect(syncEngine.publish).toHaveBeenCalledWith({ kind: 'note.upsert', note: expect.objectContaining({ id: 'moving', projectId: 'pb', folderId: 'fb' }) });
+  });
+  it('ignores a folder of a different project, or the place where it already is', () => {
+    useWorkspace.getState().moveNote('moving', 'pa', 'fb');
+    useWorkspace.getState().moveNote('moving', 'pa');
+    expect(place()).toEqual(['pa', undefined, 'pa']);
+    expect(syncEngine.publish).not.toHaveBeenCalled();
+  });
+  it('is not moved back by undoing an earlier change', () => {
+    useWorkspace.getState().checkpoint('moving');
+    useWorkspace.getState().moveNote('moving', 'pb');
+    useWorkspace.getState().undo('moving');
+    expect(place()).toEqual(['pb', undefined, 'pb']);
+    useWorkspace.getState().redo('moving');
+    expect(place()).toEqual(['pb', undefined, 'pb']);
+  });
+});

@@ -6,6 +6,7 @@ import { useNarrow } from '../../lib/responsive';
 import { WorkoutSheet } from './WorkoutSheet';
 import { useDragRows } from '../../lib/dragRows';
 import { useSmoothList } from '../../lib/smoothList';
+import { askedExercise } from '../../lib/navigate';
 import { useSwipeBack } from '../../lib/swipeBack';
 import { monday } from '../../lib/dates';
 import { followWebKeyboard, keepAboveKeyboard } from '../../native/keyboard';
@@ -64,9 +65,10 @@ export function GymView() {
   const narrow = useNarrow();
   // While a finger is still bringing this tab in, the workout waits.
   const session = Boolean(active && expanded && state.activeView === 'gym');
-  const [tab, setTab] = useState<Tab>('entrenar');
+  const [tab, setTab] = useState<Tab>(() => askedExercise.id ? 'ejercicios' : 'entrenar');
   const [editing, setEditing] = useState<Routine | null>(null);
-  const [detail, setDetail] = useState<string | null>(null);
+  const [detail, setDetail] = useState<string | null>(() => askedExercise.id || null);
+  useEffect(() => { askedExercise.id = ''; }, []);
   const [correcting, setCorrecting] = useState<Workout | null>(null);
   const shown = session ? active : correcting;
   const [peek, setPeek] = useState<{ workout: string; exercise: string } | null>(null);
