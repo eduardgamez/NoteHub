@@ -278,7 +278,7 @@ h1, h2, h3 { text-wrap: balance; }
 .agenda-progress svg { transition: transform .18s var(--ease); }
 .agenda-progress[aria-expanded='true'] svg { transform: rotate(180deg); }
 .agenda-tasks { margin-top: 4px; animation: fade .16s ease-out; }
-.agenda-tasks button { width: 100%; min-height: 44px; padding: 0; display: flex; align-items: center; gap: 12px; border: 0; background: transparent; color: var(--text); font-size: 16px; text-align: left; }
+.agenda-tasks button { width: 100%; min-height: 32px; padding: 0; display: flex; align-items: center; gap: 12px; border: 0; background: transparent; color: var(--text); font-size: 16px; text-align: left; }
 .agenda-tasks i, .reminder-task-check { flex: none; width: 24px; height: 24px; padding: 0; display: grid; place-items: center; border: 1.5px solid var(--line-strong); border-radius: 8px; background: transparent; color: var(--on-accent); }
 .agenda-tasks [aria-checked='true'] i, .reminder-task-check.done { border-color: var(--accent); background: var(--accent); }
 .agenda-tasks [aria-checked='true'] span { color: var(--muted); }
@@ -356,6 +356,7 @@ h1, h2, h3 { text-wrap: balance; }
 .agenda-toggle svg { transition: transform .18s var(--ease); }
 .agenda-toggle[aria-expanded='true'] svg { transform: rotate(180deg); }
 .agenda-drop { position: absolute; top: calc(100% + 4px); left: 0; min-width: min(100%, 230px); width: max-content; max-width: min(300px, calc(100vw - 90px)); padding: 4px 14px; border-radius: 14px; background: var(--panel-raised); box-shadow: var(--shadow); color: var(--text); }
+.agenda-drop .agenda-tasks { margin-top: 0; }
 .agenda-drop.right { left: auto; right: 0; }
 .agenda-track .calendar-event { padding: 3px 10px; }
 .agenda-track .calendar-event strong { font-size: 15.5px; white-space: nowrap; text-overflow: ellipsis; }
