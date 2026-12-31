@@ -812,8 +812,13 @@ h1, h2, h3 { text-wrap: balance; }
 .gym-chart-range { margin-bottom: 20px; display: flex; justify-content: space-between; color: var(--muted); font-size: 13.5px; }
 .gym-figure { flex: none; width: 46px; height: 46px; display: grid; place-items: center; overflow: hidden; border-radius: 50%; background: var(--figure); color: #7a827e; box-shadow: inset 0 0 0 1px var(--line); }
 .gym-figure picture { width: 100%; height: 100%; display: block; }.gym-figure img { width: 100%; height: 100%; padding: 4px; display: block; object-fit: contain; }
-.gym-routine-figures { height: 36px; margin-top: 8px; display: flex; gap: 6px; overflow: hidden; }
-.gym-routine-figures .gym-figure { width: 36px; height: 36px; font-size: 13px; font-weight: 600; }
+/* The whole left side opens the routine, and its pictures stay above to be slid. */
+.gym-row > .gym-row-main { position: relative; }
+.gym-row-open { width: 100%; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; }
+.gym-row-open::after { content: ''; position: absolute; inset: 0; }
+.gym-routine-figures { position: relative; z-index: 1; height: 36px; margin-top: 8px; padding-right: 22px; display: flex; gap: 6px; overflow: auto hidden; overscroll-behavior-x: contain; touch-action: pan-x pan-y; scrollbar-width: none; cursor: pointer; mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent); -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent); }
+.gym-routine-figures::-webkit-scrollbar { display: none; }
+.gym-routine-figures .gym-figure { width: 36px; height: 36px; }
 .gym-list-row .gym-figure { width: 56px; height: 56px; }
 .gym-entry-line .gym-figure { width: 34px; height: 34px; }.gym-entry-line .gym-figure + span { flex: 1; min-width: 0; }
 .gym-routine-line .gym-figure { width: 38px; height: 38px; margin-right: 10px; display: inline-grid; vertical-align: middle; }
@@ -827,7 +832,7 @@ h1, h2, h3 { text-wrap: balance; }
 .gym-sheet-foot { padding: 12px 20px calc(14px + var(--safe-b)); display: flex; align-items: center; justify-content: flex-end; gap: 20px; border-top: 1px solid var(--line); }
 .gym-sheet-foot .danger { margin-right: auto; }
 .gym-sheet .gym-session-head { margin-bottom: 16px; }.gym-sheet .gym-session-head input { font-size: 24px; }
-.gym-routine-line { min-height: 50px; display: grid; grid-template-columns: minmax(0, 1fr) 48px 66px 34px 26px; align-items: center; gap: 6px; font-size: 15px; }
+.gym-routine-line { min-height: 50px; display: grid; grid-template-columns: minmax(0, 1fr) 56px 34px 26px; align-items: center; gap: 6px; font-size: 15px; }
 .gym-grip { flex: none; width: 34px; height: 46px; margin-right: -8px; padding: 0; display: grid; place-items: center; border: 0; background: transparent; color: var(--faint); cursor: grab !important; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 [data-sorting] { user-select: none; -webkit-user-select: none; }
 [data-sorting] > [data-row]:not([data-dragged]) { transition: transform .18s var(--ease); }

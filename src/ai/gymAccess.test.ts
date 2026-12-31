@@ -40,7 +40,7 @@ describe('gym queries', () => {
   });
   it('keeps the history out of the overview', () => {
     const overview = gymOverview(data(), session('live', '2026-11-07T10:00:00.000Z', bench, 72)).content;
-    expect(overview).toContain('Press de banca 3×5-8 rest 120s');
+    expect(overview).toContain('Press de banca 3 sets rest 120s');
     expect(overview).toContain('Press de banca (3, 2026-11-04)');
     expect(overview).toContain('Session in progress: workout live');
     expect(overview).not.toContain('65×5');
@@ -55,7 +55,7 @@ describe('gym proposals', () => {
 
   it('creates a routine with library and new exercises only after approval', () => {
     const proposal = prepare('gym.routine.save', { name: 'Pierna', exercises: [{ exercise: 'Sentadilla', targetSets: 4, repRange: '6-8', restSeconds: 150 }, { exercise: 'Salto raro', muscle: 'Piernas', targetSets: 3, repRange: 10 }] });
-    expect(proposal.after).toBe('Pierna\n• Sentadilla: 4 × 6-8 · descanso 150 s\n• Salto raro: 3 × 10\nEjercicios nuevos: Salto raro (Piernas)');
+    expect(proposal.after).toBe('Pierna\n• Sentadilla: 4 series · descanso 150 s\n• Salto raro: 3 series\nEjercicios nuevos: Salto raro (Piernas)');
     enqueue('p', proposal);
     expect(useWorkspace.getState().routines).toHaveLength(1);
     expect(approve('p')).toBe('approved');
@@ -66,7 +66,7 @@ describe('gym proposals', () => {
     enqueue('p', prepare('gym.routine.save', { routineId: 'torso', exercises: [{ exercise: 'Press de banca', targetSets: 5, repRange: '5' }] }));
     enqueue('late', prepare('gym.routine.delete', { routineId: 'torso' }));
     expect(approve('p')).toBe('approved');
-    expect(useWorkspace.getState().routines).toEqual([{ ...torso, exercises: [{ exerciseId: bench, targetSets: 5, repRange: '5', restSeconds: 120 }] }]);
+    expect(useWorkspace.getState().routines).toEqual([{ ...torso, exercises: [{ exerciseId: bench, targetSets: 5, repRange: '5-8', restSeconds: 120 }] }]);
     expect(approve('late')).toBe('pending');
     expect(useWorkspace.getState().routines).toHaveLength(1);
   });

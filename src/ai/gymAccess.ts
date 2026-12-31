@@ -38,7 +38,7 @@ export function gymOverview(data: GymData, active: Workout | null = null): AICon
   return { id: 'gym-overview', type: 'gym-overview', content: [
     `Session in progress: ${active ? workoutText(active, exercises) : 'none'}`,
     `Routines (${data.routines.length}):`,
-    ...data.routines.map((routine) => `routine ${routine.id} ${JSON.stringify(routine.name)}: ${routine.exercises.map((item) => `${nameOf(exercises, item.exerciseId)} ${item.targetSets}×${item.repRange}${item.restSeconds != null ? ` rest ${item.restSeconds}s` : ''}`).join('; ') || '(empty)'}`),
+    ...data.routines.map((routine) => `routine ${routine.id} ${JSON.stringify(routine.name)}: ${routine.exercises.map((item) => `${nameOf(exercises, item.exerciseId)} ${item.targetSets} sets${item.restSeconds != null ? ` rest ${item.restSeconds}s` : ''}`).join('; ') || '(empty)'}`),
     `Saved workouts: ${recent.length}${recent.length ? `, from ${localDay(recent.at(-1)!.startedAt)} to ${localDay(recent[0].startedAt)}. Latest:` : ''}`,
     ...recent.slice(0, 5).map((workout) => `workout ${workout.id} · ${localDay(workout.startedAt)} · ${JSON.stringify(workout.title)} · ${completedSets(workout).length} sets · ${num(workoutVolume(workout))} kg`),
     `Exercises with history (sessions, last): ${[...used].map(([id, entry]) => `${nameOf(exercises, id)} (${entry.sessions}, ${entry.last})`).join('; ') || 'none'}`,
@@ -131,7 +131,7 @@ export class GymProposalError extends Error {}
 const kg = (value: number) => value.toLocaleString(locale, { maximumFractionDigits: 2 });
 const typeNames: Record<WorkoutSetType, string> = { warmup: t('calentamiento'), failure: t('al fallo'), drop: t('drop set') };
 const shownSet = (set: WorkoutSet, session: boolean) => `${kg(set.weight)} kg × ${set.reps}${set.rir != null ? ` RIR ${set.rir}` : ''}${set.type ? ` (${typeNames[set.type]})` : ''}${session && set.completed ? ' ✓' : !session && !set.completed ? t(' (sin hacer)') : ''}`;
-const shownRoutine = (routine: Routine, exercises: Exercise[]) => [routine.name, ...routine.exercises.map((item) => `• ${nameOf(exercises, item.exerciseId)}: ${item.targetSets} × ${item.repRange}${item.restSeconds != null ? ` · ${t('descanso')} ${item.restSeconds} s` : ''}`)].join('\n');
+const shownRoutine = (routine: Routine, exercises: Exercise[]) => [routine.name, ...routine.exercises.map((item) => `• ${nameOf(exercises, item.exerciseId)}: ${item.targetSets} ${item.targetSets === 1 ? t('serie') : t('series')}${item.restSeconds != null ? ` · ${t('descanso')} ${item.restSeconds} s` : ''}`)].join('\n');
 const shownWorkout = (workout: Workout, exercises: Exercise[], session = false) => [
   `${workout.title}${session ? '' : ` · ${new Date(workout.startedAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })} · ${workoutMinutes(workout)} min`}${workout.bodyweight ? ` · ${t('Peso corporal')} ${kg(workout.bodyweight)} kg` : ''}`,
   ...workout.exercises.map((log) => `• ${nameOf(exercises, log.exerciseId)}: ${log.sets.map((set) => shownSet(set, session)).join(', ')}${log.restSeconds != null ? ` · ${t('descanso')} ${log.restSeconds} s` : ''}${log.notes ? ` · ${log.notes}` : ''}`),
@@ -247,8 +247,9 @@ export function prepareGymProposal(data: GymData, proposal: ProviderProposal, op
       id: current?.id ?? crypto.randomUUID(),
       name: payload.name === undefined && current ? current.name : text(payload.name, 'name', 120),
       exercises: payload.exercises === undefined && current ? current.exercises : entries(payload.exercises, (source, id, turn): RoutineExercise => {
-        const rest = source.restSeconds === undefined ? current?.exercises.filter((item) => item.exerciseId === id)[turn]?.restSeconds : number(source.restSeconds, 'restSeconds', 0, 1800);
-        return { exerciseId: id, targetSets: number(source.targetSets, 'targetSets', 1, 20), repRange: text(typeof source.repRange === 'number' ? String(source.repRange) : source.repRange, 'repRange', 20), ...(rest != null ? { restSeconds: rest } : {}) };
+        const old = current?.exercises.filter((item) => item.exerciseId === id)[turn];
+        const rest = source.restSeconds === undefined ? old?.restSeconds : number(source.restSeconds, 'restSeconds', 0, 1800);
+        return { exerciseId: id, targetSets: number(source.targetSets, 'targetSets', 1, 20), repRange: old?.repRange ?? '8', ...(rest != null ? { restSeconds: rest } : {}) };
       }),
     };
     return done(before, shownRoutine(routine, library), { ...expected, routine });

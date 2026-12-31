@@ -119,7 +119,7 @@ export interface Exercise {
   importNames?: string[];
 }
 
-/** An exercise can appear several times, each on its own; `id` tells them apart. Older ones have none. */
+/** An exercise can appear several times, each on its own; `id` tells them apart. Older ones have none. The repetitions are not shown: they only fill in the first workout. */
 export interface RoutineExercise { id?: string; exerciseId: string; targetSets: number; repRange: string; restSeconds?: number }
 export interface Routine { id: string; name: string; exercises: RoutineExercise[] }
 export type WorkoutSetType = 'warmup' | 'failure' | 'drop';

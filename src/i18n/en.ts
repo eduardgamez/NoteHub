@@ -482,7 +482,6 @@ export const en: Record<string, string> = {
   "Cerrar rutina": "Close routine",
   "Series": "Sets",
   "Series objetivo": "Target sets",
-  "Rango de repeticiones": "Rep range",
   "Mostrar memoria personal": "Show personal memory",
   "Ocultar memoria personal": "Hide personal memory",
   "Mostrar memoria": "Show memory",

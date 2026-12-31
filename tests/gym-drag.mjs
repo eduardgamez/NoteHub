@@ -28,13 +28,18 @@ try {
   const send = (type, ...touchPoints) => touch.send('Input.dispatchTouchEvent', { type, touchPoints });
   const middle = async (locator) => { const box = await locator.boundingBox(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; };
 
-  // Small pictures instead of the names: one line, and how many are left.
+  // Small pictures instead of the names, in one line that slides without moving the row or the tab.
   const figures = page.locator('.gym-routine-figures');
   await figures.first().waitFor(); await page.waitForTimeout(500);
-  const count = await figures.first().locator('> .gym-figure').count();
-  assert.equal(await figures.first().locator('> .gym-figure').last().innerText(), `+${ids.length - count + 1}`);
-  assert.equal(await figures.nth(1).locator('> .gym-figure').count(), 3);
-  assert.ok(await figures.first().evaluate((line) => line.lastElementChild.getBoundingClientRect().right <= line.getBoundingClientRect().right + 1));
+  assert.equal(await figures.first().locator('> .gym-figure').count(), ids.length);
+  const line = await middle(figures.first()), slid = () => figures.first().evaluate((element) => element.scrollLeft);
+  const slide = async (dx) => { await send('touchStart', { x: line.x, y: line.y }); for (let step = 1; step <= 10; step++) { await send('touchMove', { x: line.x + dx * step / 10, y: line.y }); await page.waitForTimeout(16); } await send('touchEnd'); await page.waitForTimeout(500); };
+  await slide(-100); assert.ok(await slid() > 60, `slid ${await slid()}`); assert.equal(await page.locator('[data-swiped]').count(), 0);
+  await page.screenshot({ path: join(shots, 'rutinas-bolas-deslizadas.png') });
+  await slide(120); await slide(120); assert.equal(await slid(), 0);
+  assert.equal(await page.locator('.project-workspace').getAttribute('data-view'), 'gym');
+  await figures.nth(1).tap(); await page.getByRole('dialog', { name: 'Editar rutina' }).waitFor();
+  await page.getByRole('button', { name: 'Cerrar rutina' }).tap(); await page.waitForTimeout(400);
   await page.screenshot({ path: join(shots, 'rutinas-bolas.png') });
 
   // The routine: the row follows the finger, the others make room, and nothing changes until it is let go.
@@ -74,7 +79,7 @@ try {
   assert.deepEqual([(await routine('long')).exercises.at(-1)].map((item) => [item.targetSets, item.restSeconds]), [[2, 90]]);
 
   // Swiping a routine shows its button; it asks first, and never changes tab.
-  const row = page.locator('.gym-row').first(), at = await middle(row);
+  const row = page.locator('.gym-row').first(), at = { y: (await row.boundingBox()).y + 24 };
   const swipe = async () => { await send('touchStart', { x: 250, y: at.y }); for (let step = 1; step <= 10; step++) { await send('touchMove', { x: 250 - 13 * step, y: at.y }); await page.waitForTimeout(16); } await send('touchEnd'); await page.waitForTimeout(400); };
   await swipe();
   assert.equal(await page.locator('.project-workspace').getAttribute('data-view'), 'gym');

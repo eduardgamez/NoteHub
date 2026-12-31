@@ -50,6 +50,12 @@ export function previousSets(exerciseId: string, workouts: Workout[], turn = 0):
   return [];
 }
 
+/** Sets for an exercise added to a routine: as many as the user last gave it here, in a workout or in another routine. */
+export function usualSets(exerciseId: string, here: Routine['exercises'], workouts: Workout[], routines: Routine[]) {
+  const same = (item: { exerciseId: string }) => item.exerciseId === exerciseId;
+  return here.filter(same).at(-1)?.targetSets ?? (previousSets(exerciseId, workouts).length || routines.flatMap((routine) => routine.exercises).filter(same).at(-1)?.targetSets || 3);
+}
+
 export function exerciseLog(exerciseId: string, sets: number, repRange: string, workouts: Workout[], restSeconds?: number, turn = 0): WorkoutExerciseLog {
   const last = previousSets(exerciseId, workouts, turn);
   return { id: crypto.randomUUID(), exerciseId, ...(restSeconds != null ? { restSeconds } : {}), sets: Array.from({ length: Math.min(20, Math.max(1, sets)) }, (_, index) => ({ id: crypto.randomUUID(), weight: last[index]?.weight ?? last.at(-1)?.weight ?? 0, reps: last[index]?.reps || (Number.parseInt(repRange) || 8), rir: last[index]?.rir ?? 2, completed: false, ...(last[index]?.type ? { type: last[index].type } : {}) })) };

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useWorkspace } from '../store/useWorkspace';
+import { onSlidingFigures } from '../gym/swipeRow';
 import { navigate, tabBehind } from './navigate';
 import type { AppView } from '../types';
 
@@ -65,7 +66,7 @@ export function usePageSwipe(narrow: boolean, tabs: readonly TabView[]) {
       if (drag) { release(false, 0); return; }
       finish?.();
       const target = event.target, view = useWorkspace.getState().activeView, touch = event.touches[0];
-      press = event.touches.length === 1 && (order.current.includes(view as TabView) || behind(view)) && target instanceof Element && target.closest('.project-workspace') && !target.closest(OWN_DRAG) ? { target, x: touch.clientX, y: touch.clientY, time: event.timeStamp } : null;
+      press = event.touches.length === 1 && (order.current.includes(view as TabView) || behind(view)) && target instanceof Element && target.closest('.project-workspace') && !target.closest(OWN_DRAG) && !onSlidingFigures(target) ? { target, x: touch.clientX, y: touch.clientY, time: event.timeStamp } : null;
     };
     const onMove = (event: TouchEvent) => {
       if (drag) {

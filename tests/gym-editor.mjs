@@ -216,6 +216,10 @@ try {
  await picker.getByRole('button', { name: /^Press de banca Pecho/ }).click();
  await picker.getByRole('button', { name: 'Añadir 1', exact: true }).click();
  assert.equal(await editor.getByLabel('Series objetivo').count(), 2);
+ // With the sets it already had here, and without asking for repetitions.
+ assert.equal(await editor.getByLabel('Series objetivo').nth(1).inputValue(), '2');
+ assert.equal(await editor.getByText('Reps', { exact: true }).count(), 0);
+ await page.waitForTimeout(400); await page.screenshot({ path: join(shots, 'rutina-series.png') });
  await editor.getByLabel('Series objetivo').nth(1).fill('1');
  assert.equal(await editor.getByLabel('Series objetivo').first().inputValue(), '2');
  await editor.getByRole('button', { name: 'Guardar', exact: true }).click();
