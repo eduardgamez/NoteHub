@@ -52,10 +52,13 @@ try {
     await page.locator('.project-layer').waitFor({ state: 'detached' });
     await page.locator('.project-page .tree-document').filter({ hasText: await page.evaluate(async () => (await import('/src/store/useWorkspace.ts')).useWorkspace.getState().notes.sensitivity.title) }).first().click();
     await page.waitForTimeout(300);
-    // Tapping outside closes the AI.
+    // Tapping above the AI leaves it open; its button closes it.
     await page.getByRole('button', { name: 'Abrir la IA', exact: true }).click();
     await page.waitForTimeout(300);
     await page.mouse.click(width / 2, 20);
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('.ai-panel:not([data-closing])').count(), 1);
+    await page.getByRole('button', { name: 'Cerrar la IA', exact: true }).click();
     await page.locator('.ai-panel').waitFor({ state: 'detached' });
   }
   // Ink entered while fitted must be stored in the same coordinates as desktop ink.

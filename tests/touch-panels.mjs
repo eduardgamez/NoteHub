@@ -27,6 +27,8 @@ try {
  await touch('touchMove', 200, 130); await page.waitForTimeout(400); await touch('touchEnd');
  await page.waitForTimeout(350);
  assert.deepEqual(await offset('.ai-panel'), [0, 0]);
+ await page.touchscreen.tap(200, 20); await page.waitForTimeout(350);
+ assert.equal(await page.locator('.ai-panel:not([data-closing])').count(), 1, 'a tap above the sheet does not close it');
  await drag([200, 100], [200, 480]);
  await page.locator('.ai-panel').waitFor({ state: 'detached', timeout: 1500 });
 
