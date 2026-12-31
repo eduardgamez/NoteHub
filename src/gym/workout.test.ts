@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bestWeights, canTick, completedSets, exerciseHistory, exerciseLog, finishedWorkout, lastSetAt, newWorkout, personalRecords, recordCounts, restsBefore, routineFromWorkout, tickSet, weeklyTotals, workoutVolume } from './workout';
+import { bestWeights, completedSets, exerciseHistory, exerciseLog, finishedWorkout, lastSetAt, newWorkout, personalRecords, recordCounts, restsBefore, routineFromWorkout, setInTheWay, tickSet, weeklyTotals, workoutVolume } from './workout';
 import { lastBodyweight } from './bodyweight';
 import type { Workout } from '../types';
 const past: Workout = { id: 'past', title: 'Sesión', startedAt: '2026-09-01T10:00:00Z', exercises: [{ exerciseId: 'press', sets: [{ id: 'valid', reps: 8, weight: 20, rir: 2, completed: true }, { id: 'draft', reps: 10, weight: 100, completed: false }] }] };
@@ -29,6 +29,15 @@ describe('workout summaries and session creation', () => {
     expect(saved.exercises.map((log) => [log.exerciseId, log.sets.length])).toEqual([['press', 2]]);
     expect(routineFromWorkout(next, 'routine').exercises.map((item) => [item.exerciseId, item.targetSets, item.restSeconds])).toEqual([['press', 3, 120], ['row', 1, undefined]]);
   });
+  it('ticks sets in order, unticks from the last one and lets warm-ups be skipped', () => {
+    const sets = (marks: string) => [...marks].map((mark, index) => ({ id: String(index), reps: 8, weight: 20, completed: mark === mark.toUpperCase(), ...(mark.toLowerCase() === 'w' ? { type: 'warmup' as const } : {}) }));
+    const first = (marks: string) => sets(marks).map((_, index) => setInTheWay(sets(marks), index)?.id ?? '-').join('');
+    expect(first('SSss')).toBe('1--2');
+    expect(first('wSs')).toBe('---');
+    expect(first('WWSS')).toBe('--3-');
+    // A gap left by an older version closes from above.
+    expect(first('SsSs')).toBe('2--1');
+  });
   it('measures the rest between sets by the clock, across exercises, and forgets a set that is unticked', () => {
     const at = (time: string) => new Date(`2026-12-30T10:${time}Z`).getTime();
     const set = (id: string) => ({ id, reps: 8, weight: 20, completed: false });
@@ -42,8 +51,6 @@ describe('workout summaries and session creation', () => {
     const press = workout.exercises[0], unticked = { ...workout, exercises: [{ ...press, sets: press.sets.map((item) => item.id === 'b' ? tickSet(item, false) : item) }, workout.exercises[1]] };
     expect([...restsBefore(unticked)]).toEqual([['c', 120]]);
     expect(lastSetAt(unticked)).toBe(at('03:00'));
-    expect([true, true, true]).toEqual([0, 1, 2].map((index) => canTick(press.sets, index)));
-    expect(canTick(unticked.exercises[0].sets, 2)).toBe(false);
     expect(newWorkout(routineFromWorkout(workout), [workout]).exercises.flatMap((log) => log.sets).some((item) => 'completedAt' in item)).toBe(false);
     expect(lastSetAt(past)).toBeUndefined();
   });
