@@ -2,6 +2,8 @@ import { SlidingSet } from '../SlidingSet';
 import { useSwipeRows } from '../../gym/swipeRow';
 import { TabHeader } from '../PageHeader';
 import { movePage, SheetExit, stepAside } from '../../lib/pageMotion';
+import { useNarrow } from '../../lib/responsive';
+import { WorkoutSheet } from './WorkoutSheet';
 import { useSmoothList } from '../../lib/smoothList';
 import { useSwipeBack } from '../../lib/swipeBack';
 import { monday } from '../../lib/dates';
@@ -56,7 +58,9 @@ export function GymView() {
   const state = useWorkspace();
   const { routines, workouts } = state;
   const { workout: active, setWorkout, rest, expanded, setExpanded } = useGymDraft();
-  const session = Boolean(active && expanded);
+  const narrow = useNarrow();
+  // While a finger is still bringing this tab in, the workout waits.
+  const session = Boolean(active && expanded && state.activeView === 'gym');
   const [tab, setTab] = useState<Tab>('entrenar');
   const [editing, setEditing] = useState<Routine | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
@@ -67,24 +71,32 @@ export function GymView() {
   const names: ExerciseMap = useMemo(() => new Map(exercises.map((exercise) => [exercise.id, exercise])), [exercises]);
   const best = useMemo(() => bestWeights(workouts), [workouts]);
 
+  // On phones the workout is a panel over this page; on wider screens it takes the page's place.
+  const inPlace = narrow ? null : shown;
   // The exercise opened from a workout or a list. What it was opened from stays mounted underneath, so its clocks and what was typed go on.
-  const peeked = shown ? peek && peek.workout === shown.id ? names.get(peek.exercise) : undefined : detail ? names.get(detail) : undefined;
+  const ofWorkout = peek && peek.workout === shown?.id ? names.get(peek.exercise) : undefined, ofList = detail ? names.get(detail) : undefined;
+  const peeked = inPlace ? ofWorkout : ofList;
   const page = useRef<HTMLElement>(null), scrolled = useRef(0);
   const peeking = Boolean(peeked);
   useLayoutEffect(() => { page.current!.scrollTop = peeking ? 0 : scrolled.current; }, [peeking]);
+  const sheet = useRef<HTMLDivElement>(null), sheetScrolled = useRef(0);
+  const sheetPeeking = Boolean(narrow && ofWorkout);
+  useLayoutEffect(() => { if (sheet.current) sheet.current.scrollTop = sheetPeeking ? 0 : sheetScrolled.current; }, [sheetPeeking]);
   // Closing a workout goes back to the place of the page it was opened from.
-  const inWorkout = Boolean(shown), left = useRef(0);
+  const inWorkout = Boolean(inPlace), left = useRef(0);
   useLayoutEffect(() => { page.current!.scrollTop = inWorkout ? 0 : left.current; }, [inWorkout]);
-  function openWorkout(update: () => void) { left.current = page.current!.scrollTop; movePage('up', update); }
+  function openWorkout(update: () => void) { left.current = page.current!.scrollTop; sheetScrolled.current = 0; update(); }
+  const closeWorkout = (update: () => void) => { sheetScrolled.current = 0; setPeek(null); update(); };
   function openExercise(exercise: string) {
     if (!allExercises(useWorkspace.getState().exercises).some((item) => item.id === exercise)) return;
     (document.activeElement as HTMLElement | null)?.blur();
-    scrolled.current = page.current!.scrollTop;
-    movePage('push', () => { if (shown) setPeek({ workout: shown.id, exercise }); else setDetail(exercise); });
+    if (shown && narrow) sheetScrolled.current = sheet.current!.scrollTop; else scrolled.current = page.current!.scrollTop;
+    if (shown) movePage('push', () => setPeek({ workout: shown.id, exercise }), '.workout-body');
+    else movePage('push', () => setDetail(exercise));
   }
-
-  const closeExercise = () => { if (shown) setPeek(null); else setDetail(null); };
-  useSwipeBack(page, '.gym-peek', peeking, closeExercise, () => { if (shown) setPeek(peek); else setDetail(detail); });
+  const closePeek = () => setPeek(null), closeDetail = () => setDetail(null);
+  useSwipeBack(page, '.gym-peek', peeking, inPlace ? closePeek : closeDetail, () => { if (inPlace) setPeek(peek); else setDetail(detail); });
+  useSwipeBack(sheet, '.gym-peek', sheetPeeking, closePeek, () => setPeek(peek), '.workout-body');
 
   // Library exercises join the synced workspace once they are part of something saved.
   function keep(ids: string[]) {
@@ -119,33 +131,37 @@ export function GymView() {
       if (shape(next.exercises) !== shape(routine.exercises) && window.confirm(t`¿Actualizar la rutina «${routine.name}» con los cambios?`)) state.upsertRoutine(next);
     }
     left.current = 0;
-    movePage('down', () => { setWorkout(null); rest(0); setTab('historial'); });
+    if (narrow) page.current!.scrollTop = 0;
+    closeWorkout(() => { setWorkout(null); rest(0); setTab('historial'); setDetail(null); });
   }
   const newRoutine = () => setEditing({ id: crypto.randomUUID(), name: '', exercises: [] });
   const weekStart = monday(new Date()).getTime(), weekWorkouts = workouts.filter((workout) => new Date(workout.startedAt).getTime() >= weekStart).length;
-  const closeCorrection = () => movePage('down', () => setCorrecting(null));
+  const closeCorrection = () => closeWorkout(() => setCorrecting(null));
   function saveCorrection(workout: Workout) { keep(workout.exercises.map((log) => log.exerciseId)); state.updateWorkout(workout); closeCorrection(); }
   function saveRoutine(routine: Routine) { keep(routine.exercises.map((item) => item.exerciseId)); state.upsertRoutine(routine); setEditing(null); }
 
-  return <main ref={page} className={`page gym-app ${shown ? 'gym-session' : ''}`}>
-    {peeked && <div className="gym-column gym-peek"><ExerciseDetail key={peeked.id} exercise={peeked} workouts={workouts} backLabel={shown ? t('Volver al entrenamiento') : tab === 'ejercicios' ? t('Volver a ejercicios') : t('Volver')} onBack={() => movePage('pop', closeExercise)} /></div>}
-    <div className="gym-column" hidden={peeking}>
-      {!session && correcting && <WorkoutCorrection key={correcting.id} saved={correcting} names={names} exercises={exercises} workouts={workouts} onExercise={openExercise} onCreate={createExercise} onClose={closeCorrection} onSave={saveCorrection}
+  const detailOf = (exercise: Exercise, backLabel: string, onBack: () => void) => <div className="gym-column gym-peek"><ExerciseDetail key={exercise.id} exercise={exercise} workouts={workouts} backLabel={backLabel} onBack={onBack} /></div>;
+  const workoutDetail = ofWorkout && detailOf(ofWorkout, t('Volver al entrenamiento'), () => movePage('pop', closePeek, '.workout-body'));
+  const workout = session ? <ActiveWorkout names={names} exercises={exercises} workouts={workouts} best={best} onFinish={finish} onMinimize={() => closeWorkout(() => setExpanded(false))} onExercise={openExercise} onCreate={createExercise} />
+    : correcting && <WorkoutCorrection key={correcting.id} saved={correcting} names={names} exercises={exercises} workouts={workouts} onExercise={openExercise} onCreate={createExercise} onClose={closeCorrection} onSave={saveCorrection}
         onRoutine={(workout) => setEditing(routineFromWorkout(workout))}
-        onDelete={() => { if (window.confirm(t('¿Eliminar este entrenamiento?'))) { state.removeWorkout(correcting.id); closeCorrection(); } }} />}
+        onDelete={() => { if (window.confirm(t('¿Eliminar este entrenamiento?'))) { state.removeWorkout(correcting.id); closeCorrection(); } }} />;
 
-      {!shown && <div className="gym-top">
+  return <main ref={page} className={`page gym-app ${inPlace ? 'gym-session' : ''}`}>
+    {inPlace ? workoutDetail : ofList && detailOf(ofList, tab === 'ejercicios' ? t('Volver a ejercicios') : t('Volver'), () => movePage('pop', closeDetail))}
+    <div className="gym-column" hidden={peeking}>
+      {inPlace && workout}
+
+      {!inPlace && <div className="gym-top">
         <TabHeader title={t('Gimnasio')} subtitle={weekWorkouts === 1 ? t('1 entreno esta semana') : weekWorkouts ? t`${weekWorkouts} entrenos esta semana` : t('Sin entrenos esta semana')} />
         <SlidingSet as="nav" className="gym-nav" aria-label={t('Secciones del gimnasio')}>
           {tabs.map(([id, label]) => <button key={id} className={tab === id ? 'active' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => pickTab(id)}>{label}{id === 'entrenar' && active && <i />}</button>)}
         </SlidingSet>
       </div>}
 
-      {session && <ActiveWorkout names={names} exercises={exercises} workouts={workouts} best={best} onFinish={finish} onMinimize={() => movePage('down', () => setExpanded(false))} onExercise={openExercise} onCreate={createExercise} />}
+      {!inPlace && active && <button type="button" className="gym-resume" onClick={() => openWorkout(() => setExpanded(true))}><span><strong>{active.title}</strong><small>{t('En curso')}</small></span><b>{t('Seguir')}</b></button>}
 
-      {!shown && active && <button type="button" className="gym-resume" onClick={() => openWorkout(() => setExpanded(true))}><span><strong>{active.title}</strong><small>{t('En curso')}</small></span><b>{t('Seguir')}</b></button>}
-
-      {!shown && tab === 'entrenar' && <SmoothList>
+      {!inPlace && tab === 'entrenar' && <SmoothList>
         <h2>{t('Rutinas')}</h2>
         {routines.map((routine) => <div className="gym-row" key={routine.id}>
           <button className="gym-row-main" aria-label={t`Editar ${routine.name}`} onClick={() => setEditing(structuredClone(routine))}>
@@ -158,11 +174,12 @@ export function GymView() {
         {!active && <button className="gym-start" onClick={() => start(newWorkout(undefined, workouts))}><Plus size={18} />{t('Entrenamiento vacío')}</button>}
       </SmoothList>}
 
-      {!shown && tab === 'historial' && <History workouts={workouts} names={names} onOpen={(workout) => openWorkout(() => setCorrecting(workout))} onExercise={openExercise} />}
+      {!inPlace && tab === 'historial' && <History workouts={workouts} names={names} onOpen={(workout) => openWorkout(() => setCorrecting(workout))} onExercise={openExercise} />}
 
-      {!shown && tab === 'ejercicios' && <ExerciseList exercises={exercises} best={best} onPick={(exercise) => openExercise(exercise.id)} onCreate={createExercise} />}
+      {!inPlace && tab === 'ejercicios' && <ExerciseList exercises={exercises} best={best} onPick={(exercise) => openExercise(exercise.id)} onCreate={createExercise} />}
     </div>
 
+    {narrow && shown && <WorkoutSheet page={sheet}>{workoutDetail}<div className="gym-column" hidden={sheetPeeking}>{workout}</div></WorkoutSheet>}
     {editing && <RoutineEditor routine={editing} existing={routines.some((item) => item.id === editing.id)} exercises={exercises} names={names} onCreate={createExercise} onClose={() => setEditing(null)} onSave={saveRoutine}
       onDuplicate={(routine) => saveRoutine({ ...routine, id: crypto.randomUUID(), name: t`${routine.name} (copia)` })}
       onDelete={() => { if (window.confirm(t('¿Eliminar esta rutina?'))) { state.removeRoutine(editing.id); setEditing(null); } }} />}
@@ -198,7 +215,7 @@ function ActiveWorkout({ names, exercises, workouts, best, onFinish, onMinimize,
 
     <WorkoutExercises workout={active} names={names} exercises={exercises} workouts={workouts} best={best} onChange={setWorkout} onExercise={onExercise} onCreate={onCreate}
       onDone={(log) => { setNow(Date.now()); rest(log.restSeconds ?? DEFAULT_REST); }} />
-    <button className="gym-text danger" onClick={() => { if (window.confirm(t('¿Descartar este entrenamiento?'))) movePage('down', () => { setWorkout(null); rest(0); }); }}>{t('Descartar entrenamiento')}</button>
+    <button className="gym-text danger" onClick={() => { if (window.confirm(t('¿Descartar este entrenamiento?'))) { setWorkout(null); rest(0); } }}>{t('Descartar entrenamiento')}</button>
 
     {remaining > 0 && <div className="gym-restbar" role="timer" aria-label={t('Descanso')}>
       <i style={{ width: `${Math.min(100, 100 * remaining / (restTotal || remaining))}%` }} />
@@ -344,7 +361,6 @@ function WorkoutCorrection({ saved, names, exercises, workouts, onExercise, onCl
   const best = useMemo(() => bestWeights(before), [before]);
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => { const page = bar.current!.closest<HTMLElement>('.page')!; page.scrollTop = 0; return keepAboveKeyboard(page); }, []);
-  useEffect(() => { useGymDraft.setState({ reviewing: true }); return () => useGymDraft.setState({ reviewing: false }); }, []);
   const [latest] = useState(() => localMinute(new Date().toISOString()));
   const future = start > latest;
   const changed = draft !== saved || start !== initial.start || minutes !== initial.minutes;

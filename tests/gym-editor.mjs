@@ -189,6 +189,7 @@ try {
 
  // Opening one only to look changes nothing, stops the clock and never makes it the workout in progress.
  await entry.click();
+ await page.locator('[data-picture]').waitFor({ state: 'detached' });
  const time = page.locator('.gym-session-time strong');
  assert.equal(await time.innerText(), '55:00');
  await page.waitForTimeout(1200);

@@ -64,27 +64,27 @@ try {
   await option('.app-tabs', 'Calendario').tap(); await page.waitForTimeout(500);
   assert.equal(await chosen('.app-tabs'), 'Calendario'); assert.ok(await gap('.app-tabs', 'Calendario') < 1);
 
-  // The three tabs share one header: logo, title and + stay in place.
+  // The three tabs share one header: logo and title stay in place.
   const places = [];
   for (const tab of ['Calendario', 'Proyectos', 'Gimnasio']) {
     await option('.app-tabs', tab).tap(); await page.locator('.tab-title h1', { hasText: tab }).waitFor();
-    // Something to scroll, so that iOS lets the page be pulled down, but no more than a pixel when the content fits.
+    // Nothing to scroll when the content fits, so that the page cannot be pulled.
     const spare = (selector) => page.locator(selector).evaluate((element) => element.scrollHeight - element.clientHeight);
     if (tab === 'Calendario') {
       // The day and the week scroll only their hours, under a header that stays still; the month scrolls whole.
       for (const [mode, scroller] of [['Semana', '.week-calendar'], ['Mes', '.page'], ['Día', '.agenda-hours']]) {
         await option('.segmented', mode).tap(); await page.locator(`.mode-${{ Semana: 'week', Mes: 'month', Día: 'day' }[mode]}`).waitFor();
-        assert.ok(await spare(scroller) >= 1, `${mode}: ${await spare(scroller)}`);
+        if (mode !== 'Mes') assert.ok(await spare(scroller) >= 1, `${mode}: ${await spare(scroller)}`);
         if (mode !== 'Mes') assert.equal(await spare('.page'), 0, `${mode}: the header scrolls too`);
       }
-    } else assert.equal(await spare('.page'), 1, tab);
-    places.push(await page.evaluate(() => ['.brand-button', '.tab-title h1', '.tab-title p', '.tab-header .primary'].map((selector) => { const box = document.querySelector(selector).getBoundingClientRect(); return [selector.endsWith('primary') ? box.right : box.left, box.top].map(Math.round); })));
+    } else assert.equal(await spare('.page'), 0, tab);
+    places.push(await page.evaluate(() => ['.brand-button', '.tab-title h1', '.tab-title p'].map((selector) => { const box = document.querySelector(selector).getBoundingClientRect(); return [box.left, box.top].map(Math.round); })));
   }
   assert.deepEqual(places[1], places[0]); assert.deepEqual(places[2], places[0]);
   // Settings keep the highlight on the tab they came from, and go back to it.
   await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
   assert.equal(await chosen('.app-tabs'), 'Gimnasio');
-  await page.getByRole('button', { name: 'Volver', exact: true }).click(); await page.locator('.gym-app').waitFor();
+  await page.getByRole('button', { name: 'Volver', exact: true }).click(); await page.locator('.gym-app').waitFor(); await page.locator('[data-picture]').waitFor({ state: 'detached' });
   // The logo returns to today.
   await page.getByRole('button', { name: 'Ir a hoy', exact: true }).click(); await page.waitForTimeout(500);
   assert.equal(await chosen('.app-tabs'), 'Calendario'); assert.equal(await chosen('.segmented'), 'Día');

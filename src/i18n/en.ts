@@ -314,6 +314,7 @@ export const en: Record<string, string> = {
   "Volver a proyectos": "Back to projects",
   "Volver al proyecto": "Back to the project",
   "Nueva carpeta": "New folder",
+  "Entrenamiento": "Workout",
   "Nueva subcarpeta": "New subfolder",
   "Nuevo documento": "New document",
   "Cerrar documentos": "Close documents",

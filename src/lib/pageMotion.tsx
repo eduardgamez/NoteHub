@@ -2,13 +2,13 @@ import { useLayoutEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { NARROW } from './responsive';
 
-/** push and pop go sideways, into something and back out of it. Up and down open and close a panel. */
-export type PageMove = 'push' | 'pop' | 'up' | 'down';
+/** Sideways, into something and back out of it. */
+export type PageMove = 'push' | 'pop';
+/** What moves: the whole page, or only what is inside the panel of a workout. */
+export type Stage = '.project-workspace' | '.workout-body';
 const MOVES: Record<PageMove, { away: string; duration: number; easing: string }> = {
   push: { away: 'translateX(100%)', duration: 240, easing: 'cubic-bezier(.2, .8, .2, 1)' },
   pop: { away: 'translateX(104%)', duration: 200, easing: 'ease-out' },
-  up: { away: 'translateY(100%)', duration: 300, easing: 'cubic-bezier(.2, .8, .2, 1)' },
-  down: { away: 'translateY(104%)', duration: 240, easing: 'ease-in' },
 };
 const SHADOW = '0 0 24px rgb(0 0 0 / .14)';
 
@@ -40,15 +40,15 @@ let finish: (() => void) | null = null;
  * Makes a change of page on a phone with movement. The page being left stays as a picture, under the new one or moving away over it.
  * Wider screens, where the page is one column among others, change without it.
  */
-export function movePage(move: PageMove, update: () => void) {
+export function movePage(move: PageMove, update: () => void, stage: Stage = '.project-workspace') {
   finish?.();
-  const before = document.querySelector<HTMLElement>('.project-workspace');
+  const before = document.querySelector<HTMLElement>(stage);
   if (!matches(NARROW) || !animates(before)) { update(); return; }
   const { picture, place } = pictureOf(before);
   flushSync(update);
-  const after = document.querySelector<HTMLElement>('.project-workspace');
+  const after = document.querySelector<HTMLElement>(stage);
   if (!after) return;
-  const { away, duration, easing } = MOVES[move], entering = move === 'push' || move === 'up';
+  const { away, duration, easing } = MOVES[move], entering = move === 'push';
   // It moves as a whole, so it must not fade in as well.
   after.style.animation = 'none';
   if (entering) after.before(picture); else { picture.style.zIndex = '30'; after.after(picture); }
@@ -64,9 +64,9 @@ export function movePage(move: PageMove, update: () => void) {
  * Goes back with the finger: the page left is a picture that follows it over the previous one, already in place.
  * Where pages change without movement, going back waits until the finger lets go.
  */
-export function dragPage(back: () => void, reopen: () => void) {
+export function dragPage(back: () => void, reopen: () => void, stage: Stage = '.project-workspace') {
   finish?.();
-  const before = document.querySelector<HTMLElement>('.project-workspace');
+  const before = document.querySelector<HTMLElement>(stage);
   if (!matches(NARROW) || !animates(before)) return { move() {}, end(leave: boolean) { if (leave) back(); } };
   const { picture, place } = pictureOf(before);
   flushSync(back);
@@ -104,7 +104,7 @@ function leaveSheet(sheet: HTMLElement) {
     host.append(picture);
     place();
     const options = { duration: 200, easing: 'ease-in', fill: 'forwards' } as const;
-    const panel = picture.matches('.modal-backdrop') ? picture.querySelector<HTMLElement>('.gym-sheet, .reminder-popover') : null;
+    const panel = picture.matches('.modal-backdrop, .workout-layer') ? picture.querySelector<HTMLElement>('.workout-sheet, .gym-sheet, .reminder-popover') : null;
     if (!matches(NARROW)) picture.animate({ opacity: 0 }, options).onfinish = () => picture.remove();
     else if (panel) {
       panel.animate({ transform: 'translateY(104%)' }, options);
@@ -117,7 +117,7 @@ function leaveSheet(sheet: HTMLElement) {
 export function SheetExit() {
   const mark = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
-    const sheet = mark.current!.closest<HTMLElement>('.modal-backdrop, .reminder-popover');
+    const sheet = mark.current!.closest<HTMLElement>('.modal-backdrop, .reminder-popover, .workout-layer');
     return () => { if (sheet) leaveSheet(sheet); };
   }, []);
   return <i ref={mark} hidden />;

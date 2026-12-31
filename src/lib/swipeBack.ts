@@ -1,5 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react';
-import { dragPage } from './pageMotion';
+import { dragPage, type Stage } from './pageMotion';
 
 /** What has a sideways drag of its own. */
 const OWN_DRAG = 'input, textarea, select, .sliding-set';
@@ -8,7 +8,7 @@ const OWN_DRAG = 'input, textarea, select, .sliding-set';
  * Swiping to the right over an open panel goes back, like its arrow. The panel follows the finger over what it was opened from.
  * `reopen` shows it again when the finger lets go too soon.
  */
-export function useSwipeBack(page: RefObject<HTMLElement | null>, panel: string, open: boolean, back: () => void, reopen: () => void) {
+export function useSwipeBack(page: RefObject<HTMLElement | null>, panel: string, open: boolean, back: () => void, reopen: () => void, stage?: Stage) {
   const actions = useRef({ back, reopen });
   useEffect(() => { if (open) actions.current = { back, reopen }; });
   useEffect(() => {
@@ -38,7 +38,7 @@ export function useSwipeBack(page: RefObject<HTMLElement | null>, panel: string,
     function follow(target: Element, from: number, began: number) {
       const { back: goBack, reopen: goIn } = actions.current;
       const scroll = element!.scrollTop;
-      const drag = dragPage(goBack, () => { goIn(); element!.scrollTop = scroll; });
+      const drag = dragPage(goBack, () => { goIn(); element!.scrollTop = scroll; }, stage);
       const move = (event: Event) => {
         const touches = (event as TouchEvent).touches;
         if (touches.length !== 1) { end(false); return; }
@@ -57,5 +57,5 @@ export function useSwipeBack(page: RefObject<HTMLElement | null>, panel: string,
       // Going back takes the touched element off the page, and from then on only the element itself hears the finger.
       target.addEventListener('touchmove', move, { passive: false }); target.addEventListener('touchend', lift); target.addEventListener('touchcancel', cancel);
     }
-  }, [open, page, panel]);
+  }, [open, page, panel, stage]);
 }

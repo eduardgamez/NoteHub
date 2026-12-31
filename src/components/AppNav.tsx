@@ -7,7 +7,6 @@ import { useGymDraft } from '../gym/draft';
 import { useGymOn } from '../gym/section';
 import { clock } from '../gym/format';
 import { isProjectView, navigate, tabBehind } from '../lib/navigate';
-import { movePage } from '../lib/pageMotion';
 import { useWorkspace } from '../store/useWorkspace';
 import type { AppView } from '../types';
 import { SlidingSet } from './SlidingSet';
@@ -48,14 +47,14 @@ export function AppRail() {
 export function AppDock() {
   const view = useWorkspace((state) => state.activeView);
   const setAiOpen = useWorkspace((state) => state.setAiOpen);
-  const { workout: draft, expanded, reviewing, setExpanded } = useGymDraft();
+  const { workout: draft, setExpanded } = useGymDraft();
   const shownTabs = useTabs();
   const workout = useGymOn() ? draft : null;
   // Settings and search belong to no tab: the highlight stays on the one they were opened from.
   const section = current(view), active = shownTabs.some(([id]) => id === section) ? section : tabBehind();
-  if (view === 'note' || view === 'search' || view === 'gym' && (workout && expanded || reviewing)) return null;
+  if (view === 'note' || view === 'search') return null;
   return <div className="app-dock">
-    {workout && <button className="app-dock-workout" onClick={() => movePage('up', () => { setExpanded(true); navigate('gym'); })}><Dumbbell size={18} /><span>{workout.title}</span><strong><WorkoutClock /></strong></button>}
+    {workout && <button className="app-dock-workout" onClick={() => { setExpanded(true); navigate('gym'); }}><Dumbbell size={18} /><span>{workout.title}</span><strong><WorkoutClock /></strong></button>}
     <div>
       <SlidingSet as="nav" className="app-tabs" aria-label={t('Principal')}>{shownTabs.map(([id, label, Icon]) => <button key={id} className={active === id ? 'active' : ''} aria-current={active === id ? 'page' : undefined} onClick={() => navigate(id)}><Icon size={22} /><span>{label}</span></button>)}</SlidingSet>
       <button className="app-dock-ai ai-panel-opener" aria-label={t('Abrir la IA')} onClick={() => setAiOpen(true)}><AIMark size={21} /></button>

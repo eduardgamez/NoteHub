@@ -23,7 +23,7 @@ try {
     useGymDraft.getState().setWorkout({ id: 'w', title: 'Torso', startedAt: new Date().toISOString(), exercises: ids.map((id) => log(id, false)) });
     useGymDraft.getState().rest(90);
   });
-  const scroll = () => page.locator('.project-workspace:not([data-picture]) .page').evaluate((element) => Math.round(element.scrollTop));
+  const scroll = () => page.locator('.workout-body:not([data-picture]) .page').evaluate((element) => Math.round(element.scrollTop));
   const seconds = async (locator) => { const [minutes, rest] = (await locator.innerText()).split(':').map(Number); return minutes * 60 + rest; };
   const back = page.getByRole('button', { name: 'Volver al entrenamiento' });
   const visit = async (shot) => {
@@ -41,7 +41,7 @@ try {
     await page.waitForTimeout(1200);
     await page.screenshot({ path: join(shots, shot) });
     // The way back stays at hand at the end of the page.
-    await page.locator('.project-workspace:not([data-picture]) .page').evaluate((element) => { element.scrollTop = element.scrollHeight; });
+    await page.locator('.workout-body:not([data-picture]) .page').evaluate((element) => { element.scrollTop = element.scrollHeight; });
     await back.tap();
     assert.equal(await scroll(), at);
     await page.locator('[data-picture]').waitFor({ state: 'detached' });
@@ -79,7 +79,26 @@ try {
   await visit('gym-peek-session.png');
   assert.ok(await seconds(time) > before[0] && await seconds(rest) < before[1], 'clocks go on');
   await swipe('gym-swipe-back.png');
-  await page.getByRole('button', { name: 'Minimizar entrenamiento' }).tap();
+  // The workout is a panel that leaves the top free. Only a real drag down from its top or its header leaves it, and it goes on.
+  const sheet = page.locator('.workout-sheet'), list = page.locator('.workout-body .page');
+  assert.ok((await sheet.boundingBox()).y >= 50);
+  const pull = async (y, dy, shot) => {
+    const send = (type, at) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 200, y: at }] });
+    await send('touchStart', y);
+    for (let step = 1; step <= 8; step++) { await send('touchMove', y + dy * step / 8); await page.waitForTimeout(30); }
+    if (shot) await page.screenshot({ path: join(shots, shot) });
+    await send('touchEnd'); await page.waitForTimeout(400);
+  };
+  await list.evaluate((element) => { element.scrollTop = 300; });
+  await pull(400, 250); assert.equal(await sheet.count(), 1, 'scrolling the list stays');
+  await list.evaluate((element) => { element.scrollTop = 0; });
+  await page.screenshot({ path: join(shots, 'workout-sheet.png') });
+  await pull(400, 90); assert.equal(await sheet.count(), 1, 'a flick on the list stays');
+  assert.ok((await sheet.boundingBox()).y < 70, 'and goes back up');
+  await pull(95, 300, 'workout-drag.png'); assert.equal(await sheet.count(), 0, 'dragging the header leaves');
+  assert.ok(await page.evaluate(() => localStorage.getItem('notehub-gym-draft-v1')), 'the workout goes on');
+  await page.locator('.app-dock-workout').tap(); await sheet.waitFor(); await page.waitForTimeout(350);
+  await page.getByRole('button', { name: 'Minimizar entrenamiento' }).tap(); await sheet.waitFor({ state: 'detached' });
   await page.getByRole('button', { name: 'Ejercicios', exact: true }).tap();
   await page.locator('.gym-list-row').nth(3).tap(); await page.waitForTimeout(350);
   await drag(220, 0); await page.locator('.gym-list-row').nth(3).waitFor();
