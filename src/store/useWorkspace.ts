@@ -80,6 +80,8 @@ interface WorkspaceStore extends WorkspaceStateData {
   pasteBlocks: () => void;
   addStroke: (noteId: string, stroke: InkStroke, broadcast?: boolean, recordHistory?: boolean) => void;
   moveStrokes: (noteId: string, strokeIds: string[], dx: number, dy: number, broadcast?: boolean, recordHistory?: boolean) => void;
+  replaceStrokes: (noteId: string, strokeIds: string[], strokes: InkStroke[]) => void;
+  pinStrokes: (noteId: string, strokes: InkStroke[]) => void;
   removeStroke: (noteId: string, strokeId: string, broadcast?: boolean) => void;
   clearStrokes: (noteId: string, broadcast?: boolean) => void;
   setContextItem: (projectId: string, item: FolderContext) => void;
@@ -500,6 +502,24 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     persist(get());
     if (broadcast) syncEngine.publish({ kind: 'stroke.move', noteId, strokeIds, dx, dy });
   },
+  // Changed strokes travel as new ones, which every version of the app can sync.
+  replaceStrokes(noteId, strokeIds, strokes) {
+    const replaced = new Set(strokeIds);
+    set((state) => ({
+      ...withCheckpoint(state, noteId),
+      notes: { ...state.notes, [noteId]: { ...state.notes[noteId], strokes: [...state.notes[noteId].strokes.filter((stroke) => !replaced.has(stroke.id)), ...strokes], updatedAt: Date.now() } },
+    }));
+    persist(get());
+    strokeIds.forEach((strokeId) => syncEngine.publish({ kind: 'stroke.remove', noteId, strokeId }));
+    strokes.forEach((stroke) => syncEngine.publish({ kind: 'stroke.add', noteId, stroke }));
+  },
+  // Drawings from before they had their own layer stay where they are now seen.
+  // It is not an edit: each device does it for itself, without undo or sync.
+  pinStrokes(noteId, strokes) {
+    const pinned = new Map(strokes.map((stroke) => [stroke.id, stroke]));
+    set((state) => ({ notes: { ...state.notes, [noteId]: { ...state.notes[noteId], strokes: state.notes[noteId].strokes.map((stroke) => pinned.get(stroke.id) ?? stroke) } } }));
+    persist(get());
+  },
   removeStroke(noteId, strokeId, broadcast = true) {
     set((state) => ({
       ...withCheckpoint(state, noteId),
@@ -742,18 +762,16 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
       if (proposal.kind === 'file.block.delete') {
         const { noteId, blockId } = proposal.payload;
         if (typeof noteId === 'string' && typeof blockId === 'string' && get().notes[noteId]?.blocks.some((item) => item.id === blockId && !item.isTitle)) {
-          const removedStrokes = get().notes[noteId].strokes.filter((stroke) => stroke.anchorBlockId === blockId);
           set((state) => {
             const note = state.notes[noteId];
             return {
               ...withCheckpoint(state, noteId),
               selectedIds: state.activeNoteId === noteId ? state.selectedIds.filter((selectedId) => selectedId !== blockId) : state.selectedIds,
               activeBlockId: state.activeNoteId === noteId && state.activeBlockId === blockId ? null : state.activeBlockId,
-              notes: { ...state.notes, [noteId]: { ...note, blocks: note.blocks.filter((item) => item.id !== blockId), strokes: note.strokes.filter((stroke) => stroke.anchorBlockId !== blockId), updatedAt: Date.now() } },
+              notes: { ...state.notes, [noteId]: { ...note, blocks: note.blocks.filter((item) => item.id !== blockId), updatedAt: Date.now() } },
             };
           });
           syncEngine.publish({ kind: 'block.remove', noteId, blockId });
-          removedStrokes.forEach((stroke) => syncEngine.publish({ kind: 'stroke.remove', noteId, strokeId: stroke.id }));
         }
       }
       if (proposal.kind === 'file.create') {

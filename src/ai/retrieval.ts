@@ -2,9 +2,9 @@ import { reminderDate, reminderDone, isAllDayReminder } from '../lib/reminderTim
 import { localDateText } from './currentTime';
 import type { AIContextItem } from './provider';
 import { gymOverview } from './gymAccess';
-import type { CanvasBlock, Note, Workout, WorkspaceStateData } from '../types';
+import type { CanvasBlock, InkStroke, Workout, WorkspaceStateData } from '../types';
 import type { AIPermissions } from './permissions';
-import { projectStroke, type DocumentLayout } from '../lib/documentInk';
+import { nearestBlock, projectStroke, strokeIntersectsRect, type DocumentLayout } from '../lib/documentInk';
 import { getInkTranscript } from './inkTranscript';
 
 const clean = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -232,6 +232,14 @@ function serializeStyledElement(element: HTMLElement): string {
   return new XMLSerializer().serializeToString(clone);
 }
 
+/** Ink on a block, around it, or closer to it than to any other block. */
+export function isInkNear(stroke: InkStroke, block: CanvasBlock, blocks: CanvasBlock[], layout: DocumentLayout): boolean {
+  const rect = layout[block.id], margin = 60;
+  if (!rect) return false;
+  if (strokeIntersectsRect(stroke, { x: rect.x - margin, y: rect.y - margin, width: rect.width + 2 * margin, height: rect.height + 2 * margin })) return true;
+  return nearestBlock({ x: stroke.bounds.x + stroke.bounds.width / 2, y: stroke.bounds.y + stroke.bounds.height / 2 }, blocks, layout)?.id === block.id;
+}
+
 export async function renderWorkspaceBlockVisual(data: WorkspaceStateData, blockId: string, options: { projectId?: string; currentNoteId?: string; permissions?: AIPermissions } = {}, layout?: DocumentLayout): Promise<AIContextItem | null> {
   const note = Object.values(data.notes).find((item) => item.blocks.some((block) => `${item.id}:${block.id}` === blockId));
   const canSearch = !options.permissions || options.permissions.searchFiles;
@@ -254,9 +262,17 @@ export async function renderWorkspaceBlockVisual(data: WorkspaceStateData, block
   const html = serializeStyledElement(preview);
   const previewText = preview.textContent ?? '';
   previewHost?.remove();
-  const strokes = note.strokes.map((stroke) => projectStroke(stroke, note.blocks, effectiveLayout))
-    .filter((stroke): stroke is NonNullable<typeof stroke> => stroke !== null)
-    .filter((stroke) => stroke.anchorBlockId === block.id || (stroke.bounds.x < rect.x + rect.width && stroke.bounds.x + stroke.bounds.width > rect.x && stroke.bounds.y < rect.y + rect.height && stroke.bounds.y + stroke.bounds.height > rect.y));
+  const live = effectiveLayout === layout;
+  const strokes = note.strokes.flatMap((stroke) => {
+    const placed = projectStroke(stroke, note.blocks, effectiveLayout);
+    if (!placed) return [];
+    if (live) return isInkNear(placed, block, note.blocks, layout!) ? [placed] : [];
+    // Without the page on screen, the ink keeps its distance to the block it was drawn next to.
+    if (stroke.anchorBlockId !== block.id) return [];
+    if (stroke.space !== 'document' || !stroke.anchorOrigin) return [placed];
+    const dx = rect.x - stroke.anchorOrigin.x, dy = rect.y - stroke.anchorOrigin.y;
+    return [{ ...placed, points: placed.points.map((point) => ({ ...point, x: point.x + dx, y: point.y + dy })), bounds: { ...placed.bounds, x: placed.bounds.x + dx, y: placed.bounds.y + dy } }];
+  });
   if (!strokes.length) return null;
 
   const left = Math.min(rect.x, ...strokes.map((stroke) => stroke.bounds.x)) - 12;
@@ -293,27 +309,4 @@ export async function renderWorkspaceBlockVisual(data: WorkspaceStateData, block
     strokes.forEach((stroke) => { context.beginPath(); context.strokeStyle = stroke.color; context.lineWidth = stroke.width; stroke.points.forEach((point, index) => { if (index === 0) context.moveTo(point.x, point.y); else context.lineTo(point.x, point.y); }); context.stroke(); });
     return { id: `${blockId}:visual`, type: 'image', content: canvas.toDataURL('image/png') };
   }
-}
-
-export function renderSelectedInk(note: Note, selectedBlockIds: string[], layout?: DocumentLayout): AIContextItem | null {
-  if (!note.strokes.length || !selectedBlockIds.length) return null;
-  const blocks = note.blocks.filter((block) => selectedBlockIds.includes(block.id));
-  if (!blocks.length) return null;
-  const bounds = blocks.reduce((box, block) => {
-    const rect = layout?.[block.id] ?? block;
-    return { x: Math.min(box.x, rect.x), y: Math.min(box.y, rect.y), right: Math.max(box.right, rect.x + rect.width), bottom: Math.max(box.bottom, rect.y + rect.height) };
-  }, { x: Infinity, y: Infinity, right: -Infinity, bottom: -Infinity });
-  const strokes = note.strokes.map((stroke) => layout ? projectStroke(stroke, note.blocks, layout) : stroke).filter((stroke) => {
-    if (!stroke) return false;
-    return stroke.bounds.x < bounds.right && stroke.bounds.x + stroke.bounds.width > bounds.x && stroke.bounds.y < bounds.bottom && stroke.bounds.y + stroke.bounds.height > bounds.y;
-  }).filter((stroke): stroke is NonNullable<typeof stroke> => stroke !== null);
-  if (!strokes.length) return null;
-  const width = Math.min(1024, Math.max(1, bounds.right - bounds.x));
-  const height = Math.min(1024, Math.max(1, bounds.bottom - bounds.y));
-  const scale = Math.min(width / (bounds.right - bounds.x), height / (bounds.bottom - bounds.y));
-  const canvas = document.createElement('canvas'); canvas.width = Math.ceil(width); canvas.height = Math.ceil(height);
-  const context = canvas.getContext('2d'); if (!context) return null;
-  context.lineCap = 'round'; context.lineJoin = 'round';
-  strokes.forEach((stroke) => { context.beginPath(); context.strokeStyle = stroke.color; context.lineWidth = Math.max(1, stroke.width * scale); stroke.points.forEach((point, index) => { const x = (point.x - bounds.x) * scale, y = (point.y - bounds.y) * scale; if (index === 0) context.moveTo(x, y); else context.lineTo(x, y); }); context.stroke(); });
-  return { id: `${note.id}:selected-ink`, type: 'image', content: canvas.toDataURL('image/png') };
 }

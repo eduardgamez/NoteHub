@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef } from 'react';
 import { useWorkspace } from '../store/useWorkspace';
 import type { Point, ToolMode } from '../types';
-import { nearestBlock, projectStroke, type DocumentLayout } from '../lib/documentInk';
+import { lassoStrokes, pageStroke, projectStroke, type DocumentLayout } from '../lib/documentInk';
 import { isPhone } from '../lib/responsive';
 import { watchTwoFingerPan } from '../lib/twoFingerPan';
 
@@ -17,7 +17,8 @@ interface InkLayerProps {
   mode: ToolMode;
   toWorld: (clientX: number, clientY: number) => Point;
   layout: DocumentLayout;
-  moving?: { ids: string[]; dx: number; dy: number } | null;
+  moving?: { ids: string[]; transform: string } | null;
+  onLasso: (strokeIds: string[]) => void;
 }
 
 function pathFrom(points: Point[]) {
@@ -32,7 +33,7 @@ function pathFrom(points: Point[]) {
   }, '');
 }
 
-export function InkLayer({ noteId, mode, toWorld, layout, moving }: InkLayerProps) {
+export function InkLayer({ noteId, mode, toWorld, layout, moving, onLasso }: InkLayerProps) {
   const strokes = useWorkspace((state) => state.notes[noteId].strokes);
   const blocks = useWorkspace((state) => state.notes[noteId].blocks);
   const addStroke = useWorkspace((state) => state.addStroke);
@@ -51,7 +52,8 @@ export function InkLayer({ noteId, mode, toWorld, layout, moving }: InkLayerProp
   const layer = useRef<SVGSVGElement>(null);
   const panning = useRef(false);
   const stopGlide = useRef<() => void>(() => {});
-  const active = mode === 'ink' || mode === 'eraser';
+  const lasso = mode === 'lasso';
+  const active = mode === 'ink' || mode === 'eraser' || lasso;
   // Phones have no pen: one finger draws and two scroll. Tablets keep the
   // fingers for scrolling, so a palm resting next to the pencil never draws.
   const fingerDraws = active && isPhone();
@@ -106,7 +108,7 @@ export function InkLayer({ noteId, mode, toWorld, layout, moving }: InkLayerProp
 
   function pointerDown(event: React.PointerEvent<SVGSVGElement>) {
     if (event.shiftKey) return;
-    if (mode !== 'ink' && mode !== 'eraser') return;
+    if (!active) return;
     const touch = event.pointerType === 'touch';
     if (touch && !fingerDraws) return;
     if (activePointer.current !== null || panning.current) return;
@@ -119,8 +121,6 @@ export function InkLayer({ noteId, mode, toWorld, layout, moving }: InkLayerProp
     finger.current = touch ? { time: performance.now(), x: event.clientX, y: event.clientY, moved: 0, erase: [] } : null;
     if (mode === 'eraser') { erase(toWorld(event.clientX, event.clientY)); return; }
     currentRef.current = [];
-    currentPath.current?.setAttribute('stroke', inkColor);
-    currentPath.current?.setAttribute('stroke-width', String(inkWidth));
     addPoint(pagePoint(event.clientX, event.clientY, event.pressure));
     drawCurrent();
   }
@@ -151,19 +151,8 @@ export function InkLayer({ noteId, mode, toWorld, layout, moving }: InkLayerProp
     if (frame.current !== null) { cancelAnimationFrame(frame.current); frame.current = null; }
     currentPath.current?.setAttribute('d', '');
     if (!current.length) return;
-    const xs = current.map((point) => point.x), ys = current.map((point) => point.y);
-    const anchor = nearestBlock(current[0], blocks, layout);
-    if (anchor) {
-      const origin = layout[anchor.id];
-      addStroke(noteId, {
-        id: crypto.randomUUID(), color: inkColor, width: inkWidth, anchorBlockId: anchor.id, anchorOrigin: { x: origin.x, y: origin.y }, space: 'block',
-        points: current.map((point) => ({ ...point, x: point.x - origin.x, y: point.y - origin.y })),
-        bounds: { x: Math.min(...xs) - 8 - origin.x, y: Math.min(...ys) - 8 - origin.y, width: Math.max(16, Math.max(...xs) - Math.min(...xs) + 16), height: Math.max(16, Math.max(...ys) - Math.min(...ys) + 16) },
-      });
-    } else addStroke(noteId, {
-      id: crypto.randomUUID(), color: inkColor, width: inkWidth, space: 'document', points: current,
-      bounds: { x: Math.min(...xs) - 8, y: Math.min(...ys) - 8, width: Math.max(16, Math.max(...xs) - Math.min(...xs) + 16), height: Math.max(16, Math.max(...ys) - Math.min(...ys) + 16) },
-    });
+    if (mode === 'lasso') { onLasso(lassoStrokes(visible, current)); return; }
+    addStroke(noteId, pageStroke({ id: crypto.randomUUID(), color: inkColor, width: inkWidth, points: current }, blocks, layout));
   }
 
   function erase(point: Point) {
@@ -181,8 +170,8 @@ export function InkLayer({ noteId, mode, toWorld, layout, moving }: InkLayerProp
   }
 
   return <svg ref={layer} className={`ink-layer ${active ? 'active' : ''} ${fingerDraws ? 'finger-draws' : ''} ${mode === 'eraser' ? 'eraser' : ''}`} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp}>
-    {visible.map((stroke) => <StrokePath key={stroke.id} points={stroke.points} color={stroke.color} width={stroke.width} transform={moving?.ids.includes(stroke.id) ? `translate(${moving.dx} ${moving.dy})` : undefined} />)}
-    <path ref={currentPath} stroke={inkColor} strokeWidth={inkWidth} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    {visible.map((stroke) => <StrokePath key={stroke.id} points={stroke.points} color={stroke.color} width={stroke.width} transform={moving?.ids.includes(stroke.id) ? moving.transform : undefined} />)}
+    <path ref={currentPath} className={lasso ? 'ink-lasso' : undefined} stroke={inkColor} strokeWidth={inkWidth} fill="none" strokeLinecap="round" strokeLinejoin="round" />
   </svg>;
 }
 

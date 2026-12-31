@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { documentPageWidth, documentPoint, documentRowWidth, documentSideCrop, fitDocumentScale, readDocumentLayout } from './documentInk';
+import { documentPageWidth, documentPoint, documentRowWidth, documentSideCrop, fitDocumentScale, lassoStrokes, pageStroke, projectStroke, readDocumentLayout } from './documentInk';
+import { isInkNear } from '../ai/retrieval';
 
 describe('uniform document scaling', () => {
   it('fits the same canonical page for every column layout', () => {
@@ -37,5 +38,31 @@ describe('uniform document scaling', () => {
     block.getBoundingClientRect = () => ({ left: 39, top: 150, width: 200, height: 150 } as DOMRect);
     expect(readDocumentLayout(page)).toEqual({ drawing: { x: 58, y: 100, width: 400, height: 300 } });
     expect(documentPoint(page, 39, 150)).toEqual({ x: 58, y: 100 });
+  });
+});
+
+describe('drawings as their own layer', () => {
+  const block = { id: 'a', type: 'text' as const, x: 0, y: 0, width: 1, height: 1, content: '' };
+  const layout = { a: { x: 58, y: 100, width: 400, height: 80 } };
+  const stroke = pageStroke({ id: 's', color: '#000', width: 2, points: [{ x: 60, y: 200 }, { x: 100, y: 220 }] }, [block], layout);
+
+  it('stays in place when its block moves or goes away', () => {
+    expect(stroke.anchorBlockId).toBe('a');
+    expect(projectStroke(stroke, [block], { a: { ...layout.a, y: 700 } })).toBe(stroke);
+    expect(projectStroke(stroke, [], {})).toBe(stroke);
+  });
+
+  it('is selected by a loop around it or a tap on it', () => {
+    const loop = (x: number) => [{ x, y: 190 }, { x: x + 60, y: 190 }, { x: x + 60, y: 230 }, { x, y: 230 }];
+    expect(lassoStrokes([stroke], loop(50))).toEqual(['s']);
+    expect(lassoStrokes([stroke], loop(300))).toEqual([]);
+    expect(lassoStrokes([stroke], [{ x: 80, y: 212 }])).toEqual(['s']);
+  });
+
+  it('reaches the AI with the blocks around it', () => {
+    const far = { ...block, id: 'b' };
+    const both = { ...layout, b: { x: 58, y: 900, width: 400, height: 80 } };
+    expect(isInkNear(stroke, block, [block, far], both)).toBe(true);
+    expect(isInkNear(stroke, far, [block, far], both)).toBe(false);
   });
 });

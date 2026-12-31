@@ -71,8 +71,8 @@ try {
   await page.mouse.up();
   const created = await page.evaluate(async () => (await import('/src/store/useWorkspace.ts')).useWorkspace.getState().notes.sensitivity.strokes.at(-1));
   assert.equal(created.anchorBlockId, 'drawing');
-  assert.ok(Math.abs(created.points[0].x - 20) < .1);
-  assert.ok(Math.abs(created.points[0].y - 30) < .1);
+  assert.ok(Math.abs(created.points[0].x - created.anchorOrigin.x - 20) < .1);
+  assert.ok(Math.abs(created.points[0].y - created.anchorOrigin.y - 30) < .1);
   await page.evaluate(async () => {
     const { useWorkspace } = await import('/src/store/useWorkspace.ts');
     useWorkspace.getState().setTool('select');
