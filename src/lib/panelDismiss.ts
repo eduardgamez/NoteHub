@@ -18,18 +18,19 @@ function scrollsSideways(target: EventTarget | null, panel: Element) {
   return false;
 }
 
-// On narrow screens the explorer and AI panels float over the document: tapping outside them closes
-// them, swallowing that tap so it doesn't also act on what's underneath. Panels follow the finger back
+// On narrow screens the explorer floats over the document: tapping outside it closes it, swallowing that
+// tap so it doesn't also act on what's underneath. The AI sheet only closes with its button or by dragging it
+// down: the strip above it is where the status bar and its own buttons are, and a stray touch there closed it. Panels follow the finger back
 // toward their edge (left for the explorer, right for the AI column, down for the AI sheet on phones).
 export function watchPanelDismiss(close: (panel: SidePanel) => void) {
   let swallowClick = false;
-  let swipe: { panel: SidePanel; element: HTMLElement; axis: 'x' | 'y'; direction: 1 | -1; x: number; y: number; time: number; dragging: boolean; moved: number } | null = null;
+  let swipe: { panel: SidePanel; element: HTMLElement; axis: 'x' | 'y'; direction: 1 | -1; x: number; y: number; time: number; dragging: boolean; moved: number; flick: boolean } | null = null;
 
   const onPointerDown = (event: PointerEvent) => {
     swallowClick = false;
     if (!window.matchMedia(OVERLAY).matches) return;
     if (event.target instanceof Element && event.target.closest(KEEPS_OPEN)) return;
-    const open = openPanels();
+    const open = openPanels().filter((panel) => panel !== 'ai');
     if (!open.length) return;
     open.forEach(close);
     swallowClick = true;
@@ -55,8 +56,11 @@ export function watchPanelDismiss(close: (panel: SidePanel) => void) {
     const element = target.closest<HTMLElement>(PANELS[panel])!;
     const sheet = panel === 'ai' && window.matchMedia(OVERLAY).matches;
     // The sheet goes down from its header, or from the conversation once it is scrolled to the top.
-    if (sheet ? Boolean(target.closest('textarea, .ai-model-menu, .ai-chat-history, .chat-thought')) || (target.closest('.ai-thread')?.scrollTop ?? 0) > 0 : scrollsSideways(target, element)) return;
-    swipe = { panel, element, axis: sheet ? 'y' : 'x', direction: panel === 'sidebar' ? -1 : 1, x: event.touches[0].clientX, y: event.touches[0].clientY, time: event.timeStamp, dragging: false, moved: 0 };
+    // Going down from the text field, or from the conversation while writing, is how people put the keyboard away.
+    const thread = target.closest('.ai-thread');
+    const writing = document.activeElement instanceof HTMLTextAreaElement && element.contains(document.activeElement);
+    if (sheet ? Boolean(target.closest('.ai-composer-wrap, .ai-model-menu, .ai-chat-history, .chat-thought')) || Boolean(thread && (thread.scrollTop > 0 || writing)) : scrollsSideways(target, element)) return;
+    swipe = { panel, element, axis: sheet ? 'y' : 'x', direction: panel === 'sidebar' ? -1 : 1, x: event.touches[0].clientX, y: event.touches[0].clientY, time: event.timeStamp, dragging: false, moved: 0, flick: !(sheet && thread) };
   };
   const progress = (touch: Touch) => {
     const dx = touch.clientX - swipe!.x, dy = touch.clientY - swipe!.y;
@@ -78,11 +82,13 @@ export function watchPanelDismiss(close: (panel: SidePanel) => void) {
   };
   const onTouchEnd = (event: TouchEvent) => {
     if (!swipe || event.touches.length) return;
-    const { panel, element, time } = swipe;
+    const { panel, element, axis, time, flick } = swipe;
     const { along, across } = progress(event.changedTouches[0]);
     const selection = window.getSelection();
-    const quick = along / Math.max(1, event.timeStamp - time) > .5;
-    const closes = along >= SWIPE_DISTANCE && along > across * 1.5 && (quick || along > element.getBoundingClientRect().width * .25) && (!selection || selection.isCollapsed);
+    // In the conversation a flick is someone reading back, so there it takes a real drag.
+    const quick = flick && along / Math.max(1, event.timeStamp - time) > .5;
+    const box = element.getBoundingClientRect(), far = flick || axis === 'x' ? box.width * .25 : box.height * .25;
+    const closes = along >= SWIPE_DISTANCE && along > across * 1.5 && (quick || along > far) && (!selection || selection.isCollapsed);
     swipe = null;
     element.classList.remove('dragging');
     // Closing starts from where the finger left the panel; otherwise it eases back into place.
