@@ -14,12 +14,12 @@ it('downloads the newest copy, even one saved after Settings opened, and shows n
   fireEvent.click(await screen.findByRole('button', { name: 'Descargar última copia' }));
   await waitFor(() => expect(saveFile).toHaveBeenCalledOnce());
   expect(saveFile).toHaveBeenCalledWith('NoteHub-2026-01-03T00-00-00-000Z.json', 'application/json', JSON.stringify({ day: 3 }, null, 2));
-  expect(screen.getAllByRole('button')).toHaveLength(2);
+  expect(screen.getAllByRole('button')).toHaveLength(3);
 });
 
 it('offers only the current data when there are no copies', async () => {
   vi.mocked(workspaceBackups).mockResolvedValue([]);
   render(<WorkspaceBackups />);
   await waitFor(() => expect(workspaceBackups).toHaveBeenCalled());
-  expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Descargar datos actuales']);
+  expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Descargar datos actuales', 'Restaurar una copia']);
 });

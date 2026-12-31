@@ -12,8 +12,8 @@ export function canonical(value: unknown): string {
 }
 const same = (a: unknown, b: unknown) => canonical(a) === canonical(b);
 const undated = (note: Note) => ({ ...note, updatedAt: 0 });
-const starterNote = (note: Note) => { const original = seedWorkspace.notes[note.id]; return Boolean(original && same(undated(ensureTitleBlock(original)), undated(note))); };
-const starterItem = (list: 'projects' | 'folders' | 'exercises', item: { id: string }) => (seedWorkspace[list] as { id: string }[]).some((original) => same(original, item));
+export const starterNote = (note: Note) => { const original = seedWorkspace.notes[note.id]; return Boolean(original && same(undated(ensureTitleBlock(original)), undated(note))); };
+export const starterItem = (list: 'projects' | 'folders' | 'exercises', item: { id: string }) => (seedWorkspace[list] as { id: string }[]).some((original) => same(original, item));
 
 function union<T extends { id: string }>(cloud: T[], local: T[], skip: (item: T) => boolean = () => false): T[] {
   const ids = new Set(cloud.map((item) => item.id));
@@ -36,7 +36,7 @@ export function mergeProfiles(kept: PersonalProfile, other: PersonalProfile): Pe
   if (notes === kept.notes && same(answers, kept.answers)) return kept;
   return { ...kept, answers, notes, updatedAt: Math.max(Date.now(), kept.updatedAt + 1, other.updatedAt + 1) };
 }
-const memoryText = (profile: PersonalProfile) => ({ notes: lines(profile.notes), answers: Object.fromEntries(Object.entries(profile.answers).map(([field, value]) => [field, lines(value)]).filter(([, value]) => value.length)) });
+export const memoryText = (profile: PersonalProfile) => ({ notes: lines(profile.notes), answers: Object.fromEntries(Object.entries(profile.answers).map(([field, value]) => [field, lines(value)]).filter(([, value]) => value.length)) });
 
 /**
  * Signing in on a device that was used without an account: the account keeps everything it has
@@ -82,6 +82,7 @@ export function mergeWorkspaces(cloud: WorkspaceStateData, local: WorkspaceState
     chatSessions: { ...local.chatSessions, ...cloud.chatSessions },
     pendingProposals: union(cloud.pendingProposals, local.pendingProposals),
     personalProfile: mergeProfiles(cloud.personalProfile, local.personalProfile),
+    trash: union(cloud.trash ?? [], local.trash ?? []),
   };
 }
 

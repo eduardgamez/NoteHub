@@ -43,6 +43,7 @@ When signed in, the client:
 - subscribes to new inserts and lists the operations since its saved cursor (`syncCursor`, minus one hour of overlap for rows that commit late), downloading only the ones without a receipt; without a cursor it lists every identifier once;
 - saves the cursor in the same record as the data and receipts it describes, and only after every operation before it has been applied;
 - catches up again whenever the live connection (re)joins, holding live changes until older ones are applied, and retries with increasing delays;
+- keeps deleted items in a 30-day trash (`store/trash.ts`) that each device fills from the deletions it makes or receives; restoring sends the items again as ordinary changes;
 - stores offline operations in IndexedDB and flushes them when a session reconnects;
 - upserts a complete bootstrap snapshot after the workspace content changes. Receipts must not be pruned: older clients still replay the full log against them.
 

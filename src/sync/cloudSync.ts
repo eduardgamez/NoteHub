@@ -35,8 +35,8 @@ function updateQueue(update: (pending: SyncOperation[]) => SyncOperation[]) {
   queueWrites = write;
   return write;
 }
-async function queue(operation: SyncOperation) {
-  await updateQueue((pending) => pending.some((item) => item.opId === operation.opId) ? pending : [...pending, operation]);
+async function queue(operations: SyncOperation[]) {
+  await updateQueue((pending) => { const known = new Set(pending.map((item) => item.opId)); return [...pending, ...operations.filter((item) => !known.has(item.opId))]; });
 }
 let flushing: Promise<void> | null = null;
 async function flush() {
@@ -242,10 +242,11 @@ export const cloudSync = {
     client.auth.onAuthStateChange((event) => { if (event !== 'INITIAL_SESSION') window.setTimeout(() => void requestSync(true), 0); });
     await requestSync(true);
   },
-  async publish(operation: SyncOperation) {
-    if (!client) return;
+  async publish(...operations: SyncOperation[]) {
+    if (!client || !operations.length) return;
     // Queue before requesting authentication: an offline auth request must not lose the edit.
-    await queue({ ...operation, userId: operation.userId ?? await cloudSync.sessionUserId() });
+    const userId = operations.every((operation) => operation.userId) ? undefined : await cloudSync.sessionUserId();
+    await queue(operations.map((operation) => ({ ...operation, userId: operation.userId ?? userId })));
     if (navigator.onLine) await flush().catch(() => retryLater(60_000)); else setActivity('waiting');
   },
   activity: () => activity,
