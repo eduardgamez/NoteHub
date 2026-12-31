@@ -376,7 +376,7 @@ struct DismissReminderIntent: LiveActivityIntent {
 
 struct WorkoutStep: Codable, Hashable { var id: String; var exerciseId: String; var exercise: String; var number: Int; var total: Int; var weight: Double; var reps: Int; var rest: Double; var figure: String? = nil }
 /// What the app hands over: every set still to do, so the widget moves on by itself while the app sleeps.
-struct WorkoutSession: Codable { var id: String; var title: String; var startedAt: Double; var restUntil: Double?; var sets: [WorkoutStep] }
+struct WorkoutSession: Codable { var id: String; var title: String; var startedAt: Double; var restUntil: Double?; var sets: [WorkoutStep]; var restSound: Bool? = nil }
 struct WorkoutAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable { var title: String; var step: WorkoutStep?; var restUntil: Double?; var english: Bool? = nil }
     var id: String
@@ -398,6 +398,7 @@ struct WorkoutAttributes: ActivityAttributes {
     static func sync(_ next: WorkoutSession?, allowCreation: Bool) async {
         guard var workout = next else {
             session = nil; shownId = nil
+            scheduleRestNotice()
             for activity in Activity<WorkoutAttributes>.activities { await activity.end(nil, dismissalPolicy: .immediate) }
             return
         }
@@ -405,7 +406,35 @@ struct WorkoutAttributes: ActivityAttributes {
         let ticked = Set(ReminderStore.actions.filter { $0.targetId == target(workout.id) }.compactMap(\.itemId))
         workout.sets.removeAll { ticked.contains($0.id) }
         session = workout
+        scheduleRestNotice()
         await refresh(allowCreation: allowCreation)
+    }
+
+    nonisolated static let restNotice = "workout-rest"
+    /// When the notice that is scheduled, or was the last to sound, is due.
+    private static var restNoticeAt: Double? {
+        get { UserDefaults.standard.object(forKey: "notehub.workoutRestNotice") as? Double }
+        set { UserDefaults.standard.set(newValue, forKey: "notehub.workoutRestNotice") }
+    }
+    /// Sounds when the rest ends, also with the iPhone locked, unless the user turned it off.
+    private static func scheduleRestNotice() {
+        let now = Date().timeIntervalSince1970
+        let end = session.flatMap { $0.restSound == true ? $0.restUntil : nil }.flatMap { $0 > now ? $0 : nil }
+        guard end != restNoticeAt else { return }
+        // The app clears a rest as soon as it ends; the notice may still be on its way.
+        if end == nil, let last = restNoticeAt, last <= now, now - last < 3 { return }
+        restNoticeAt = end
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [restNotice])
+        center.removeDeliveredNotifications(withIdentifiers: [restNotice])
+        guard let end else { return }
+        let content = UNMutableNotificationContent()
+        content.title = Interface.text("Descanso terminado", "Rest is over")
+        content.body = session?.sets.first?.exercise ?? ""
+        content.sound = .default
+        center.add(UNNotificationRequest(identifier: restNotice, content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: end - now, repeats: false))) { error in
+            if let error { NSLog("NoteHub: could not schedule the end of the rest: %@", error.localizedDescription) }
+        }
     }
 
     static func complete(workoutId: String, setId: String) async {
@@ -413,6 +442,7 @@ struct WorkoutAttributes: ActivityAttributes {
         let step = workout.sets.remove(at: index), now = Date().timeIntervalSince1970
         workout.restUntil = step.rest > 0 ? now + step.rest : nil
         session = workout
+        scheduleRestNotice()
         ReminderStore.actions.append(ReminderAction(targetId: target(workoutId), kind: "check", itemId: setId, done: true, at: now))
         NotificationCenter.default.post(name: ReminderStore.actionsChanged, object: nil)
         await refresh(allowCreation: false)

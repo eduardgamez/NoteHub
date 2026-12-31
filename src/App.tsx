@@ -17,6 +17,7 @@ import { ProfileView } from './components/modules/ProfileView';
 import { SettingsView } from './components/modules/SettingsView';
 import { useGymDraft } from './gym/draft';
 import { useGymOn, useGymSwitch } from './gym/section';
+import { useRestSound } from './gym/restSound';
 import { watchChatLifecycle } from './lib/chatLifecycle';
 import { watchEdgeBack } from './lib/edgeBack';
 import { isProjectView, navigate } from './lib/navigate';
@@ -55,6 +56,7 @@ export function App() {
   const gymOn = useGymOn();
   const training = useGymDraft((state) => Boolean(state.workout && state.expanded)) && gymOn;
   useGymSwitch();
+  useRestSound();
   const narrow = useNarrow();
 
   useEffect(() => { void hydrate(); }, [hydrate]);
