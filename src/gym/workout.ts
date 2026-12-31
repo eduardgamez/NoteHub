@@ -1,5 +1,5 @@
 import { t } from '../i18n';
-import { lastBodyweight, setVolume } from './bodyweight';
+import { bodyShare, lastBodyweight, setVolume } from './bodyweight';
 import type { Exercise, Routine, Workout, WorkoutExerciseLog, WorkoutSet } from '../types';
 
 /** No rest between sets unless the user chooses one for the exercise. */
@@ -65,41 +65,38 @@ export function newWorkout(routine: Routine | undefined, workouts: Workout[]): W
   return { id: crypto.randomUUID(), title: routine?.name ?? t('Entrenamiento libre'), routineId: routine?.id, startedAt: new Date().toISOString(), ...(bodyweight ? { bodyweight } : {}), exercises: routine?.exercises.map((item, index) => exerciseLog(item.exerciseId, item.targetSets, item.repRange, workouts, item.restSeconds, turnOf(routine.exercises, index))) ?? [] };
 }
 export function personalRecords(exercises: Exercise[], workouts: Workout[]) {
-  const best = bestWeights(workouts);
-  return exercises.map((exercise) => ({ exercise, weight: best.get(exercise.id) ?? 0 })).filter((record) => record.weight > 0).sort((a, b) => b.weight - a.weight);
+  const best = bestSets(workouts);
+  return exercises.map((exercise) => ({ exercise, weight: best.get(exercise.id)?.weight ?? 0 })).filter((record) => record.weight > 0).sort((a, b) => b.weight - a.weight);
 }
 
-/** Heaviest completed working set per exercise. */
-export function bestWeights(workouts: Workout[]) {
-  const best = new Map<string, number>();
-  for (const workout of workouts) for (const log of workout.exercises) for (const set of log.sets) {
-    if (set.completed && set.type !== 'warmup' && set.weight > (best.get(log.exerciseId) ?? 0)) best.set(log.exerciseId, set.weight);
-  }
-  return best;
+/** Whether a set is better than the best one so far: more weight, or more repetitions with the same. Without added weight it only counts where the body is the load. */
+export function beats(exerciseId: string, set: WorkoutSet, best?: Pick<WorkoutSet, 'weight' | 'reps'>) {
+  if (!set.completed || set.type === 'warmup' || !(set.weight > 0 || set.reps > 0 && bodyShare(exerciseId) != null)) return false;
+  return !best || set.weight > best.weight || set.weight === best.weight && set.reps > best.reps;
 }
 
 /** Best set of every exercise with the day it happened, most recent first. */
 export function recordList(workouts: Workout[]) {
   const records = new Map<string, { exerciseId: string; set: WorkoutSet; date: string }>();
   for (const workout of newestFirst(workouts).reverse()) for (const log of workout.exercises) for (const set of log.sets) {
-    const best = records.get(log.exerciseId);
-    if (set.completed && set.type !== 'warmup' && set.weight > 0 && (!best || set.weight > best.set.weight || set.weight === best.set.weight && set.reps > best.set.reps)) records.set(log.exerciseId, { exerciseId: log.exerciseId, set, date: workout.startedAt });
+    if (beats(log.exerciseId, set, records.get(log.exerciseId)?.set)) records.set(log.exerciseId, { exerciseId: log.exerciseId, set, date: workout.startedAt });
   }
   return [...records.values()].sort((a, b) => b.date.localeCompare(a.date));
 }
+export function bestSets(workouts: Workout[]) { return new Map(recordList(workouts).map((record) => [record.exerciseId, record.set])); }
 
-/** Number of weight records each session set over everything logged before it. */
+/** Number of exercises in which each session beat everything logged before it. */
 export function recordCounts(workouts: Workout[]) {
-  const best = new Map<string, number>();
+  const best = new Map<string, WorkoutSet>();
   const counts = new Map<string, number>();
   for (const workout of newestFirst(workouts).reverse()) {
     let count = 0;
     // A repeated exercise can only give one record.
-    for (const exerciseId of new Set(workout.exercises.map((log) => log.exerciseId))) {
-      const top = Math.max(0, ...workout.exercises.filter((log) => log.exerciseId === exerciseId).flatMap((log) => log.sets).filter((set) => set.completed && set.type !== 'warmup').map((set) => set.weight));
+    for (const [exerciseId, top] of bestSets([workout])) {
       const before = best.get(exerciseId);
-      if (before != null && top > before) count++;
-      if (top > (before ?? 0)) best.set(exerciseId, top);
+      if (!beats(exerciseId, top, before)) continue;
+      if (before) count++;
+      best.set(exerciseId, top);
     }
     counts.set(workout.id, count);
   }

@@ -11,6 +11,7 @@ import { useWorkspace, workspaceDataFrom } from '../../store/useWorkspace';
 import { navigate, tabBehind } from '../../lib/navigate';
 import { movePage } from '../../lib/pageMotion';
 import { setGymOn, useGymOn } from '../../gym/section';
+import { useGymDraft } from '../../gym/draft';
 import { useNarrow } from '../../lib/responsive';
 import { PageHeader } from '../PageHeader';
 import { Brain, Check, ChevronRight, Laptop, Moon, RefreshCw, Save, Sun, Trash2 } from 'lucide-react';
@@ -34,6 +35,7 @@ export function SettingsView() {
   const page = useRef<HTMLElement>(null);
   useEffect(() => { if (keptPlace?.scroll) { page.current!.scrollTop = keptPlace.scroll; keptPlace.scroll = 0; } }, []);
   const gymOn = useGymOn();
+  const { restSound, setRestSound } = useGymDraft();
   const native = isNativeIOS();
   let remoteAI = native;
   try { const origin = new URL(apiUrl('/api/health'), window.location.href); remoteAI = !['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname); } catch { remoteAI = true; }
@@ -124,7 +126,7 @@ export function SettingsView() {
     <section className="settings-section column"><div className="settings-copy"><div><h2>{t('Qué puede leer la IA')}</h2><p>{t('Los cambios siempre te los propone antes.')}</p></div></div><div className="permission-grid">{([
       ['readCurrentFile', t('La nota abierta')], ['searchFiles', t('El resto de notas')], ['readProjectContext', t('La memoria de los proyectos')], ['inspectCalendar', t('Calendario y recordatorios')], ...(gymOn ? [['inspectGym', t('Gimnasio')]] : []),
     ] as Array<[keyof AIPermissions, string]>).map(([key, label]) => <label key={key}><span>{label}</span><button className={permissions[key] ? 'enabled' : ''} onClick={() => togglePermission(key)} aria-label={label} aria-pressed={permissions[key]}><i /></button></label>)}</div></section>
-    <section className="settings-section column"><div className="permission-grid"><label><span className="settings-switch"><strong>{t('Gimnasio')}</strong><small>{t('Si lo desactivas, se oculta la sección de gimnasio. Tus entrenamientos se conservan.')}</small></span><button type="button" className={gymOn ? 'enabled' : ''} aria-label={t('Mostrar el gimnasio')} aria-pressed={gymOn} onClick={() => setGymOn(!gymOn)}><i /></button></label></div>{gymOn && <WorkoutTransfer />}</section>
+    <section className="settings-section column"><div className="permission-grid"><label><span className="settings-switch"><strong>{t('Gimnasio')}</strong><small>{t('Si lo desactivas, se oculta la sección de gimnasio. Tus entrenamientos se conservan.')}</small></span><button type="button" className={gymOn ? 'enabled' : ''} aria-label={t('Mostrar el gimnasio')} aria-pressed={gymOn} onClick={() => setGymOn(!gymOn)}><i /></button></label>{gymOn && <label><span>{t('Sonido al acabar el descanso')}</span><button type="button" className={restSound ? 'enabled' : ''} aria-label={t('Sonido al acabar el descanso')} aria-pressed={restSound} onClick={() => setRestSound(!restSound)}><i /></button></label>}</div>{gymOn && <WorkoutTransfer />}</section>
     <WorkspaceBackups /><NativeSettings onServerChange={() => { setChecking(true); setServerRevision((revision) => revision + 1); }} />
     <section className="settings-section"><div className="settings-copy"><div><h2>{t('Contactar con el creador')}</h2><p>{t('¿Dudas, fallos o ideas? Escríbeme a')} <a href={`mailto:${creatorEmail}?subject=NoteHub`}>{creatorEmail}</a></p></div></div></section>
   </div></main>;

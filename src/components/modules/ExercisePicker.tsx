@@ -6,11 +6,11 @@ import { gymLabel, matchesExercise } from '../../gym/catalog';
 import { num } from '../../gym/format';
 import { useSheetKeyboard } from '../../gym/sheetKeyboard';
 import { SheetExit } from '../../lib/pageMotion';
-import type { Exercise } from '../../types';
+import type { Exercise, WorkoutSet } from '../../types';
 import { ExerciseFigure } from './ExerciseFigure';
 
 export function ExerciseList({ exercises, best, selected, onPick, onCreate }: {
-  exercises: Exercise[]; best?: Map<string, number>; selected?: string[];
+  exercises: Exercise[]; best?: Map<string, WorkoutSet>; selected?: string[];
   onPick: (exercise: Exercise) => void; onCreate: (name: string, category: string) => Exercise;
 }) {
   const [query, setQuery] = useState('');
@@ -26,11 +26,12 @@ export function ExerciseList({ exercises, best, selected, onPick, onCreate }: {
     <div className="gym-chips">{groups.map((name) => <button type="button" key={name} className={group === name ? 'active' : ''} aria-pressed={group === name} onClick={() => setGroup(group === name ? '' : name)}>{name}</button>)}</div>
     <div className="gym-list">
       {visible.map((exercise) => {
+        const record = best?.get(exercise.id);
         const chosen = selected?.includes(exercise.id);
         return <button type="button" className={`gym-row-main gym-list-row ${chosen ? 'chosen' : ''}`} aria-pressed={selected ? chosen : undefined} key={exercise.id} onClick={() => onPick(exercise)}>
           <ExerciseFigure exercise={exercise} />
           <span><strong>{exercise.name}</strong><small>{gymLabel(exercise.category)} · {gymLabel(exercise.equipment)}</small></span>
-          {selected ? <Check size={16} visibility={chosen ? undefined : 'hidden'} /> : best?.get(exercise.id) ? <em>{bodyShare(exercise.id) == null ? '' : '+'}{num(best.get(exercise.id)!)} kg</em> : null}
+          {selected ? <Check size={16} visibility={chosen ? undefined : 'hidden'} /> : record ? <em>{record.weight ? `${bodyShare(exercise.id) == null ? '' : '+'}${num(record.weight)} kg` : `${record.reps} ${t('reps')}`}</em> : null}
         </button>;
       })}
       {text && !exercises.some((exercise) => exercise.name.toLowerCase() === text) && <button type="button" className="gym-text" onClick={() => { onPick(onCreate(query.trim(), group)); setQuery(''); }}><Plus size={14} />{t`Crear «${query.trim()}»`}</button>}

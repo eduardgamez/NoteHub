@@ -20,7 +20,7 @@ import { WorkoutCalendar } from './WorkoutCalendar';
 import { bodyShare } from '../../gym/bodyweight';
 import { allExercises, exerciseCatalog, gymLabel } from '../../gym/catalog';
 import {
-  DEFAULT_REST, bestWeights, completedSets, exerciseHistory, exerciseLog, finishedWorkout, lastSetAt, newWorkout, previousSets,
+  DEFAULT_REST, beats, bestSets, completedSets, exerciseHistory, exerciseLog, finishedWorkout, lastSetAt, newWorkout, previousSets,
   recordCounts, recordList, restsBefore, routineFromWorkout, savedSet, setInTheWay, tickSet, turnOf, usualSets, weeklyTotals, workoutMinutes, workoutVolume,
 } from '../../gym/workout';
 import { useSheetKeyboard } from '../../gym/sheetKeyboard';
@@ -72,7 +72,7 @@ export function GymView() {
   const [peek, setPeek] = useState<{ workout: string; exercise: string } | null>(null);
   const exercises = useMemo(() => allExercises(state.exercises), [state.exercises]);
   const names: ExerciseMap = useMemo(() => new Map(exercises.map((exercise) => [exercise.id, exercise])), [exercises]);
-  const best = useMemo(() => bestWeights(workouts), [workouts]);
+  const best = useMemo(() => bestSets(workouts), [workouts]);
 
   // On phones the workout is a panel over this page; on wider screens it takes the page's place.
   const inPlace = narrow ? null : shown;
@@ -192,7 +192,7 @@ export function GymView() {
 }
 
 function ActiveWorkout({ names, exercises, workouts, best, onFinish, onMinimize, onExercise, onCreate }: {
-  names: ExerciseMap; exercises: Exercise[]; workouts: Workout[]; best: Map<string, number>;
+  names: ExerciseMap; exercises: Exercise[]; workouts: Workout[]; best: Map<string, WorkoutSet>;
   onFinish: () => void; onMinimize: () => void; onExercise: (id: string) => void; onCreate: (name: string, category: string) => Exercise;
 }) {
   const { workout, setWorkout, restUntil, restTotal, rest } = useGymDraft();
@@ -202,7 +202,9 @@ function ActiveWorkout({ names, exercises, workouts, best, onFinish, onMinimize,
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => keepAboveKeyboard(bar.current!.closest<HTMLElement>('.page')!), []);
   const remaining = Math.max(0, Math.round((restUntil - now) / 1000));
-  useEffect(() => { if (restUntil && !remaining) { navigator.vibrate?.(200); rest(0); } }, [restUntil, remaining, rest]);
+  // Not a moment before, or it would silence the sound.
+  const over = restUntil > 0 && now >= restUntil;
+  useEffect(() => { if (over) { navigator.vibrate?.(200); rest(0); } }, [over, rest]);
   const done = completedSets(active).length;
   const last = lastSetAt(active);
 
@@ -252,7 +254,7 @@ function BaseWeight({ exercise, onLeave, onDone }: { exercise: Exercise; onLeave
 
 /** The exercises, sets and notes of a workout, in progress or already finished. */
 function WorkoutExercises({ workout: active, names, exercises, workouts, best, finished, onChange, onExercise, onCreate, onDone }: {
-  workout: Workout; names: ExerciseMap; exercises: Exercise[]; workouts: Workout[]; best: Map<string, number>; finished?: boolean;
+  workout: Workout; names: ExerciseMap; exercises: Exercise[]; workouts: Workout[]; best: Map<string, WorkoutSet>; finished?: boolean;
   onChange: (workout: Workout) => void; onExercise: (id: string) => void; onCreate: (name: string, category: string) => Exercise; onDone?: (log: WorkoutExerciseLog) => void;
 }) {
   const [resting, setResting] = useState<string | null>(null);
@@ -314,7 +316,7 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
         {log.sets.map((set, index) => {
           if (!set.type) position++;
           const before = last[index];
-          const isRecord = set.completed && set.type !== 'warmup' && record != null && set.weight > record;
+          const isRecord = set.completed && record != null && beats(log.exerciseId, set, record);
           return <div className={`gym-set ${set.completed ? 'completed' : set.edited ? '' : 'untouched'}`} key={set.id} {...swipe}>
             <button className={`gym-set-number ${set.type ?? ''}`} aria-label={t`Tipo de serie ${index + 1}`} aria-expanded={setMenu === set.id} onClick={() => setSetMenu(setMenu === set.id ? null : set.id)}>{set.type ? typeMark[set.type] : position}</button>
             {rests.has(set.id) && <RestMark seconds={rests.get(set.id)!} />}
@@ -325,7 +327,7 @@ function WorkoutExercises({ workout: active, names, exercises, workouts, best, f
             <span className="gym-cell"><input aria-label={t`RIR serie ${index + 1}`} type="number" inputMode="decimal" min="0" max="10" step=".5" value={set.rir ?? ''} onFocus={(event) => event.target.select()}
               onChange={(event) => { const value = numberFrom(event.target); if (Number.isFinite(value) && value >= 0) changeSet(exerciseIndex, index, { rir: event.target.value === '' ? undefined : Math.min(10, Math.round(value * 2) / 2), edited: true }); }} />{before?.rir != null && before.rir !== set.rir && <small title={t('La vez anterior')}>{before.rir}</small>}</span>
             <button className="gym-check" id={`check-${set.id}`} role="checkbox" aria-checked={set.completed} aria-disabled={!finished && Boolean(setInTheWay(log.sets, index)) || undefined} aria-label={t`Completar serie ${index + 1}`} onClick={() => toggle(exerciseIndex, index)}>{isRecord ? <Trophy size={17} /> : <Check size={18} />}</button>
-            {isRecord && <p className="gym-record-note">{t('Récord:')} {num(set.weight - record!)} {t('kg más que tu mejor marca')}</p>}
+            {isRecord && <p className="gym-record-note">{t('Récord:')} {set.weight > record.weight ? `${num(set.weight - record.weight)} ${t('kg más que tu mejor marca')}` : `${set.reps - record.reps} ${set.reps - record.reps === 1 ? t('repetición más que tu mejor marca') : t('repeticiones más que tu mejor marca')}`}</p>}
             <button type="button" className="swipe-action" aria-label={t`Borrar serie ${index + 1}`} onClick={() => removeSet(exerciseIndex, index)}>{t('Borrar')}</button>
             {setMenu === set.id && <>
               <div className="gym-menu-shade" onClick={() => setSetMenu(null)} />
@@ -361,7 +363,7 @@ function WorkoutCorrection({ saved, names, exercises, workouts, onExercise, onCl
   const [minutes, setMinutes] = useState(() => saved.endedAt ? String(workoutMinutes(saved)) : '');
   const [initial] = useState({ start, minutes });
   const before = useMemo(() => workouts.filter((workout) => workout.id !== saved.id && workout.startedAt < saved.startedAt), [workouts, saved]);
-  const best = useMemo(() => bestWeights(before), [before]);
+  const best = useMemo(() => bestSets(before), [before]);
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => { const page = bar.current!.closest<HTMLElement>('.page')!; page.scrollTop = 0; return keepAboveKeyboard(page); }, []);
   const [latest] = useState(() => localMinute(new Date().toISOString()));
