@@ -192,6 +192,21 @@ struct ReminderAttributes: ActivityAttributes {
         // Updating an existing activity also works during a background notification callback.
         await syncActivities(allowCreation: canCreateActivity())
     }
+    /// Installing the app again, or updating it, moves it to another folder.
+    static var installation = Bundle.main.bundleURL.path
+    // An installation takes every activity down without the user asking for it. Those must come back,
+    // so they are forgotten here before `reconcile` takes their absence for a dismissal.
+    static func forgetActivitiesLostToInstall(live: Set<String>, now: Double) {
+        let key = "notehub.installation", previous = UserDefaults.standard.string(forKey: key)
+        guard previous != installation else { return }
+        UserDefaults.standard.set(installation, forKey: key)
+        presentations = presentations.filter { live.contains($0.value.activityId) }
+        // Versions without this check noted those losses as dismissals: the ongoing event gets one more chance.
+        if previous == nil {
+            let ongoing = Set(items.filter { $0.kind == "event" && $0.due <= now && ($0.end ?? $0.due) > now }.map(\.id))
+            dismissed = dismissed.filter { !ongoing.contains($0.key) }
+        }
+    }
     private static var syncing = false
     private static var refreshAgain = false
     private static var queuedCreation = false
@@ -205,6 +220,7 @@ struct ReminderAttributes: ActivityAttributes {
             refreshAgain = false
             queuedCreation = false
             let all = Activity<ReminderAttributes>.activities
+            forgetActivitiesLostToInstall(live: Set(all.map(\.id)), now: now)
             // Retire activities from earlier implementations (per-reminder and the single shared agenda).
             for activity in all where Slot(rawValue: activity.attributes.id) == nil {
                 await activity.end(nil, dismissalPolicy: .immediate)
