@@ -54,16 +54,40 @@ try {
     await section.getByRole('button', { name: 'Opciones del ejercicio' }).tap();
   };
 
+  // Swiping to the right goes back too; a short or vertical drag does not.
+  const touch = await page.context().newCDPSession(page);
+  const drag = async (dx, dy, shot) => {
+    const send = (type, x, y) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    await send('touchStart', 120, 500);
+    for (let step = 1; step <= 8; step++) { await send('touchMove', 120 + dx * step / 8, 500 + dy * step / 8); await page.waitForTimeout(30); }
+    if (shot) await page.screenshot({ path: join(shots, shot) });
+    await send('touchEnd'); await page.waitForTimeout(350);
+    assert.equal(await page.locator('[data-picture]').count(), 0);
+  };
+  const swipe = async (shot) => {
+    const at = await scroll();
+    await page.locator('.gym-exercise-name').nth(2).tap(); await back.waitFor(); await page.waitForTimeout(350);
+    await drag(50, 0); assert.equal(await back.count(), 1, 'short drag stays');
+    await drag(20, -200); assert.equal(await back.count(), 1, 'scrolling stays');
+    await drag(220, 0, shot); assert.equal(await back.count(), 0, 'swipe goes back');
+    assert.equal(await scroll(), at);
+  };
+
   const time = page.getByLabel('Duración', { exact: true }), rest = page.getByRole('timer', { name: 'Descanso', exact: true }).locator('strong');
   await time.waitFor();
   const before = [await seconds(time), await seconds(rest)];
   await visit('gym-peek-session.png');
   assert.ok(await seconds(time) > before[0] && await seconds(rest) < before[1], 'clocks go on');
+  await swipe('gym-swipe-back.png');
   await page.getByRole('button', { name: 'Minimizar entrenamiento' }).tap();
+  await page.getByRole('button', { name: 'Ejercicios', exact: true }).tap();
+  await page.locator('.gym-list-row').nth(3).tap(); await page.waitForTimeout(350);
+  await drag(220, 0); await page.locator('.gym-list-row').nth(3).waitFor();
   await page.getByRole('button', { name: 'Historial', exact: true }).tap();
   await page.locator('#workout-old').tap();
   await page.getByLabel('Fecha y hora').waitFor();
   await visit('gym-peek-finished.png');
+  await swipe();
   await page.getByRole('button', { name: 'Guardar', exact: true }).tap();
   const saved = await page.evaluate(async () => (await import('/src/store/useWorkspace.ts')).useWorkspace.getState().workouts[0].exercises[2]);
   assert.equal(saved.sets[1].weight, 72.5); assert.equal(saved.notes, 'Bajar más');
