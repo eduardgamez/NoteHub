@@ -729,7 +729,7 @@ h1, h2, h3 { text-wrap: balance; }
 /* Smaller to the eye, not to the finger. */
 .gym-check::after { content: ''; position: absolute; inset: -3.5px -6px; }
 .gym-check:active { transform: scale(.88); }
-.gym-check[aria-disabled] { opacity: .4; transform: none; cursor: default; }
+.gym-check[aria-disabled]:not([aria-checked='true']) { opacity: .4; transform: none; cursor: default; }
 .gym-record-note { grid-column: 1 / -1; margin: -4px 0 6px 46px; color: var(--on-soft); font-size: 14px; font-weight: 550; }
 /* Swiping a set to the left leaves the delete button in the gap (swipeRow.ts). */
 .gym-set:not(.gym-set-head) { touch-action: pan-y; }
@@ -767,7 +767,8 @@ h1, h2, h3 { text-wrap: balance; }
 .gym-records b { flex: none; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .gym-records .gym-text { margin: 0 auto; padding: 0 16px; }
 .gym-heading { margin-bottom: 0 !important; }
-.gym-transfer { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 8px; }
+.gym-transfer { margin-top: 14px; display: flex; gap: 8px; }
+.gym-transfer > .secondary-button { flex: 1 1 0; min-width: 0; max-width: 240px; padding: 0 6px; gap: 6px; white-space: nowrap; }
 .gym-superset { max-width: none !important; display: block; text-align: left !important; color: var(--muted); font-size: 13px; font-weight: 500; }
 .gym-import h2 { margin: 0; font-size: 24px; }.gym-import h3 { margin: 24px 0 4px; font-size: 17px; font-weight: 600; }
 .gym-import p { margin: 6px 0 0; color: var(--muted); font-size: 15px; }.gym-import .gym-import-total { margin-top: 14px; color: var(--text); font-size: 17px; font-weight: 550; }
