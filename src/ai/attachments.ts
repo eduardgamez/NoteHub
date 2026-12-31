@@ -1,4 +1,5 @@
 import { t } from '../i18n';
+import { imageCanvas } from '../lib/lightPhoto';
 import type { ChatAttachment, ChatMessageRecord } from '../types';
 import type { AIContextItem } from './provider';
 
@@ -13,16 +14,7 @@ function checkText(text: string): string {
 }
 
 async function imageData(source: string): Promise<string> {
-  const image = new Image();
-  await new Promise<void>((resolve, reject) => { image.onload = () => resolve(); image.onerror = () => reject(new Error(t('No se pudo leer esta imagen. Prueba con PNG, JPEG o WebP.'))); image.src = source; });
-  const scale = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(image.naturalWidth * scale)); canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-  const context = canvas.getContext('2d');
-  if (!context) throw new Error(t('No se pudo preparar la imagen.'));
-  context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height);
-  context.drawImage(image, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL('image/jpeg', .85);
+  return (await imageCanvas(source, 1600, '#fff')).toDataURL('image/jpeg', .85);
 }
 
 export async function prepareAttachment(file: File): Promise<ChatAttachment> {
