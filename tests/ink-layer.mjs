@@ -64,5 +64,18 @@ try {
   assert.equal((await strokes()).length, 0);
   for (let i = 0; i < 4; i++) await page.getByTitle('Deshacer', { exact: true }).tap();
   near(await ink(), before, 'undo brings it back');
+  // With fewer than three columns nothing scrolls sideways, not even with a drawing or a table past the edge.
+  const sideways = (type) => page.evaluate(async (type) => {
+    const { useWorkspace } = await import('/src/store/useWorkspace.ts');
+    const { makeBlock } = await import('/src/lib/blockFactory.ts');
+    const { notes } = useWorkspace.getState(), note = notes.sensitivity;
+    const blocks = [note.blocks[0], ...['p', 'q'].map((id) => ({ ...makeBlock(type, 0, 0), id, content: type === 'table' ? JSON.stringify([Array(6).fill('x')]) : 'hola', layoutGroupId: 'p', layoutColumnId: id }))];
+    const strokes = type === 'text' ? [{ id: 'far', color: '#000', width: 2, space: 'document', points: [{ x: 100, y: 300 }, { x: 1200, y: 300 }], bounds: { x: 92, y: 292, width: 1116, height: 16 } }] : [];
+    useWorkspace.setState({ notes: { ...notes, sensitivity: { ...note, blocks, strokes } } });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const view = document.querySelector('.document-viewport');
+    return [view.scrollWidth - view.clientWidth, view.scrollHeight - view.clientHeight];
+  }, type);
+  for (const type of ['table', 'text']) assert.deepEqual(await sideways(type), [0, 0], `two ${type} columns stay still`);
   console.log('Drawing layer checks passed.');
 } finally { await browser?.close(); try { process.kill(-server.pid); } catch { /* already closed */ } }
