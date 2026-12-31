@@ -5,6 +5,7 @@ import { useChatRuns, chatRunSignal, startChatRun, stopChatRun, chatProgress, se
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUp, Check, CheckCheck, ChevronDown, CircleCheck, Clock3, FileText, Lightbulb, Paperclip, Pencil, Plus, RotateCcw, Settings, Square, Trash2, X } from 'lucide-react';
 import { AIMark } from './AIMark';
+import { textDiff } from '../lib/textDiff';
 import { useChatMessageMenu } from './ChatMessageMenu';
 import { AIConfigurationError, AIQuotaError, AIUnavailableError, aiProvider, getActiveProvider, getCodexModels, getGeminiModels, getProviderStatus, isSubscriptionProvider } from '../ai/provider';
 import { ATTACHMENT_ACCEPT, MAX_ATTACHMENT_BYTES, attachmentContext, attachmentSize, prepareAttachment } from '../ai/attachments';
@@ -51,6 +52,12 @@ function effortLabel(effort: string) {
 }
 
 const chatTitle = (title: string) => title === 'New chat' ? t('Chat nuevo') : title;
+
+/** A change to the person's memory: only what changes and a little around it, with the changed words marked. */
+function MemoryChange({ before, after }: { before: string; after: string }) {
+  const diff = useMemo(() => textDiff(before, after), [before, after]);
+  return <>{(['before', 'after'] as const).map((side) => <span className="diff-row memory" key={side}><small>{side === 'before' ? t('Antes') : t('Después')}</small>{diff[side].map((part, index) => part.changed ? <mark key={index}>{part.text}</mark> : part.text)}</span>)}</>;
+}
 
 function newChatMessage(role: ChatMessageRecord['role'], content: string, sources?: ChatMessageRecord['sources']): ChatMessageRecord {
   return { id: crypto.randomUUID(), role, content, sources, createdAt: Date.now() };
@@ -634,7 +641,7 @@ export function AIChat({ global = false, compact = false }: AIChatProps) {
       {error?.threadId === threadId && <div className="ai-error"><Settings size={16} /><span>{error.message}</span>{CALENDAR_TARGET_KINDS.includes(state.pendingProposals.find((item) => item.id === error.proposalId)?.kind ?? '') && <button onClick={() => reviewChangedDeletion(error.proposalId!)}>{t('Revisar datos actuales')}</button>}{error.retryContent && !error.settings && <button onClick={() => void send(error.retryContent, true)}>{t('Reintentar')}</button>}{error.settings && <button onClick={() => state.setActiveView('settings')}>{t('Abrir Ajustes')}</button>}{error.quota && <>{compact && <button onClick={() => setModelMenuOpen(true)}>{t('Cambiar modelo')}</button>}<a href="https://ai.dev/rate-limit" target="_blank" rel="noopener noreferrer">{t('Ver cuota')}</a></>}</div>}
       {pending.length > 0 && <div className="proposal-queue"><p className="proposal-heading">{pending.length === 1 ? t('1 propuesta') : t`${pending.length} propuestas`}. {t('Nada cambia hasta que lo apruebes.')}</p>
         {pending.map((proposal) => <div className={`proposal ${proposal.kind === 'profile.update' ? 'wide-text' : ''}`} key={proposal.id}>
-          <div className="proposal-text"><small>{proposal.description}</small><strong>{proposal.title}</strong>{proposal.before && <span className="diff-row removed">{proposal.before}</span>}{!proposal.title.startsWith(proposal.after) && <span className="diff-row added">{proposal.after}</span>}</div>
+          <div className="proposal-text"><small>{proposal.description}</small><strong>{proposal.title}</strong>{proposal.kind === 'profile.update' && proposal.before && proposal.payload.value !== '' && proposal.after !== REMOVED_LINE ? <MemoryChange before={proposal.before} after={proposal.after} /> : <>{proposal.before && <span className="diff-row removed">{proposal.before}</span>}{!proposal.title.startsWith(proposal.after) && <span className="diff-row added">{proposal.after}</span>}</>}</div>
           <div className="proposal-actions"><button type="button" aria-label={t('Rechazar')} title={t('Rechazar')} onClick={() => { state.resolveProposal(proposal.id, 'rejected'); if (error?.proposalId === proposal.id) setError(null); }}><X size={19} /></button>{!['file.block.delete', ...CALENDAR_TARGET_KINDS].includes(proposal.kind) && !isGymKind(proposal.kind) && proposal.payload.value !== '' && <button type="button" aria-label={t('Modificar')} title={t('Modificar')} onClick={() => modify(proposal.id, proposal.after)}><Pencil size={17} /></button>}<button type="button" className="primary" aria-label={t('Aprobar')} title={t('Aprobar')} onClick={() => { state.resolveProposal(proposal.id, 'approved'); if ((isGymKind(proposal.kind) || [...CALENDAR_TARGET_KINDS, 'profile.update'].includes(proposal.kind)) && useWorkspace.getState().pendingProposals.find((item) => item.id === proposal.id)?.status === 'pending') setError(changedTargetError(proposal)); else if (error?.proposalId === proposal.id) setError(null); }}><Check size={19} /></button></div>
         </div>)}
         {pending.length > 1 && <div className="proposal-all"><button type="button" onClick={() => resolveAll('rejected')}>{t('Rechazar todas')}</button><button type="button" className="primary" onClick={() => resolveAll('approved')}><CheckCheck size={18} /> {t('Aprobar las')} {pending.length}</button></div>}</div>}

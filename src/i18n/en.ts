@@ -146,6 +146,8 @@ export const en: Record<string, string> = {
   "Editar mensaje": "Edit message",
   "Borrar mensaje": "Delete message",
   "Editando mensaje": "Editing message",
+  "Antes": "Before",
+  "Después": "After",
   "Cancelar edición": "Cancel editing",
   "Eliminar este mensaje": "Delete this message",
   "Reintentar desde este mensaje": "Retry from this message",
