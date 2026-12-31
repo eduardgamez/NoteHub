@@ -8,7 +8,7 @@ import { capital, format, time } from '../lib/dates';
 import type { NoteMatch } from '../lib/noteSearch';
 import { isAllDayReminder, reminderDate } from '../lib/reminderTime';
 import { searchWorkspace, type SearchResult } from '../lib/workspaceSearch';
-import { askedExercise, navigate, tabBehind } from '../lib/navigate';
+import { askExercise, navigate, tabBehind } from '../lib/navigate';
 import { movePage } from '../lib/pageMotion';
 import { useNarrow } from '../lib/responsive';
 import { useNotificationNavigation } from '../native/navigation';
@@ -69,7 +69,7 @@ export function SearchView() {
     if (result.kind === 'note') openNote(result.match);
     else if (result.kind === 'chat') openChat(result.session);
     else if (result.kind === 'exercise') {
-      askedExercise.id = result.id;
+      askExercise(result.id);
       // A workout in progress waits behind its bar instead of covering the exercise.
       useGymDraft.getState().setExpanded(false);
       navigate('gym');

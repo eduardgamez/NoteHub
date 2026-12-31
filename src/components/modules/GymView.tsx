@@ -6,7 +6,7 @@ import { useNarrow } from '../../lib/responsive';
 import { WorkoutSheet } from './WorkoutSheet';
 import { useDragRows } from '../../lib/dragRows';
 import { useSmoothList } from '../../lib/smoothList';
-import { askedExercise } from '../../lib/navigate';
+import { askExercise, askedExercise } from '../../lib/navigate';
 import { useSwipeBack } from '../../lib/swipeBack';
 import { monday } from '../../lib/dates';
 import { followWebKeyboard, keepAboveKeyboard } from '../../native/keyboard';
@@ -68,7 +68,7 @@ export function GymView() {
   const [tab, setTab] = useState<Tab>(() => askedExercise.id ? 'ejercicios' : 'entrenar');
   const [editing, setEditing] = useState<Routine | null>(null);
   const [detail, setDetail] = useState<string | null>(() => askedExercise.id || null);
-  useEffect(() => { askedExercise.id = ''; }, []);
+  useEffect(() => askExercise(''), []);
   const [correcting, setCorrecting] = useState<Workout | null>(null);
   const shown = session ? active : correcting;
   const [peek, setPeek] = useState<{ workout: string; exercise: string } | null>(null);
