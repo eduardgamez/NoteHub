@@ -14,7 +14,7 @@ import { CanvasToolbar } from './CanvasToolbar';
 import { InkLayer } from './InkLayer';
 import { isNativeIOS } from '../native/bridge';
 import { holdPage } from '../native/keyboard';
-import { documentPageWidth, documentPoint, documentRowWidth, documentSideCrop, fitDocumentScale, pageStroke, projectStroke, readDocumentLayout, readDocumentScale, scalePoints, strokeIntersectsRect, strokesBox, type DocumentLayout, type DocumentRect } from '../lib/documentInk';
+import { documentPageWidth, documentPoint, documentRowWidth, documentSideCrop, fitDocumentScale, pageStroke, projectStroke, readDocumentLayout, readDocumentScale, scalePoints, strokeIntersectsRect, strokesBox, strokesToPin, type DocumentLayout, type DocumentRect } from '../lib/documentInk';
 
 const isTextField = (element: Element | null): element is HTMLElement => element instanceof HTMLElement && (element.isContentEditable || element.tagName === 'TEXTAREA' || element.tagName === 'INPUT');
 
@@ -100,19 +100,17 @@ export function CanvasWorkspace() {
   useEffect(() => { setSelectedStrokeIds([]); setMarquee(null); setInkEdit(null); marqueeRef.current = null; inkEditRef.current = null; dragRef.current = null; setDragging(null); }, [note.id]);
 
   // Drawings used to hang from a block. Once the page has settled they are
-  // fixed where they are seen, and from then on no block moves them.
+  // fixed where they are seen, and from then on no block moves them. The block
+  // each one is noted next to, which is what the AI is told, is kept up to date.
   useEffect(() => {
-    if (!note.strokes.some((stroke) => stroke.space !== 'document') || !note.blocks.every((block) => layout[block.id])) return;
+    if (!note.strokes.length || !note.blocks.every((block) => layout[block.id])) return;
     let timer = 0;
     const pin = () => {
       const page = pageRef.current;
       if (!page) return;
       if (document.fonts?.status === 'loading' || [...page.querySelectorAll('img')].some((image) => !image.complete)) { timer = window.setTimeout(pin, 400); return; }
-      const now = readDocumentLayout(page);
-      useWorkspace.getState().pinStrokes(note.id, note.strokes.filter((stroke) => stroke.space !== 'document').flatMap((stroke) => {
-        const placed = projectStroke(stroke, note.blocks, now);
-        return placed ? [pageStroke(placed, note.blocks, now)] : [];
-      }));
+      const pinned = strokesToPin(note.strokes, note.blocks, readDocumentLayout(page));
+      if (pinned.length) useWorkspace.getState().pinStrokes(note.id, pinned);
     };
     timer = window.setTimeout(pin, 400);
     return () => window.clearTimeout(timer);

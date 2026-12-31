@@ -1,7 +1,8 @@
 import type { Note } from '../types';
 
 function cacheKey(note: Note, regionId: string) {
-  const source = JSON.stringify(note.strokes);
+  // Only what is drawn counts, not the block it is noted next to.
+  const source = JSON.stringify(note.strokes.map(({ id, points }) => [id, points]));
   let hash = 2166136261;
   for (let index = 0; index < source.length; index++) hash = Math.imul(hash ^ source.charCodeAt(index), 16777619);
   return `notehub-ai-ink-text-v1:${regionId}:${(hash >>> 0).toString(16)}`;

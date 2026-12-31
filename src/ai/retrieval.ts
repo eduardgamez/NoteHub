@@ -132,6 +132,7 @@ export function readWorkspaceFiles(data: WorkspaceStateData, noteIds: string[], 
       const transcript = getInkTranscript(note, `${note.id}:ink`);
       ink.push(`${note.id}:ink type=drawing strokes=${unanchoredInk.length} (visual content not included in preview)${transcript ? ` handwriting=${JSON.stringify(transcript.slice(0, 120))}` : ''}`);
     }
+    if (ink.length > 1) ink.push('(Ink is listed by its nearest block: entries may be parts of one drawing, not separate drawings.)');
     return [{ id: note.id, type: 'file-outline', content: `Title: ${note.title}; project: ${note.projectId}; folder: ${note.folderId ?? 'none'}\n${[...blocks, ...ink].join('\n') || '(empty file)'}` }];
   });
 }
