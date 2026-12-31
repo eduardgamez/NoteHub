@@ -154,6 +154,7 @@ h1, h2, h3 { text-wrap: balance; }
 .search-field button { width: 38px; height: 38px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--muted); }
 .search-field:focus-within, .gym-search:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }
 .search-results { margin-top: 14px; }
+.search-results .ai-mark { width: 19px; flex: none; display: grid; place-items: center; font-size: 15px !important; color: var(--muted); }
 @media (hover: hover) { :is(.project-item:not(.editing), .continue-note button, .search-results button, .settings-link, .gym-list-row):hover { background: linear-gradient(var(--hover), var(--hover)) center / calc(100% + 24px) no-repeat; box-shadow: 0 0 0 0 transparent; } }
 
 /* ---- Project tree ---- */
@@ -193,6 +194,9 @@ h1, h2, h3 { text-wrap: balance; }
 .project-context-menu button, .gym-menu button { min-height: 42px; padding: 0 12px; display: flex; align-items: center; gap: 11px; border: 0; border-radius: 12px; background: transparent; color: inherit; font-size: 15px; text-align: left; cursor: pointer; }
 .project-context-menu button:hover, .gym-menu button:is(:hover, .active) { background: var(--hover); }
 .project-context-menu .danger, .gym-menu .danger { color: var(--red); }
+.project-context-menu.places { width: 260px; max-height: 60vh; overflow-y: auto; overscroll-behavior: contain; }
+.places button { flex: none; }.places i { width: 15px; font-style: normal; text-align: center; }.places span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.places button:disabled { color: var(--muted); cursor: default; }.places svg { flex: none; }
 .project-context-divider { height: 1px; margin: 5px 10px; background: var(--line); }
 
 /* ---- Calendar ---- */
