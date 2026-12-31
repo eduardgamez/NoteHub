@@ -21,6 +21,8 @@ struct ReminderLiveActivity: Widget {
         let from = formatter.string(from: Date(timeIntervalSince1970: start)), to = formatter.string(from: Date(timeIntervalSince1970: end))
         return Interface.text("de \(from) a \(to)", "\(from) to \(to)", inEnglish: state.english ?? false)
     }
+    /// The same visible gap above the text, between the text and the boxes, and below the boxes.
+    private func gap(compact: Bool) -> CGFloat { compact ? 9 : 12 }
     private func heading(_ state: ReminderAttributes.ContentState, compact: Bool, remainingTasks: Int) -> some View {
         HStack(alignment: .center, spacing: 10) {
             if state.kind != "event" {
@@ -55,8 +57,10 @@ struct ReminderLiveActivity: Widget {
                     .accessibilityLabel(Interface.text("\(remainingTasks) tareas más en NoteHub", "\(remainingTasks) more tasks in NoteHub", inEnglish: state.english ?? false))
             }
         }
-        .padding(.vertical, compact ? 8 : 12)
-        .frame(minHeight: compact ? 36 : 44, alignment: .center)
+        // A line of text already carries empty space above its capitals and below its baseline: take it off the gap.
+        .padding(.top, gap(compact: compact) - (state.kind == "event" ? 2.5 : 4))
+        .padding(.bottom, gap(compact: compact) - (state.kind == "event" && eventHours(state) != nil ? 3 : 4))
+        .frame(minHeight: state.checklist.isEmpty ? 44 : nil, alignment: .center)
     }
     private func cardContent(_ state: ReminderAttributes.ContentState, targetId: String, taskLimit: Int, columns: Int = 1, compact: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -72,7 +76,7 @@ struct ReminderLiveActivity: Widget {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, contentInset)
-        .padding(.bottom, state.checklist.isEmpty ? 0 : compact ? 6 : 10)
+        .padding(.bottom, taskLimit == 0 ? 0 : gap(compact: compact) - 1)
     }
     private func lockScreenCard(_ state: ReminderAttributes.ContentState, targetId: String) -> some View {
         VStack(spacing: 0) {
