@@ -96,7 +96,7 @@ describe('gym proposals', () => {
     expect(approve('move')).toBe('approved');
     const saved = (id: string) => useWorkspace.getState().workouts.find((item) => item.id === id)!.exercises;
     expect(saved('w1')).toEqual([{ ...data().workouts[0].exercises[0], exerciseId: incline }]);
-    expect(saved('both').map((log) => [log.exerciseId, log.notes, log.sets.map((set) => set.id)])).toEqual([[incline, 'nota', ['x-w', 'x-a', 'x-b', 'y-w', 'y-a', 'y-b']]]);
+    expect(saved('both').map((log) => [log.exerciseId, log.notes, log.sets.map((set) => set.id)])).toEqual([[incline, 'nota', ['x-w', 'x-a', 'x-b']], [incline, 'nota', ['y-w', 'y-a', 'y-b']]]);
     expect(saved('w3')[0].exerciseId).toBe(bench);
     expect(useWorkspace.getState().workouts).toHaveLength(6);
 
@@ -158,7 +158,6 @@ describe('gym proposals', () => {
       ['gym.workout.save', { title: 'X', startedAt: 'ayer', exercises: [{ exercise: 'Sentadilla', sets }] }],
       ['gym.workout.save', { title: 'X', startedAt: '2099-01-01T10:00:00Z', exercises: [{ exercise: 'Sentadilla', sets }] }],
       ['gym.workout.save', { title: 'X', startedAt: '2026-11-01', exercises: [{ exercise: 'Sentadilla', sets: [{ weight: -5, reps: 5 }] }] }],
-      ['gym.workout.save', { title: 'X', startedAt: '2026-11-01', exercises: [{ exercise: 'Sentadilla', sets }, { exercise: 'sentadilla', sets }] }],
       ['gym.exercise.move', { exercise: 'Press de banca', to: 'press de banca' }], ['gym.exercise.move', { exercise: 'Curl martillo', to: 'Press de banca' }], ['gym.exercise.move', { exercise: 'Press de banca', to: 'Curl marciano' }], ['gym.exercise.move', { exercise: 'Press de banca', to: 'Sentadilla', since: 'ayer' }],
     ];
     for (const [kind, payload] of wrong) expect(() => prepare(kind, payload), JSON.stringify(payload)).toThrow(GymProposalError);

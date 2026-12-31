@@ -1,4 +1,4 @@
-const FIELDS = 'input, textarea, select, .sliding-set, .modal-backdrop';
+const OWN_DRAG = 'input, textarea, select, .sliding-set, .gym-grip, .modal-backdrop';
 
 /**
  * Drags a panel that came up from the bottom back down to leave it. Its `head` always takes the drag. From the rest it has to start with
@@ -18,7 +18,7 @@ export function watchSheetDrag(panel: HTMLElement, head: string, leave: () => vo
     if (drag) settle();
     drag = press = null;
     const target = event.target, touch = event.touches[0];
-    if (event.touches.length !== 1 || !(target instanceof Element) || !panel.contains(target) || target.closest(FIELDS)) return;
+    if (event.touches.length !== 1 || !(target instanceof Element) || !panel.contains(target) || target.closest(OWN_DRAG)) return;
     const onHead = Boolean(target.closest(head)), list = target.closest('.page');
     const writing = document.activeElement instanceof HTMLElement && document.activeElement.matches('input, textarea') && panel.contains(document.activeElement);
     if (!onHead && (writing || !list || list.scrollTop > 0)) return;

@@ -78,5 +78,17 @@ try {
     return [view.scrollWidth - view.clientWidth, view.scrollHeight - view.clientHeight, Math.round(box.left - (view.clientWidth - box.right))];
   }, type);
   for (const type of ['table', 'text']) assert.deepEqual(await sideways(type), [0, 0, 0], `two ${type} columns stay still, with equal margins`);
+  // Tapping an empty part of the page writes nowhere, and stops the writing.
+  await page.evaluate(async () => (await import('/src/store/useWorkspace.ts')).useWorkspace.getState().setTool('select'));
+  const writing = () => page.evaluate(() => Boolean(document.activeElement?.isContentEditable || window.getSelection().anchorNode?.parentElement?.closest('[contenteditable=true]')));
+  const text = page.locator('[data-block-id=p] [contenteditable=true]').first(), { y: top, height } = await text.boundingBox();
+  for (const press of [(x, y) => page.touchscreen.tap(x, y), (x, y) => page.mouse.click(x, y)]) for (const gap of [12, 60, 300]) {
+    await press(120, top + height + gap);
+    assert.equal(await writing(), false, `nothing is written from a gap ${gap}px below`);
+    await press(30, top + height / 2);
+    assert.equal(await writing(), true, 'a text block is written in');
+    await press(120, top + height + gap);
+    assert.equal(await writing(), false, 'and a tap outside stops it');
+  }
   console.log('Drawing layer checks passed.');
 } finally { await browser?.close(); try { process.kill(-server.pid); } catch { /* already closed */ } }

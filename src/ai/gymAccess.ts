@@ -2,7 +2,7 @@ import { locale, t } from '../i18n';
 import { lastBodyweight, setVolume } from '../gym/bodyweight';
 import { allExercises, exerciseId, exerciseKey as key, gymLabel, libraryId } from '../gym/catalog';
 import { recognize } from '../gym/transfer/exerciseNames';
-import { completedSets, moveExercise, newWorkout, oneRepMax, workoutMinutes, workoutVolume } from '../gym/workout';
+import { completedSets, moveExercise, newWorkout, oneRepMax, turnOf, workoutMinutes, workoutVolume } from '../gym/workout';
 import type { Exercise, Routine, RoutineExercise, Workout, WorkoutExerciseLog, WorkoutSet, WorkoutSetType, WorkspaceStateData } from '../types';
 import { localISO } from './currentTime';
 import type { AIContextItem, ProviderProposal } from './provider';
@@ -28,10 +28,9 @@ function workoutText(workout: Workout, exercises: Exercise[]) {
 export function gymOverview(data: GymData, active: Workout | null = null): AIContextItem {
   const exercises = allExercises(data.exercises);
   const used = new Map<string, { sessions: number; last: string }>();
-  for (const workout of newestFirst(data.workouts)) for (const log of workout.exercises) {
-    if (!log.sets.some((set) => set.completed)) continue;
-    const entry = used.get(log.exerciseId);
-    if (entry) entry.sessions++; else used.set(log.exerciseId, { sessions: 1, last: localDay(workout.startedAt) });
+  for (const workout of newestFirst(data.workouts)) for (const id of new Set(workout.exercises.filter((log) => log.sets.some((set) => set.completed)).map((log) => log.exerciseId))) {
+    const entry = used.get(id);
+    if (entry) entry.sessions++; else used.set(id, { sessions: 1, last: localDay(workout.startedAt) });
   }
   const muscles = new Map<string, string[]>();
   exercises.forEach((exercise) => { const muscle = gymLabel(exercise.category); muscles.set(muscle, [...(muscles.get(muscle) ?? []), exercise.name]); });
@@ -179,18 +178,19 @@ export function prepareGymProposal(data: GymData, proposal: ProviderProposal, op
     needed.set(exercise.id, exercise);
     return exercise.id;
   }
-  function entries<T>(value: unknown, build: (source: Fields, id: string) => T): T[] {
+  function entries<T>(value: unknown, build: (source: Fields, id: string, turn: number) => T): T[] {
     if (!Array.isArray(value) || !value.length || value.length > 40) throw new GymProposalError('exercises must be a list of 1 to 40 exercises.');
-    const seen = new Set<string>();
-    return value.map((item) => { const source = fields(item), id = resolve(source); if (seen.has(id)) throw new GymProposalError('Each exercise can appear only once; put all its sets together.'); seen.add(id); return build(source, id); });
+    const found = value.map((item) => ({ source: fields(item), exerciseId: resolve(fields(item)) }));
+    return found.map(({ source, exerciseId }, index) => build(source, exerciseId, turnOf(found, index)));
   }
   function logs(value: unknown, previous: Workout | null | undefined, completedByDefault: boolean): WorkoutExerciseLog[] {
-    return entries(value, (source, id) => {
-      const old = previous?.exercises.find((log) => log.exerciseId === id);
+    return entries(value, (source, id, turn) => {
+      // A repeated exercise keeps what its own turn had.
+      const old = previous?.exercises.filter((log) => log.exerciseId === id)[turn];
       if (!Array.isArray(source.sets) || !source.sets.length || source.sets.length > 50) throw new GymProposalError('sets must be a list of 1 to 50 sets.');
       const rest = source.restSeconds === undefined ? old?.restSeconds : number(source.restSeconds, 'restSeconds', 0, 1800);
       const notes = typeof source.notes === 'string' ? source.notes.trim() : old?.notes;
-      return { exerciseId: id, ...(old?.superset != null ? { superset: old.superset } : {}), ...(rest != null ? { restSeconds: rest } : {}), ...(notes ? { notes } : {}), sets: source.sets.map((item, index): WorkoutSet => {
+      return { ...(old?.id ? { id: old.id } : {}), exerciseId: id, ...(old?.superset != null ? { superset: old.superset } : {}), ...(rest != null ? { restSeconds: rest } : {}), ...(notes ? { notes } : {}), sets: source.sets.map((item, index): WorkoutSet => {
         const set = fields(item), before = old?.sets[index];
         const type = set.type === undefined || set.type === null || set.type === 'normal' ? undefined : set.type;
         if (type !== undefined && type !== 'warmup' && type !== 'failure' && type !== 'drop') throw new GymProposalError('Set type must be warmup, failure or drop.');
@@ -232,7 +232,7 @@ export function prepareGymProposal(data: GymData, proposal: ProviderProposal, op
     if (!affected.length) throw new GymProposalError(`No saved workout has ${JSON.stringify(source.name)} in that period.`);
     const count = (workouts: Workout[]) => [from, to].map((id) => {
       const logs = workouts.flatMap((workout) => workout.exercises.filter((log) => log.exerciseId === id));
-      return t`${nameOf(library, id)}: ${logs.length} entrenos, ${logs.reduce((sum, log) => sum + log.sets.length, 0)} series`;
+      return t`${nameOf(library, id)}: ${workouts.filter((workout) => workout.exercises.some((log) => log.exerciseId === id)).length} entrenos, ${logs.reduce((sum, log) => sum + log.sets.length, 0)} series`;
     }).join('\n');
     const dates = affected.map((workout) => workout.startedAt).sort(), shown = (iso: string) => new Date(iso).toLocaleDateString(locale, { dateStyle: 'medium' });
     return done(count(affected), `${count(affected.map((workout) => moveExercise(workout, from, to, swap)))}\n${shown(dates[0])} – ${shown(dates.at(-1)!)}`, { move: { from, to, swap, workoutIds: affected.map((workout) => workout.id) } });
@@ -246,8 +246,8 @@ export function prepareGymProposal(data: GymData, proposal: ProviderProposal, op
     const routine: Routine = {
       id: current?.id ?? crypto.randomUUID(),
       name: payload.name === undefined && current ? current.name : text(payload.name, 'name', 120),
-      exercises: payload.exercises === undefined && current ? current.exercises : entries(payload.exercises, (source, id): RoutineExercise => {
-        const rest = source.restSeconds === undefined ? current?.exercises.find((item) => item.exerciseId === id)?.restSeconds : number(source.restSeconds, 'restSeconds', 0, 1800);
+      exercises: payload.exercises === undefined && current ? current.exercises : entries(payload.exercises, (source, id, turn): RoutineExercise => {
+        const rest = source.restSeconds === undefined ? current?.exercises.filter((item) => item.exerciseId === id)[turn]?.restSeconds : number(source.restSeconds, 'restSeconds', 0, 1800);
         return { exerciseId: id, targetSets: number(source.targetSets, 'targetSets', 1, 20), repRange: text(typeof source.repRange === 'number' ? String(source.repRange) : source.repRange, 'repRange', 20), ...(rest != null ? { restSeconds: rest } : {}) };
       }),
     };

@@ -165,6 +165,7 @@ h1, h2, h3 { text-wrap: balance; }
 .project-tree-empty { padding: 20px; color: var(--muted); }
 .tree-item-entry { position: relative; display: flex; align-items: center; }
 .tree-document, .tree-folder-row { flex: 1; min-width: 0; min-height: 44px; padding: 0 44px 0 10px; display: flex; align-items: center; gap: 11px; border: 0; border-radius: 12px; background: transparent; color: var(--text); font-size: 15.5px; text-align: left; }
+:is(button.project-item, .tree-document, .tree-folder-row) { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .tree-document svg { flex: none; color: var(--muted); }
 .tree-document span, .tree-folder-row strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tree-document.active { background: var(--accent-soft); color: var(--on-soft); font-weight: 600; }
@@ -180,9 +181,12 @@ h1, h2, h3 { text-wrap: balance; }
   .tree-item-more { opacity: 0; }
   .tree-item-entry:hover .tree-item-more, .tree-item-more:is(.open, :focus-visible) { opacity: 1; }
 }
-.project-page { padding: 10px 10px calc(130px + var(--safe-b)); }
+.project-page { padding: 0 10px calc(130px + var(--safe-b)); }
+/* The arrow, the two buttons and the project's name stay in view. */
+.project-page .project-sidebar-heading { position: sticky; z-index: 7; top: 0; height: 74px; margin: 0 -10px; padding: 10px 18px 0 16px; background: var(--panel); }
 .project-page .project-sidebar-heading strong { visibility: hidden; }
-.project-page .project-tree { padding: 0 10px; overflow: visible; }
+.project-page .project-tree { flex: none; padding: 0 10px; overflow: visible; }
+.project-page .project-tree h1 { position: sticky; z-index: 6; top: 74px; margin: 0 -20px; padding: 4px 20px 14px; background: var(--panel); overflow-wrap: anywhere; }
 .project-page :is(.tree-document, .tree-folder-row) { min-height: 52px; font-size: 17px; }
 .project-context-menu, .gym-menu { z-index: 320; min-width: 200px; padding: 6px; display: flex; flex-direction: column; border-radius: 18px; background: var(--panel-raised); box-shadow: var(--shadow); color: var(--text); animation: pop .14s var(--ease); transform-origin: top left; }
 .project-context-menu { position: fixed; }
@@ -647,8 +651,9 @@ h1, h2, h3 { text-wrap: balance; }
 .gym-row .gym-pill { background: var(--accent-soft); color: var(--on-soft); }
 .gym-icon { flex: none; width: 40px; height: 40px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--muted); }
 .gym-icon svg { width: 20px; height: 20px; }
+.gym-rest-button:is(.on, [aria-expanded='true']) { color: var(--accent); }
 :is(.gym-app, .gym-sheet) button:disabled { opacity: .35; }
-.gym-row { display: flex; align-items: center; gap: 14px; border-bottom: 1px solid var(--line); }
+.gym-row { position: relative; display: flex; align-items: center; gap: 14px; border-bottom: 1px solid var(--line); }
 .gym-row-main { flex: 1; min-width: 0; min-height: 70px; padding: 12px 0; border: 0; background: transparent; color: var(--text); text-align: left; }
 .gym-row-main strong { display: block; font-size: 17px; font-weight: 550; letter-spacing: -.01em; }
 .gym-row-main small, .gym-detail-head small { display: block; margin-top: 4px; overflow: hidden; color: var(--muted); font-size: 14.5px; text-overflow: ellipsis; white-space: nowrap; }
@@ -675,7 +680,7 @@ h1, h2, h3 { text-wrap: balance; }
 .gym-session-head input { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0 !important; background: transparent; color: var(--text); font-size: 28px; font-weight: 650; letter-spacing: -.03em; }
 .gym-exercise { margin-top: 20px; }
 .gym-exercise-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.gym-exercise-name { min-width: 0; padding: 0; display: flex; align-items: center; gap: 12px; border: 0; background: transparent; color: var(--text); font-size: 18px; font-weight: 600; letter-spacing: -.015em; text-align: left; }
+.gym-exercise-name { min-width: 0; margin-right: auto; padding: 0; display: flex; align-items: center; gap: 12px; border: 0; background: transparent; color: var(--text); font-size: 18px; font-weight: 600; letter-spacing: -.015em; text-align: left; }
 .gym-app .gym-note { width: 100%; padding: 4px 0 2px; display: block; border: 0; outline: 0 !important; background: transparent; color: var(--text-soft); font-size: 15px; resize: none; }
 .gym-column > .gym-note { margin-top: 14px; }
 .gym-bodyweight { min-height: 38px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--text-soft); font-size: 15px; }
@@ -733,12 +738,12 @@ h1, h2, h3 { text-wrap: balance; }
 .gym-check:active { transform: scale(.88); }
 .gym-check[aria-disabled]:not([aria-checked='true']) { opacity: .4; transform: none; cursor: default; }
 .gym-record-note { grid-column: 1 / -1; margin: -4px 0 6px 46px; color: var(--on-soft); font-size: 14px; font-weight: 550; }
-/* Swiping a set to the left leaves the delete button in the gap (swipeRow.ts). */
-.gym-set:not(.gym-set-head) { touch-action: pan-y; }
-.gym-set[data-swiped] { transform: translateX(calc(-1 * var(--swipe, 0px))); transition: background .18s, transform .22s var(--ease); }
+/* Swiping a set or a routine to the left leaves the delete button in the gap (swipeRow.ts). */
+.gym-set:not(.gym-set-head), .gym-row { touch-action: pan-y; }
+:is(.gym-set, .gym-row)[data-swiped] { transform: translateX(calc(-1 * var(--swipe, 0px))); transition: background .18s, transform .22s var(--ease); }
 .swipe-action { position: absolute; top: 3px; bottom: 3px; left: calc(100% + 4px); width: calc(var(--swipe, 0px) - 4px); padding: 0; overflow: hidden; visibility: hidden; border: 0; border-radius: 12px; background: var(--red); color: #fff; font-size: 15px; font-weight: 600; white-space: nowrap; transition: width .22s var(--ease); }
-.gym-set[data-swiped] .swipe-action { visibility: visible; }
-.gym-set[data-swiping], .gym-set[data-swiping] .swipe-action { transition: none; }
+:is(.gym-set, .gym-row)[data-swiped] .swipe-action { visibility: visible; }
+:is(.gym-set, .gym-row)[data-swiping], :is(.gym-set, .gym-row)[data-swiping] .swipe-action { transition: none; }
 .gym-menu-shade { position: fixed; z-index: 20; inset: 0; }
 .gym-menu { position: absolute; z-index: 21; top: 39px; left: 6px; }
 .gym-restbar { position: sticky; z-index: 6; bottom: calc(14px + var(--safe-b)); margin: auto auto 0; padding: 6px; display: flex; align-items: center; gap: 6px; overflow: hidden; border-radius: 30px; background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow); animation: rise .2s var(--ease); }
@@ -807,6 +812,8 @@ h1, h2, h3 { text-wrap: balance; }
 .gym-chart-range { margin-bottom: 20px; display: flex; justify-content: space-between; color: var(--muted); font-size: 13.5px; }
 .gym-figure { flex: none; width: 46px; height: 46px; display: grid; place-items: center; overflow: hidden; border-radius: 50%; background: var(--figure); color: #7a827e; box-shadow: inset 0 0 0 1px var(--line); }
 .gym-figure picture { width: 100%; height: 100%; display: block; }.gym-figure img { width: 100%; height: 100%; padding: 4px; display: block; object-fit: contain; }
+.gym-routine-figures { height: 36px; margin-top: 8px; display: flex; gap: 6px; overflow: hidden; }
+.gym-routine-figures .gym-figure { width: 36px; height: 36px; font-size: 13px; font-weight: 600; }
 .gym-list-row .gym-figure { width: 56px; height: 56px; }
 .gym-entry-line .gym-figure { width: 34px; height: 34px; }.gym-entry-line .gym-figure + span { flex: 1; min-width: 0; }
 .gym-routine-line .gym-figure { width: 38px; height: 38px; margin-right: 10px; display: inline-grid; vertical-align: middle; }
@@ -820,7 +827,11 @@ h1, h2, h3 { text-wrap: balance; }
 .gym-sheet-foot { padding: 12px 20px calc(14px + var(--safe-b)); display: flex; align-items: center; justify-content: flex-end; gap: 20px; border-top: 1px solid var(--line); }
 .gym-sheet-foot .danger { margin-right: auto; }
 .gym-sheet .gym-session-head { margin-bottom: 16px; }.gym-sheet .gym-session-head input { font-size: 24px; }
-.gym-routine-line { min-height: 50px; display: grid; grid-template-columns: minmax(0, 1fr) 52px 72px 34px 34px; align-items: center; gap: 6px; font-size: 15px; }
+.gym-routine-line { min-height: 50px; display: grid; grid-template-columns: minmax(0, 1fr) 48px 66px 34px 26px; align-items: center; gap: 6px; font-size: 15px; }
+.gym-grip { flex: none; width: 34px; height: 46px; margin-right: -8px; padding: 0; display: grid; place-items: center; border: 0; background: transparent; color: var(--faint); cursor: grab !important; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+[data-sorting] { user-select: none; -webkit-user-select: none; }
+[data-sorting] > [data-row]:not([data-dragged]) { transition: transform .18s var(--ease); }
+[data-row][data-dragged] { position: relative; z-index: 2; border-radius: 14px; background: var(--panel); box-shadow: 0 0 0 6px var(--panel), 0 4px 18px 6px rgb(0 0 0 / .16); }
 .gym-routine-line.gym-set-head { min-height: 24px; font-size: 13.5px; }
 .gym-routine-line input { height: 38px; font-size: 16px; }.gym-routine-line .gym-icon { width: 34px; }
 .gym-routine-line > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

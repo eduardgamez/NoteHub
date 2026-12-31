@@ -1,7 +1,6 @@
 import { t } from '../../i18n';
 import type { Exercise, Workout } from '../../types';
 import { exerciseId, exerciseKey } from '../catalog';
-import { joinLogs } from '../workout';
 import { chooseName, equipmentOf, recognize } from './exerciseNames';
 import type { ImportedFile, ImportedWorkout } from './formats';
 
@@ -52,8 +51,8 @@ export function applyPlan(plan: ImportPlan, pairing: Pairing, exercises: Exercis
   }
   const workouts = plan.workouts.map(({ id, title, start, end, notes, exercises: logs }): Workout => {
     let count = 0;
-    const joined = joinLogs(logs.map((log) => ({ exerciseId: target.get(log.name)!, ...(log.superset != null ? { superset: log.superset } : {}), ...(log.notes ? { notes: log.notes } : {}), sets: log.sets.map((set) => ({ ...set, id: `${id}-${++count}`, completed: true })) })));
-    return { id, title: title || t('Entrenamiento libre'), startedAt: start.toISOString(), ...(end ? { endedAt: end.toISOString() } : {}), ...(notes ? { notes } : {}), exercises: joined };
+    const entries = logs.map((log) => ({ exerciseId: target.get(log.name)!, ...(log.superset != null ? { superset: log.superset } : {}), ...(log.notes ? { notes: log.notes } : {}), sets: log.sets.map((set) => ({ ...set, id: `${id}-${++count}`, completed: true })) }));
+    return { id, title: title || t('Entrenamiento libre'), startedAt: start.toISOString(), ...(end ? { endedAt: end.toISOString() } : {}), ...(notes ? { notes } : {}), exercises: entries };
   });
   return { workouts, exercises: [...changed.values()] };
 }

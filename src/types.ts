@@ -119,11 +119,12 @@ export interface Exercise {
   importNames?: string[];
 }
 
-export interface RoutineExercise { exerciseId: string; targetSets: number; repRange: string; restSeconds?: number }
+/** An exercise can appear several times, each on its own; `id` tells them apart. Older ones have none. */
+export interface RoutineExercise { id?: string; exerciseId: string; targetSets: number; repRange: string; restSeconds?: number }
 export interface Routine { id: string; name: string; exercises: RoutineExercise[] }
 export type WorkoutSetType = 'warmup' | 'failure' | 'drop';
 export interface WorkoutSet { id: string; reps: number; weight: number; rir?: number; completed: boolean; /** When it was ticked, only for sets done in a live session. */ completedAt?: string; type?: WorkoutSetType; edited?: boolean; metrics?: Record<string, number> }
-export interface WorkoutExerciseLog { exerciseId: string; sets: WorkoutSet[]; notes?: string; restSeconds?: number; /** Exercises of a workout with the same number were done as a superset. */ superset?: number }
+export interface WorkoutExerciseLog { /** Like the one of a routine exercise. */ id?: string; exerciseId: string; sets: WorkoutSet[]; notes?: string; restSeconds?: number; /** Exercises of a workout with the same number were done as a superset. */ superset?: number }
 export interface Workout {
   id: string;
   routineId?: string;

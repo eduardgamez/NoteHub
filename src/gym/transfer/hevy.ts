@@ -32,7 +32,7 @@ const round = (value: number) => Math.round(value * 100) / 100;
 function read(header: string[], rows: string[][]) {
   const at = new Map(header.map((name, index) => [name, index]));
   const workouts = new Map<string, ImportedWorkout>();
-  let skipped = 0;
+  let skipped = 0, before = -1;
   for (const row of rows) {
     const text = (name: string) => row[at.get(name) ?? -1]?.trim() ?? '';
     const number = (name: string, scale = 1) => { const raw = text(name), value = Number(raw.replace(',', '.')); return raw && Number.isFinite(value) && value >= 0 ? value * scale : undefined; };
@@ -50,10 +50,13 @@ function read(header: string[], rows: string[][]) {
     }
     const superset = /^\d+$/.test(text('superset_id')) ? Number(text('superset_id')) : undefined;
     let log = workout.exercises.at(-1);
-    if (log?.name !== exercise || log.superset !== superset) {
+    // The numbers of the sets start again when the same exercise is repeated right after.
+    const index = number('set_index') ?? before + 1;
+    if (log?.name !== exercise || log.superset !== superset || index < before) {
       log = { name: exercise, ...(superset != null ? { superset } : {}), ...(text('exercise_notes') ? { notes: text('exercise_notes') } : {}), sets: [] };
       workout.exercises.push(log);
     }
+    before = index;
     const type = setTypes[text('set_type').toLowerCase().replace(/[^a-z]/g, '')], rpe = number('rpe');
     const metrics = { ...(distance ? { distance_km: round(distance) } : {}), ...(duration ? { duration_seconds: duration } : {}) };
     log.sets.push({ weight: round(weight ?? 0), reps: Math.floor(reps ?? 0), ...(rpe && rpe <= 10 ? { rir: 10 - rpe } : {}), ...(type ? { type } : {}), ...(Object.keys(metrics).length ? { metrics } : {}) });

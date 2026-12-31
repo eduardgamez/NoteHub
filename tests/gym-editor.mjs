@@ -14,7 +14,8 @@ try {
  for (let i = 0; ; i++) { try { await page.goto('http://127.0.0.1:5192'); break; } catch (error) { if (i >= 20) throw error; await new Promise((resolve) => setTimeout(resolve, 250)); } }
  await page.locator('.app-frame').waitFor();
  const store = () => page.evaluate(async () => { const { useWorkspace } = await import('/src/store/useWorkspace.ts'); const { routines, workouts, exercises } = useWorkspace.getState(); return { routines, workouts, exercises }; });
- await page.evaluate(async () => (await import('/src/store/useWorkspace.ts')).useWorkspace.setState({ activeView: 'gym' }));
+ // Loading the saved workspace would undo what is set before it ends.
+ await page.evaluate(async () => { const { useWorkspace } = await import('/src/store/useWorkspace.ts'); while (!useWorkspace.getState().hydrated) await new Promise((resolve) => setTimeout(resolve, 50)); useWorkspace.setState({ activeView: 'gym' }); });
  await page.getByRole('heading', { name: 'Gimnasio', exact: true }).waitFor();
  assert.equal(await page.getByRole('button', { name: /^Empezar rutina/ }).count(), 0);
 
@@ -55,10 +56,10 @@ try {
  // No rest until one is chosen, at any point of the workout.
  await tick.click(); assert.equal(await tick.getAttribute('aria-checked'), 'true'); assert.equal(await rest.count(), 0);
  await tick.click();
- await page.getByRole('button', { name: 'Opciones del ejercicio' }).click();
+ await page.getByRole('button', { name: 'Descanso', exact: true }).click();
  assert.equal(await page.getByLabel('Descanso del ejercicio').inputValue(), '0');
  await page.getByLabel('Descanso del ejercicio').selectOption('90');
- await page.getByRole('button', { name: 'Opciones del ejercicio' }).click();
+ await page.getByRole('button', { name: 'Descanso', exact: true }).click();
  await tick.click();
  assert.match(await rest.locator('strong').innerText(), /^1:(30|29|28)$/);
  await rest.getByRole('button', { name: 'Añadir 15 segundos' }).click();
@@ -130,7 +131,7 @@ try {
 
  // Exercise detail and custom exercises.
  await page.getByRole('button', { name: 'Ejercicios', exact: true }).click();
- console.log((await page.locator('.gym-chips button').allInnerTexts()).join(', '));
+ assert.deepEqual((await page.locator('.gym-chips button').allInnerTexts()).slice(-2), ['Core', 'Glúteos']);
  await page.getByLabel('Buscar ejercicios').fill('press de banca');
  await page.getByRole('button', { name: /^Press de banca Pecho/ }).click();
  await page.getByRole('heading', { name: 'Press de banca' }).waitFor();
@@ -205,6 +206,39 @@ try {
  await page.getByLabel('Peso serie 1', { exact: true }).first().fill('40');
  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
  assert.deepEqual((await store()).workouts, after);
+
+ // The same exercise again in a routine and its workout: each one on its own.
+ await page.evaluate(async () => { const { useWorkspace } = await import('/src/store/useWorkspace.ts'); useWorkspace.getState().upsertRoutine({ id: 'twice', name: 'Doble', exercises: [{ exerciseId: 'x-press-de-banca', targetSets: 2, repRange: '8' }] }); });
+ await page.getByRole('button', { name: 'Entrenar', exact: true }).click();
+ await page.getByRole('button', { name: 'Editar Doble' }).click();
+ await editor.getByRole('button', { name: 'Añadir ejercicio' }).click();
+ await picker.getByLabel('Buscar ejercicios').fill('press de banca');
+ await picker.getByRole('button', { name: /^Press de banca Pecho/ }).click();
+ await picker.getByRole('button', { name: 'Añadir 1', exact: true }).click();
+ assert.equal(await editor.getByLabel('Series objetivo').count(), 2);
+ await editor.getByLabel('Series objetivo').nth(1).fill('1');
+ assert.equal(await editor.getByLabel('Series objetivo').first().inputValue(), '2');
+ await editor.getByRole('button', { name: 'Guardar', exact: true }).click();
+ await page.getByRole('button', { name: 'Empezar rutina Doble' }).click();
+ const twin = (index) => page.locator('.gym-exercise').nth(index);
+ await add('press de banca', /^Press de banca Pecho/);
+ assert.equal(await page.locator('.gym-exercise').count(), 3);
+ await twin(1).getByLabel('Notas del ejercicio').fill('segunda');
+ await twin(1).getByLabel('Peso serie 1', { exact: true }).fill('55');
+ await twin(1).getByRole('checkbox').first().click();
+ assert.equal(await twin(0).getByLabel('Notas del ejercicio').inputValue(), '');
+ assert.equal(await twin(0).locator('.completed').count(), 0);
+ await twin(1).getByRole('button', { name: 'Descanso', exact: true }).click();
+ assert.equal(await page.locator('.gym-actions').count(), 1);
+ await twin(1).getByRole('button', { name: /^Mover/ }).press('ArrowUp');
+ assert.equal(await twin(0).locator('.gym-actions').count(), 1);
+ assert.equal(await twin(0).getByLabel('Notas del ejercicio').inputValue(), 'segunda');
+ await twin(1).getByRole('checkbox').first().click();
+ await page.getByRole('button', { name: 'Terminar', exact: true }).click();
+ const double = (await store()).workouts.at(-1);
+ assert.deepEqual(double.exercises.map((log) => [log.exerciseId, log.sets.length, log.notes ?? '']), [['x-press-de-banca', 1, 'segunda'], ['x-press-de-banca', 1, '']]);
+ assert.equal(await page.locator(`[id="workout-${double.id}"] .gym-entry-line`).count(), 2);
+ await page.evaluate(async (id) => { const { useWorkspace } = await import('/src/store/useWorkspace.ts'); useWorkspace.getState().removeWorkout(id); useWorkspace.getState().removeRoutine('twice'); }, double.id);
 
  // From the open workout it can become a routine or be deleted.
  await entry.click();
