@@ -58,8 +58,9 @@ struct ReminderLiveActivity: Widget {
             }
         }
         // A line of text already carries empty space above its capitals and below its baseline: take it off the gap.
+        // The box symbol also has an empty margin (1.3) inside its frame.
         .padding(.top, gap(compact: compact) - (state.kind == "event" ? 2.5 : 4))
-        .padding(.bottom, gap(compact: compact) - (state.kind == "event" && eventHours(state) != nil ? 3 : 4))
+        .padding(.bottom, gap(compact: compact) - (state.kind == "event" && eventHours(state) != nil ? 3 : 4) - (remainingTasks < state.checklist.count ? 1.3 : 0))
         .frame(minHeight: state.checklist.isEmpty ? 44 : nil, alignment: .center)
     }
     private func cardContent(_ state: ReminderAttributes.ContentState, targetId: String, taskLimit: Int, columns: Int = 1, compact: Bool = false) -> some View {
