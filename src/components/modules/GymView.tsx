@@ -134,7 +134,7 @@ export function GymView() {
         onDelete={() => { if (window.confirm(t('¿Eliminar este entrenamiento?'))) { state.removeWorkout(correcting.id); closeCorrection(); } }} />}
 
       {!shown && <div className="gym-top">
-        <TabHeader title={t('Gimnasio')} subtitle={weekWorkouts === 1 ? t('1 entreno esta semana') : weekWorkouts ? t`${weekWorkouts} entrenos esta semana` : t('Sin entrenos esta semana')} addLabel={t('Nueva rutina')} onAdd={newRoutine} />
+        <TabHeader title={t('Gimnasio')} subtitle={weekWorkouts === 1 ? t('1 entreno esta semana') : weekWorkouts ? t`${weekWorkouts} entrenos esta semana` : t('Sin entrenos esta semana')} />
         <SlidingSet as="nav" className="gym-nav" aria-label={t('Secciones del gimnasio')}>
           {tabs.map(([id, label]) => <button key={id} className={tab === id ? 'active' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => pickTab(id)}>{label}{id === 'entrenar' && active && <i />}</button>)}
         </SlidingSet>
