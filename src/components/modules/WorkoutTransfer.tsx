@@ -1,3 +1,4 @@
+import { SheetExit } from '../../lib/pageMotion';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, Download, Plus, Upload } from 'lucide-react';
 import { locale, t } from '../../i18n';
@@ -68,7 +69,7 @@ function ImportSheet({ plan, names, pick, onClose, onSave }: {
       <span><strong>{name}</strong><small>{exercise?.name ?? t('Se crea nuevo')}</small></span><ChevronRight size={18} />
     </button>;
   };
-  return <div className="modal-backdrop gym-backdrop" onMouseDown={onClose}>
+  return <div className="modal-backdrop gym-backdrop" onMouseDown={onClose}><SheetExit />
     <div className="gym-sheet" role="dialog" aria-label={t('Importar entrenos')} onMouseDown={(event) => event.stopPropagation()}>
       <div className="gym-sheet-body gym-import">
         <h2>{t`Importar de ${file.format.name}`}</h2>

@@ -99,6 +99,8 @@ h1, h2, h3 { text-wrap: balance; }
 .narrow .project-layer:is([data-enters], [data-closing], [data-dragging]) { box-shadow: 0 0 24px rgb(0 0 0 / .14); }
 .project-page[data-behind] { visibility: hidden; transition: visibility 0s .24s; }
 .project-page[data-behind]:has(+ .project-layer[data-dragging]) { visibility: visible; transition: none; }
+.project-workspace[data-picture] { position: absolute; inset: 0; isolation: isolate; animation: none; pointer-events: none; }
+.project-workspace[data-picture] *, [data-picture]:is(.modal-backdrop, .reminder-popover), .modal-backdrop[data-picture] * { animation: none !important; pointer-events: none; }
 .app-dock { transition: opacity .14s; }
 .app-frame:has(.project-layer[data-closing]) .app-dock { opacity: 0; }
 .panel-shade { position: fixed; z-index: 50; inset: 0; background: var(--overlay); animation: fade .2s ease-out; }
@@ -228,6 +230,11 @@ h1, h2, h3 { text-wrap: balance; }
 [data-theme='dark'] :is(.calendar-event, .month-event, .agenda-event).blue { --ev: #20344d; --ev-ink: #c3dbf8; }
 .calendar-event { position: absolute; z-index: 1; left: 3px; right: 4px; padding: 5px 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; overflow: hidden; border: 0; border-radius: 8px; box-shadow: 0 0 0 1.5px var(--panel); font-size: 13px; line-height: 1.25; text-align: left; }
 .calendar-event strong { max-width: 100%; overflow: hidden; font-size: 14px; font-weight: 600; overflow-wrap: break-word; }
+/* The title is the last thing to go: what does not fit whole after it wraps out of sight. */
+.calendar-event { flex-wrap: wrap; column-gap: 60px; }
+.calendar-event strong { flex: none; width: 100%; max-height: 100%; }
+.calendar-event.short { padding-block: 2px; }
+.calendar-event.short strong { line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .calendar-event > span { white-space: nowrap; opacity: .85; }
 :is(.calendar-event, .month-event, .calendar-reminder, .month-reminder).done { opacity: .5; }
 .event-checklist-progress { display: inline-flex; align-items: center; gap: 4px; }
@@ -347,6 +354,13 @@ h1, h2, h3 { text-wrap: balance; }
 .agenda-slot { position: absolute; z-index: 1; pointer-events: auto; }
 .agenda-slot.bell-slot { z-index: 2; height: 26px; }
 .agenda-slot.open { z-index: 5; }
+.day-column > .agenda-slot:not(.bell-slot) { left: 3px; right: 4px; }
+.calendar-prehour-day > .agenda-slot { position: relative; height: 26px; }
+.calendar-prehour-day:has(.agenda-slot.open) { z-index: 7; }
+.agenda-toggle.small { top: auto; bottom: 0; min-width: 28px; width: 28px; height: min(100%, 28px); padding: 0; }
+.bell-slot .agenda-toggle.small { right: 22px; width: 24px; min-width: 24px; }
+.week-calendar .calendar-reminder.with-tasks span { margin-right: 24px; }
+.week-calendar .calendar-event.short.with-tasks { padding-right: 28px; }
 .agenda-slot > :is(.calendar-event, .calendar-reminder) { inset: 0; width: 100%; height: 100%; }
 .agenda-track .calendar-event.with-tasks { padding-right: 58px; }
 .agenda-track .calendar-reminder.with-tasks { padding-right: 0; }
@@ -360,8 +374,9 @@ h1, h2, h3 { text-wrap: balance; }
 .agenda-drop.right { left: auto; right: 0; }
 .agenda-track .calendar-event { padding: 3px 10px; }
 .agenda-track .calendar-event strong { font-size: 15.5px; white-space: nowrap; text-overflow: ellipsis; }
-.agenda-track .calendar-event.short { padding-block: 0; flex-direction: row; align-items: center; gap: 8px; }
-.agenda-track .calendar-event.short strong { flex: 0 1 auto; min-width: 0; }
+.agenda-track .calendar-event.short { padding-block: 0; flex-direction: row; align-content: flex-start; gap: 0 8px; }
+.agenda-track .calendar-event.short strong { width: auto; }
+.agenda-track .calendar-event.short > span { line-height: 20px; }
 .agenda-track .calendar-reminder { font-size: 15px; }
 .agenda-hour[data-hour='24'] { height: 0; }
 .agenda-hour-label { height: 8px; display: flex; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -631,7 +646,8 @@ h1, h2, h3 { text-wrap: balance; }
 .gym-row-main small, .gym-detail-head small { display: block; margin-top: 4px; overflow: hidden; color: var(--muted); font-size: 14.5px; text-overflow: ellipsis; white-space: nowrap; }
 .gym-empty { margin: 60px 0; color: var(--muted); text-align: center; }
 
-.gym-session { padding-top: 0; animation: rise .22s var(--ease); }
+.gym-session { padding-top: 0; }
+.wide .gym-session { animation: rise .22s var(--ease); }
 .gym-session-bar { position: sticky; z-index: 5; top: 0; margin: 0 -12px 6px; padding: 12px 0; display: flex; align-items: center; gap: 8px; background: var(--panel); }
 .gym-session-bar > strong { font-size: 23px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .gym-session-bar > span { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-size: 14.5px; text-overflow: ellipsis; white-space: nowrap; }

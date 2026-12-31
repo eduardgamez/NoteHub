@@ -5,6 +5,7 @@ import { bodyShare } from '../../gym/bodyweight';
 import { gymLabel, matchesExercise } from '../../gym/catalog';
 import { num } from '../../gym/format';
 import { useSheetKeyboard } from '../../gym/sheetKeyboard';
+import { SheetExit } from '../../lib/pageMotion';
 import type { Exercise } from '../../types';
 import { ExerciseFigure } from './ExerciseFigure';
 
@@ -39,7 +40,7 @@ export function ExercisePicker({ single, exercises, exclude, onAdd, onClose, onC
   const body = useSheetKeyboard();
   // Captured first so Escape closes only this sheet when it sits above the routine editor.
   useEffect(() => { const close = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopImmediatePropagation(); onClose(); } }; window.addEventListener('keydown', close, true); return () => window.removeEventListener('keydown', close, true); }, [onClose]);
-  return <div className="modal-backdrop gym-backdrop" onMouseDown={(event) => { event.stopPropagation(); onClose(); }}>
+  return <div className="modal-backdrop gym-backdrop" onMouseDown={(event) => { event.stopPropagation(); onClose(); }}><SheetExit />
     <div className="gym-sheet" role="dialog" aria-label={single ? t('Elegir ejercicio') : t('Añadir ejercicios')} onMouseDown={(event) => event.stopPropagation()}>
       <div className="gym-sheet-body" ref={body}>
         <ExerciseList exercises={exercises} exclude={exclude} selected={selected} onCreate={onCreate} onPick={(exercise) => single ? onAdd([exercise.id]) : setSelected(selected.includes(exercise.id) ? selected.filter((id) => id !== exercise.id) : [...selected, exercise.id])} />

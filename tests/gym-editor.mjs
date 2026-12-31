@@ -140,6 +140,7 @@ try {
  await page.getByRole('button', { name: 'Crear «Remo raro»' }).click();
  await page.getByRole('heading', { name: 'Remo raro' }).waitFor();
  assert.ok((await store()).exercises.some((exercise) => exercise.name === 'Remo raro'));
+ await page.getByRole('button', { name: 'Volver a ejercicios' }).click();
  await page.getByRole('button', { name: 'Entrenar', exact: true }).click();
  await page.screenshot({ path: join(shots, 'gym-mobile.png') });
  // Body weight: given once on the exercise, counted in the total and carried to the next workout.
