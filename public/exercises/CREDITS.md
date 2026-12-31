@@ -98,7 +98,7 @@ Changes: background removed, colours adjusted to match the rest, reduced copies.
 | deltoide-posterior-en-maquina | reverse-machine-fly |
 | hip-thrust | barbell-hip-thrust |
 | paseo-del-granjero | farmers-walk |
-| extension-sobre-la-cabeza-en-polea | cable-rope-overhead-triceps-extension, redrawn for NoteHub with the pulley at the bottom |
+| extension-sobre-la-cabeza-en-polea-baja | cable-rope-overhead-triceps-extension, redrawn for NoteHub with the pulley at the bottom |
 | elevacion-de-piernas-en-paralelas | captains-chair-leg-raise |
 | curl-zottman | zottman-curl |
 | aperturas-en-maquina | pec-deck-fly |
