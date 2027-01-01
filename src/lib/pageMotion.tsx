@@ -5,8 +5,8 @@ import { NARROW } from './responsive';
 
 /** Sideways, into something and back out of it. */
 export type PageMove = 'push' | 'pop';
-/** What moves: the whole page, or only what is inside the panel of a workout. */
-export type Stage = '.project-workspace' | '.workout-body';
+/** What moves: the whole page, or only what is inside the panel of a workout or a routine. */
+export type Stage = '.project-workspace' | '.workout-body' | '.routine-body';
 const MOVES: Record<PageMove, { away: string; duration: number; easing: string }> = {
   push: { away: 'translateX(100%)', duration: 240, easing: 'cubic-bezier(.2, .8, .2, 1)' },
   pop: { away: 'translateX(104%)', duration: 200, easing: 'ease-out' },

@@ -68,6 +68,20 @@ try {
   await send('touchStart', { ...again, id: 0 }); await send('touchMove', { x: again.x, y: low, id: 0 }); await page.waitForTimeout(1500);
   await send('touchEnd'); await page.waitForTimeout(400);
   assert.equal((await sets()).at(-1), 2);
+  // The name opens the exercise over the routine, and the arrow or a swipe goes back to it as it was.
+  {
+  const order = await sets(), place = await body.first().evaluate((element) => element.scrollTop), detail = page.locator('.routine-body:not([data-picture]) > .gym-peek');
+  const settled = () => page.locator('[data-picture]').waitFor({ state: 'detached' });
+  const name = body.first().locator('.gym-routine-name').last();
+  await name.tap(); await page.waitForTimeout(80); await page.screenshot({ path: join(shots, 'rutina-ejercicio-entra.png') });
+  await settled(); await detail.waitFor(); await page.screenshot({ path: join(shots, 'rutina-ejercicio.png') });
+  await page.getByRole('button', { name: 'Volver a la rutina' }).tap(); await settled(); assert.equal(await detail.count(), 0);
+  await name.tap(); await settled();
+  const across = async (dx) => { await send('touchStart', { x: 80, y: 500 }); for (let step = 1; step <= 10; step++) { await send('touchMove', { x: 80 + dx * step / 10, y: 500 }); await page.waitForTimeout(16); } await page.screenshot({ path: join(shots, 'rutina-ejercicio-dedo.png') }); await send('touchEnd'); await settled(); };
+  await across(50); assert.equal(await detail.count(), 1, 'a short swipe stays');
+  await across(240); assert.equal(await detail.count(), 0);
+  assert.deepEqual([await sets(), await body.evaluate((element) => element.scrollTop)], [order, place]);
+  }
   // The clock folds and unfolds the rest, where the exercise can also be removed.
   const clocks = body.getByRole('button', { name: 'Descanso', exact: true });
   await clocks.last().tap(); await body.getByLabel('Descanso del ejercicio').selectOption('90');
