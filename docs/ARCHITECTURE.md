@@ -58,7 +58,7 @@ The app separates read access from writes:
 - The gym is queried like a table: `ai/gymAccess.ts` filters and groups the in-memory sets and returns only the matching rows, so no separate SQL store is needed. The server adds the gym instructions only once `gym-overview` has been read. Approved gym proposals save the exact records that were shown, and stay pending if the target changed meanwhile.
 - User-controlled permissions gate current file, file search, project context, calendar, gym history, and internet access.
 - Retrieval scores terms over only allowed local records, attaches the current note and selected blocks first, and includes actual image data where available.
-- OpenAI can receive its native web-search tool when internet permission is enabled. Anthropic and Gemini currently receive NoteHub context and images but no provider-native web-search tool.
+- With internet permission, every provider can use its own web search except an Anthropic API key, which only receives NoteHub context and images.
 - The model can return only a small typed proposal vocabulary. Proposals are persisted and shown one at a time with before/after information. The store validates essential payload types again before applying an approved mutation.
 
 User-supplied provider secrets are encrypted with AES-GCM using a non-exportable, device-local Web Crypto key and stored in a separate IndexedDB vault. They are never included in Zustand, workspace snapshots, sync operations, localStorage, or the Vite bundle. The selected secret is decrypted only for an AI request and sent to the same-origin broker over HTTPS; the broker does not persist it. Server environment variables remain available as a managed fallback and are never returned by the status endpoint. Public deployments can require a valid Supabase JWT with `NOTEHUB_REQUIRE_AUTH=true`; deployment-level rate limiting is still recommended.
@@ -77,6 +77,6 @@ The worker precaches the application shell, uses cache-first behavior for same-o
 - Concurrent changes to the exact same block use arrival-order replacement rather than character-level CRDT merging.
 - Cloud image/blob storage, operation-log compaction, server acknowledgements, and encryption beyond the platform transport/storage controls are not implemented.
 - Pyodide and newly imported Python packages require network on first load; the runtime is not bundled into the offline shell.
-- Native web search is currently wired only for OpenAI. Provider-specific tool calling beyond the common proposal JSON contract is not implemented.
+- Native web search is not wired for an Anthropic API key. Provider-specific tool calling beyond the common proposal JSON contract is not implemented.
 - Calendar recurrence/time-zone tooling and arbitrary custom metric/chart builders are intentionally smaller than dedicated specialist apps.
 - AI and Supabase behavior require the user-supplied credentials described in the README; automated tests cover the contracts and unconfigured states, not live paid-provider calls.
