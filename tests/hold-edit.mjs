@@ -34,6 +34,14 @@ try {
   await press(project, { hold: 650 }); assert.ok(await editing.count() > 0); assert.equal(await view(), 'projects');
   await page.screenshot({ path: join(shots, 'hold-project.png') });
   await page.getByRole('button', { name: 'Terminar de editar' }).tap();
+  // The document to go on with has the menu it has in its project, and renaming it there keeps the page.
+  await press(page.locator('.continue-note button'), { hold: 650 }); assert.equal(await view(), 'projects');
+  assert.equal(await page.locator('.project-context-menu [role=menuitem]').count(), 4);
+  await page.screenshot({ path: join(shots, 'hold-continue.png') });
+  await page.locator('.project-context-menu [role=menuitem]', { hasText: 'Cambiar nombre' }).tap();
+  await page.locator('.continue-note input:focus').waitFor(); await page.keyboard.type('Otro nombre');
+  await page.screenshot({ path: join(shots, 'hold-continue-name.png') }); await page.keyboard.press('Enter');
+  await page.locator('.continue-note button strong', { hasText: 'Otro nombre' }).waitFor(); assert.equal(await view(), 'projects');
   await project.tap(); await page.waitForTimeout(600);
 
   const tree = page.locator('.project-page');
