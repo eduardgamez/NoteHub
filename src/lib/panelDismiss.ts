@@ -1,3 +1,5 @@
+import { nearKeyboard } from './keyboardDrag';
+
 export type SidePanel = 'sidebar' | 'ai';
 
 const PANELS: Record<SidePanel, string> = { sidebar: '.project-sidebar:not([data-closing])', ai: '.ai-panel:not([data-closing])' };
@@ -55,6 +57,7 @@ export function watchPanelDismiss(close: (panel: SidePanel) => void) {
     if (!panel) return;
     const element = target.closest<HTMLElement>(PANELS[panel])!;
     const sheet = panel === 'ai' && window.matchMedia(OVERLAY).matches;
+    if (sheet && nearKeyboard(element, event.touches[0].clientY)) return;
     // The sheet goes down from its header, or from the conversation once it is scrolled to the top.
     // Going down from the text field, or from the conversation while writing, is how people put the keyboard away.
     const thread = target.closest('.ai-thread');

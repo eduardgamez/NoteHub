@@ -24,6 +24,7 @@ import { watchEdgeBack } from './lib/edgeBack';
 import { isProjectView, navigate } from './lib/navigate';
 import { watchOutsideTapBlur } from './lib/outsideTapBlur';
 import { watchPanelDismiss } from './lib/panelDismiss';
+import { watchKeyboardDrag } from './lib/keyboardDrag';
 import { useNarrow, usePresence } from './lib/responsive';
 import { usePageSwipe, type TabView } from './lib/pageSwipe';
 import { NativeRuntime } from './native/NativeRuntime';
@@ -63,6 +64,7 @@ export function App() {
   useEffect(() => { void hydrate(); }, [hydrate]);
   useEffect(() => { if (hydrated && useWorkspace.getState().activeView === 'calendar' && window.innerWidth >= 1000) useWorkspace.getState().setAiOpen(true); }, [hydrated]);
   useEffect(() => watchOutsideTapBlur(), []);
+  useEffect(() => watchKeyboardDrag(), []);
   useEffect(() => watchPanelDismiss((panel) => { const state = useWorkspace.getState(); if (panel === 'sidebar') state.setSidebarOpen(false); else state.setAiOpen(false); }), []);
   useEffect(() => watchEdgeBack(() => { const state = useWorkspace.getState(); return state.activeView === 'note' && state.tool === 'select'; }, backToProject), []);
   useEffect(() => watchChatLifecycle(() => useWorkspace.setState({ activeChatIds: {}, aiTextSelection: null })), []);

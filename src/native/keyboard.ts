@@ -79,6 +79,14 @@ export function keyboardIsUp(): boolean {
   return Boolean(visible && visible.scale < 1.05 && document.documentElement.clientHeight - visible.height > 80);
 }
 
+let nativeHeight = 0;
+if (typeof window !== 'undefined') window.addEventListener('notehub-keyboard', (event) => { nativeHeight = (event as CustomEvent<{ height: number }>).detail.height; });
+/** Where the keyboard starts on the screen, or null when it is closed. */
+export function keyboardTop(): number | null {
+  if (isNativeIOS()) return nativeHeight > 0 ? document.documentElement.clientHeight - nativeHeight : null;
+  return keyboardIsUp() ? window.visualViewport!.offsetTop + window.visualViewport!.height : null;
+}
+
 /** Brings the keyboard back to `field` after a system screen took it down. Often iOS does it alone, so it waits first. */
 export function restoreKeyboard(field: HTMLElement, attempts = 2): void {
   window.setTimeout(() => {

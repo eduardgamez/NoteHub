@@ -1,3 +1,5 @@
+import { nearKeyboard } from './keyboardDrag';
+
 const OWN_DRAG = '.sliding-set, .gym-grip, .reminder-task-drag';
 const LISTS = '.page, .gym-sheet-body, .reminder-popover';
 
@@ -23,7 +25,7 @@ export function watchSheetDrag(panel: HTMLElement, head: string | null, leave: (
     if (event.touches.length !== 1 || !(target instanceof Element) || !panel.contains(target) || target.closest(OWN_DRAG)) return;
     // A window opened over this one takes its own drag.
     const above = target.closest('.modal-backdrop');
-    if (above && panel.contains(above)) return;
+    if (above && panel.contains(above) || nearKeyboard(panel, touch.clientY)) return;
     const list = target.closest(LISTS), field = target.closest('input, textarea, select');
     const onHead = head ? Boolean(target.closest(head)) : touch.clientY - panel.getBoundingClientRect().top < (list && list.scrollTop > 0 ? 24 : 64);
     if (field && (head || !onHead && field === document.activeElement)) return;
