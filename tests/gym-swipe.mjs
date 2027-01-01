@@ -17,6 +17,17 @@ try {
   const button = (name) => page.getByRole('button', { name, exact: true });
   await button('Entrenamiento vacío').click(); await button('Añadir ejercicio').click();
   await page.getByLabel('Buscar ejercicios').fill('press de banca'); await page.locator('.gym-list-row').first().click();
+  // The keyboard leaves before the sheet comes back down: what it covered has to be the sheet's already.
+  const uncovered = await page.locator('.gym-backdrop').evaluate(async (backdrop) => {
+    backdrop.style.setProperty('--keyboard-room', '320px');
+    await Promise.all(backdrop.getAnimations({ subtree: true }).map((animation) => animation.finished));
+    const sheet = backdrop.querySelector('.gym-sheet'), points = [innerHeight - 300, innerHeight - 5].map((y) => document.elementFromPoint(innerWidth / 2, y) === sheet);
+    const moved = sheet.getBoundingClientRect().bottom;
+    backdrop.style.removeProperty('--keyboard-room');
+    return { points, lifted: Math.round(innerHeight - moved) };
+  });
+  if (uncovered.lifted !== 320 || uncovered.points.includes(false)) throw new Error(`The sheet left a gap behind the keyboard: ${JSON.stringify(uncovered)}`);
+  await page.waitForTimeout(300);
   await page.locator('.gym-sheet-foot .gym-pill').click();
   const rows = page.locator('.gym-set:not(.gym-set-head)');
   await rows.nth(2).waitFor();
