@@ -171,7 +171,7 @@ export function GymView() {
         <h2>{t('Rutinas')}</h2>
         {routines.map((routine) => <div className="gym-row" key={routine.id} {...swipeRoutine}>
           <div className="gym-row-main">
-            <button type="button" className="gym-row-open" aria-label={t`Editar ${routine.name}`} onClick={() => setEditing(structuredClone(routine))}><strong>{routine.name}</strong></button>
+            <button type="button" className="gym-row-open" aria-label={t`Editar ${routine.name}`} onClick={() => setEditing(structuredClone(routine))}><strong>{routine.name}{routine.exercises.length > 0 && <small>{setCount(routine.exercises.reduce((sum, item) => sum + item.targetSets, 0))}</small>}</strong></button>
             {routine.exercises.length > 0 && <RoutineFigures routine={routine} names={names} onOpen={() => setEditing(structuredClone(routine))} />}
           </div>
           <button className="gym-pill" aria-label={t`Empezar rutina ${routine.name}`} disabled={Boolean(active)} onClick={() => start(newWorkout(routine, workouts))}>{t('Empezar')}</button>

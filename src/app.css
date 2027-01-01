@@ -825,6 +825,7 @@ h1, h2, h3 { text-wrap: balance; }
 /* The whole left side opens the routine, and its pictures stay above to be slid. */
 .gym-row > .gym-row-main { position: relative; }
 .gym-row-open { width: 100%; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; }
+.gym-row-open small { display: inline; margin: 0 0 0 8px; color: var(--muted); font-weight: 400; letter-spacing: 0; }
 .gym-row-open::after { content: ''; position: absolute; inset: 0; }
 .gym-routine-figures { position: relative; z-index: 1; height: 36px; margin-top: 8px; padding-right: 22px; display: flex; gap: 6px; overflow: auto hidden; overscroll-behavior-x: contain; touch-action: pan-x pan-y; scrollbar-width: none; cursor: pointer; mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent); -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent); }
 .gym-routine-figures::-webkit-scrollbar { display: none; }

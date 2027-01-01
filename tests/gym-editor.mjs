@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 const shots = process.env.NOTEHUB_SHOTS ?? tmpdir();
-const server = spawn('npm', ['run', 'dev:web', '--', '--host', '127.0.0.1', '--port', '5192', '--strictPort'], { stdio: 'ignore' });
+const server = spawn('node', ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5192', '--strictPort'], { stdio: 'ignore' });
 let browser;
 try {
  browser = await chromium.launch();

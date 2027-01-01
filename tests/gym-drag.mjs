@@ -32,6 +32,7 @@ try {
   const figures = page.locator('.gym-routine-figures');
   await figures.first().waitFor(); await page.waitForTimeout(500);
   assert.equal(await figures.first().locator('> .gym-figure').count(), ids.length);
+  assert.equal(await page.locator('.gym-row-open small').nth(1).innerText(), '6 series');
   const line = await middle(figures.first()), slid = () => figures.first().evaluate((element) => element.scrollLeft);
   const slide = async (dx) => { await send('touchStart', { x: line.x, y: line.y }); for (let step = 1; step <= 10; step++) { await send('touchMove', { x: line.x + dx * step / 10, y: line.y }); await page.waitForTimeout(16); } await send('touchEnd'); await page.waitForTimeout(500); };
   await slide(-100); assert.ok(await slid() > 60, `slid ${await slid()}`); assert.equal(await page.locator('[data-swiped]').count(), 0);
