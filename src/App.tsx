@@ -113,7 +113,7 @@ export function App() {
         {!aiOpen && !narrow && !projectView && aiOpener}
       </section>
       {/* The same key as when it is the open one, so the page the finger brings in is not drawn again on arrival. */}
-      {beside && beside !== activeView && <section className="project-workspace" key={beside} data-view={beside} data-beside inert>{pageOf(beside)}</section>}
+      {beside && beside !== activeView && <section className="project-workspace" key={beside} data-view={beside} data-beside inert>{pageOf(beside)}{beside === 'project' && <Sidebar key={activeProjectId} page />}</section>}
       {narrow && ai.mounted && <div className="panel-shade" data-closing={!aiOpen || undefined} />}
       {ai.mounted && <AIPanel closing={ai.closing} />}
       {aiOpen && <PanelResizer panel="ai" />}
