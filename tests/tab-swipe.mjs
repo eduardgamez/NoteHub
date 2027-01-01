@@ -57,6 +57,13 @@ try {
   await page.screenshot({ path: join(shots, 'week-midnight.png') });
   await week.evaluate((element) => { element.scrollLeft = element.scrollWidth; }); await page.waitForTimeout(400);
   await drag(-230); assert.equal(await view(), 'projects');
+  // A project is left to the right, as with its arrow, and only to the right; its folders stay as they were after a short drag.
+  await page.locator('.project-item').first().tap(); await page.waitForTimeout(400); await page.locator('[data-picture]').waitFor({ state: 'detached' }); assert.equal(await view(), 'project');
+  await page.evaluate(() => { document.querySelector('.project-page').dataset.same = 'yes'; });
+  await drag(-230); assert.equal(await view(), 'project');
+  await drag(60); assert.equal(await view(), 'project');
+  assert.equal(await page.locator('.project-page').getAttribute('data-same'), 'yes');
+  await drag(230, { shot: 'project-back.png' }); assert.equal(await view(), 'projects');
   // Settings and memory go back to the right, and only to the right.
   await page.getByRole('button', { name: 'Ajustes' }).tap(); await page.waitForTimeout(350);
   await drag(-230); assert.equal(await view(), 'settings');
