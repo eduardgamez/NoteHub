@@ -548,7 +548,7 @@ function RoutineEditor({ routine, workouts, routines, existing, exercises, names
     <form className="gym-sheet" role="dialog" aria-label={t('Editar rutina')} onMouseDown={(event) => event.stopPropagation()} onSubmit={(event) => { event.preventDefault(); if (named.name) onSave(named); }}>
       <div className="routine-body" ref={stage}>
       <div className="gym-sheet-body" ref={body} inert={peeking}>
-        <div className="gym-session-head"><input aria-label={t('Nombre de rutina')} placeholder={t('Nombre de rutina')} autoFocus required value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /><button type="button" className="gym-icon" aria-label={t('Cerrar rutina')} onClick={close}><X size={17} /></button></div>
+        <div className="gym-session-head"><input aria-label={t('Nombre de rutina')} placeholder={t('Nombre de rutina')} required value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /><button type="button" className="gym-icon" aria-label={t('Cerrar rutina')} onClick={close}><X size={17} /></button></div>
         {draft.exercises.length > 0 && <div className="gym-routine-line gym-set-head"><span>{t('Ejercicio')}</span><span>{t('Series')}</span><span /><span /></div>}
         {draft.exercises.map((entry, index) => <div data-row key={entry.id}>
           <div className="gym-routine-line">

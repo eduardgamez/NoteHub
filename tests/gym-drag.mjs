@@ -45,6 +45,7 @@ try {
 
   // The routine: the row follows the finger, the others make room, and nothing changes until it is let go.
   await page.getByRole('button', { name: 'Editar Larga' }).tap(); await page.waitForTimeout(400);
+  assert.equal(await page.evaluate(() => document.activeElement.matches('input, textarea')), false, 'nothing is being written on opening it');
   const body = page.locator('.gym-sheet-body'), grips = body.locator('.gym-grip'), sets = () => body.getByLabel('Series objetivo').evaluateAll((items) => items.map((item) => Number(item.value)));
   const first = await middle(grips.nth(0));
   await send('touchStart', { ...first, id: 0 });
