@@ -8,7 +8,8 @@ h1, h2, h3 { text-wrap: balance; }
 .app-frame button, .app-frame a, .reminder-popover button { touch-action: manipulation; }
 .keyboard-open { --safe-b: 0px; }
 .loading-screen { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; background: var(--panel); color: var(--muted); font-size: 15px; text-align: center; }
-.brand-mark { flex: none; width: 34px; height: 34px; display: block; fill: var(--accent); }.brand-mark path { fill: var(--on-accent); }
+.brand-mark { flex: none; width: 34px; height: 34px; display: block; fill: #141615; }.brand-mark path { fill: none; stroke-width: 11; stroke-linecap: round; stroke-linejoin: round; }.brand-n { stroke: #fff; }.brand-h { stroke: #8fd3bf; }
+:root[data-theme='dark'] .brand-mark { fill: #2a2f2d; }
 .loading-screen .brand-mark { width: 48px; height: 48px; }
 
 .page { flex: 1; min-width: 0; min-height: 0; overflow: hidden auto; padding: 26px 32px 60px; background: var(--panel); scrollbar-width: thin; }
