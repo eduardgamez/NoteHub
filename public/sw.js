@@ -1,8 +1,8 @@
-const CACHE = 'notehub-shell-v5';
+const CACHE = 'notehub-shell-v6';
 // Kept across versions: the animations only change by getting a new name.
 const FIGURES = 'notehub-exercises-v1';
 const ROOT = new URL('./', self.registration.scope).pathname;
-const CORE = [ROOT, `${ROOT}manifest.webmanifest`, `${ROOT}notehub-mark.svg`, `${ROOT}notehub-192.png`, `${ROOT}notehub-512.png`];
+const CORE = [ROOT, `${ROOT}manifest.webmanifest`, `${ROOT}notehub-mark.svg`, `${ROOT}notehub-maskable.svg`, `${ROOT}notehub-192.png`, `${ROOT}notehub-512.png`];
 
 self.addEventListener('install', (event) => event.waitUntil((async () => {
   const cache = await caches.open(CACHE);

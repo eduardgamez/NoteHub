@@ -1,4 +1,4 @@
-/** The app icon in the colour of the interface: same shape and letter as public/notehub-mark.svg. */
+/** The app icon: same drawing as public/notehub-mark.svg, on a lighter tile in the dark theme. */
 export function BrandMark() {
-  return <svg className="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" /><path d="M19 45V19h6l14 17V19h6v26h-6L25 28v17z" /></svg>;
+  return <svg className="brand-mark" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="22.5" /><path className="brand-h" d="M50 50h30.5M80.5 27v46" /><path className="brand-n" d="M19.5 73V27L50 73V27" /></svg>;
 }
