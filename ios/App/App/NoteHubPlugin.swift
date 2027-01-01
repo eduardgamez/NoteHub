@@ -241,6 +241,13 @@ class NoteHubViewController: CAPBridgeViewController {
     private var offsetObservation: NSKeyValueObservation?
     private var dialogs: DialogDelegate?
 
+    override func instanceDescriptor() -> InstanceDescriptor {
+        let descriptor = super.instanceDescriptor()
+        // Otherwise Capacitor replaces AppDelegate as the receiver of notices: none shows or sounds while the app is open.
+        descriptor.handleApplicationNotifications = false
+        return descriptor
+    }
+
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(NoteHubPlugin())
         hideFormAccessoryBar()

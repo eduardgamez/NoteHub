@@ -67,6 +67,9 @@ final class ReminderTests: XCTestCase {
         XCTAssertEqual(content.body, "")
         XCTAssertEqual(ReminderStore.notificationContent(for: ReminderStore.items[0], at: due).subtitle, "")
     }
+    @MainActor func testAppReceivesItsOwnNotices() {
+        XCTAssertTrue(UNUserNotificationCenter.current().delegate is App.AppDelegate)
+    }
     @MainActor func testTickIntentPersistsAbsoluteState() async throws {
         seed(); defer { clean() }
         _ = try await CheckReminderIntent(reminderId: "task:qa", taskId: "one", done: true).perform()
